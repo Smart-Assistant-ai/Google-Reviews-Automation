@@ -6,6 +6,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { env } from './config';
 import { accessPlugin } from './plugins/access';
+import { adminRoutes } from './modules/admin/routes';
 import { registerErrorHandling } from './plugins/errors';
 import { healthRoutes } from './plugins/health';
 import { authRoutes } from './modules/auth/routes';
@@ -51,6 +52,7 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
   await app.register(reviewRoutes, { prefix: '/api/v1/workspaces/:workspaceId' });
   await app.register(billingRoutes, { prefix: '/api/v1/workspaces/:workspaceId/billing' });
   await app.register(billingWebhookRoutes, { prefix: '/api/v1/billing' });
+  await app.register(adminRoutes, { prefix: '/api/v1/admin' });
   options.extraRoutes?.(app);
 
   await app.ready();
