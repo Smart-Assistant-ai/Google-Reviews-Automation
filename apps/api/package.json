@@ -15,6 +15,7 @@
     "db:deploy": "prisma migrate deploy",
     "seed": "tsx src/scripts/seed.ts",
     "allow-signup": "tsx src/scripts/allow-signup.ts",
+    "super-admin": "tsx src/scripts/super-admin.ts",
     "stripe:setup": "tsx src/scripts/stripe-setup.ts"
   },
   "dependencies": {

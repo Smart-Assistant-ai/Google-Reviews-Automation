@@ -57,6 +57,7 @@ export async function me(userId: string): Promise<Me> {
       emailVerified: user.emailVerifiedAt !== null,
       hasPassword: user.identities.some((identity) => identity.provider === 'password'),
       hasGoogle: user.identities.some((identity) => identity.provider === 'google'),
+      ...(user.isSuperAdmin ? { superAdmin: true as const } : {}),
     },
     workspaces: user.memberships.map((membership) => ({
       id: membership.workspace.id,
