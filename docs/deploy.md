@@ -197,6 +197,18 @@ Signup is limited to an allowlist. For each business:
 
 To see or remove entries, use `pnpm allow-signup --list` and `pnpm allow-signup --remove owner@business.com`.
 
+## Super admins
+
+Super admins are ReplyPilot's own staff. They get an **Admin** item in the sidebar, which opens `/admin`: a read-only view of every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
+
+The flag is set only in the database, never in the app. The person must have signed up first. Run this on the server, from the repo folder, after the release that adds it (`db:deploy` creates the column):
+
+```bash
+pnpm super-admin you@company.com
+```
+
+They see Admin after reloading the app. `pnpm super-admin --list` shows who has it, and `pnpm super-admin --remove you@company.com` takes it away on their next request. Both are recorded in the audit log, with no workspace, so customers never see them. Plain SQL works too: `UPDATE users SET is_super_admin = true WHERE email = 'you@company.com';`
+
 ## Day-to-day
 
 | Task                                       | Command                                                                                                                                                     |

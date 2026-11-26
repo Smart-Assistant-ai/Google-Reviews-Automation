@@ -1,6 +1,6 @@
 # Super admin: a hidden, read-only view of every account
 
-Date: 2026-11-26. Status: built on `feat/super-admin`.
+Date: 2026-11-26. Status: built on `feat/super-admin`. How to grant it on a server: `docs/deploy.md`, "Super admins".
 
 ## Why
 
