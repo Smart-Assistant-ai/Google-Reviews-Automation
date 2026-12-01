@@ -29,7 +29,7 @@ import { brand } from '../theme';
 import { useStats } from '../api/hooks';
 import { useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
-import Page from '../components/Page';
+import Page, { SectionTitle } from '../components/Page';
 import SentimentCard from '../components/SentimentCard';
 import { downloadCsv, slug } from '../components/csv';
 import { capitalize, plural } from '../components/format';
@@ -62,7 +62,7 @@ function ChartCard({ title, subtitle, legend, children, height = 260 }: ChartCar
           sx={{ mb: 2 }}
         >
           <Box>
-            <Typography variant="subtitle2">{title}</Typography>
+            <SectionTitle>{title}</SectionTitle>
             {subtitle && (
               <Typography variant="caption" color="text.secondary">
                 {subtitle}
