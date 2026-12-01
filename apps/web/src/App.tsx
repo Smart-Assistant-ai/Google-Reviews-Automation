@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import FullPageLoader from './components/FullPageLoader';
@@ -26,6 +26,18 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) return <FullPageLoader />;
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return children;
+}
+
+// The super admin page is its own file, fetched only when a super admin opens it, so its code
+// isn't part of what every visitor downloads.
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
+
+// Anyone else is sent home, exactly as for an address that doesn't exist. The API also refuses them.
+function RequireSuperAdmin({ children }: { children: ReactNode }) {
+  const { session, loading } = useAuth();
+  if (loading) return <FullPageLoader />;
+  if (!session?.user.superAdmin) return <Navigate to="/" replace />;
+  return <Suspense fallback={<FullPageLoader />}>{children}</Suspense>;
 }
 
 function PublicOnly({
@@ -105,6 +117,14 @@ export default function App() {
           <RequireAuth>
             <NoWorkspace />
           </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <RequireSuperAdmin>
+            <AdminPage />
+          </RequireSuperAdmin>
         }
       />
       <Route

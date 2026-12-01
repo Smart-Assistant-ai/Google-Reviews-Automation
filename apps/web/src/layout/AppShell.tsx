@@ -1,4 +1,5 @@
 import { hasAtLeast } from '@replypilot/shared';
+import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
@@ -29,7 +30,7 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import FullPageLoader from '../components/FullPageLoader';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthConfig, useBilling, useGoogleStatus, useTodoCount } from '../api/hooks';
@@ -43,11 +44,23 @@ import { ShellContext, managedLocations } from './ShellContext';
 
 const WIDTH = 256;
 const APP_NAME = 'ReplyPilot';
-const NAV = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ReactNode;
+  showCount?: boolean;
+}
+const NAV: NavItem[] = [
   { to: '/inbox', label: 'Inbox', icon: <InboxRoundedIcon />, showCount: true },
   { to: '/dashboard', label: 'Dashboard', icon: <InsightsRoundedIcon /> },
   { to: '/settings', label: 'Settings', icon: <TuneRoundedIcon /> },
 ];
+// Only ReplyPilot's own staff ever see this item. Nobody else's session mentions it.
+const ADMIN_ITEM: NavItem = {
+  to: '/admin',
+  label: 'Admin',
+  icon: <AdminPanelSettingsRoundedIcon />,
+};
 
 function ConnectionWarnings() {
   const { workspace } = useAuth();
@@ -249,7 +262,7 @@ export default function AppShell() {
         </TextField>
       )}
       <List sx={{ flex: 1 }} disablePadding>
-        {NAV.map((item) => (
+        {(session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV).map((item) => (
           <ListItemButton
             key={item.to}
             component={NavLink}

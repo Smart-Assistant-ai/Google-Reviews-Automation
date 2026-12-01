@@ -36,6 +36,8 @@ export const userSchema = z.object({
   emailVerified: z.boolean(),
   hasPassword: z.boolean(),
   hasGoogle: z.boolean(),
+  // Present only for ReplyPilot's own staff. Everyone else's answer doesn't mention it at all.
+  superAdmin: z.literal(true).optional(),
 });
 export type User = z.infer<typeof userSchema>;
 
