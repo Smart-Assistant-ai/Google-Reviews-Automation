@@ -120,14 +120,6 @@ export default function App() {
         }
       />
       <Route
-        path="/admin"
-        element={
-          <RequireSuperAdmin>
-            <AdminPage />
-          </RequireSuperAdmin>
-        }
-      />
-      <Route
         element={
           <RequireAuth>
             <AppShell />
@@ -137,6 +129,14 @@ export default function App() {
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/settings" element={<Settings />} />
+        <Route
+          path="/admin"
+          element={
+            <RequireSuperAdmin>
+              <AdminPage />
+            </RequireSuperAdmin>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

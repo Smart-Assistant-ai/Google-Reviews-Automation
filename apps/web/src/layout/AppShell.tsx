@@ -201,7 +201,7 @@ export default function AppShell() {
   const [locationId, setLocationId] = useState<string | undefined>();
   const managed = useMemo(() => managedLocations(status), [status]);
   const { data: todo = 0 } = useTodoCount(locationId);
-  const page = NAV.find((item) => location.pathname.startsWith(item.to))?.label;
+  const page = [...NAV, ADMIN_ITEM].find((item) => location.pathname.startsWith(item.to))?.label;
 
   // The tab says where you are and how many reviews wait, so it's useful among other tabs.
   useEffect(() => {
@@ -231,11 +231,12 @@ export default function AppShell() {
 
   if (!workspace) return <Navigate to="/no-workspace" replace />;
   const isAdmin = hasAtLeast(workspace.role, 'admin');
-  const onSettings = location.pathname.startsWith('/settings');
+  // Settings and Admin work before anything is connected, so they never send you to onboarding.
+  const noOnboarding = ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
   // An admin with nothing connected yet goes to onboarding. Until that's known, the inbox or
   // dashboard would show for a moment and then vanish, so nothing shows.
-  if (isAdmin && !onSettings && isLoading) return <FullPageLoader />;
-  if (!isLoading && status && isAdmin && managed.length === 0 && !onSettings)
+  if (isAdmin && !noOnboarding && isLoading) return <FullPageLoader />;
+  if (!isLoading && status && isAdmin && managed.length === 0 && !noOnboarding)
     return <Navigate to="/onboarding" replace />;
 
   const nav = (
