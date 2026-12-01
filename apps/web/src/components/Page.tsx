@@ -97,9 +97,9 @@ export function PageTabs({
       action={actions}
       value={value}
       onChange={(_, key: string) => onChange(key)}
+      // On a phone the tabs scroll with a swipe, so no arrows take up room.
       variant="scrollable"
       scrollButtons="auto"
-      allowScrollButtonsMobile
       sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
     >
       {tabs.map((tab) => (
