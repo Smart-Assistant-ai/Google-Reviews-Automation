@@ -5,7 +5,7 @@ import fp from 'fastify-plugin';
 import { HttpError, notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';
 import { emailEnabled } from '../providers/email';
-import type { MemberContext } from '../modules/workspaces/access';
+import { resolveMember, type MemberContext } from '../modules/workspaces/access';
 
 export type AccessLevel =
   | 'public'
@@ -76,29 +76,12 @@ async function loadMember(
   const { workspaceId } = request.params as { workspaceId?: string };
   if (!uuidSchema.safeParse(workspaceId).success || !workspaceId) throw notFound();
 
-  const member = await prisma.workspaceMember.findUnique({
-    where: { workspaceId_userId: { workspaceId, userId: request.auth!.userId } },
-    include: { workspace: true, locations: { select: { locationId: true } } },
-  });
-  if (
-    !member ||
-    member.removedAt ||
-    member.workspace.deletedAt ||
-    member.workspace.status !== 'active'
-  ) {
-    throw notFound();
-  }
+  const member = await resolveMember(workspaceId, request.auth!.user);
+  if (!member) throw notFound();
   if (!hasAtLeast(member.role, minimum)) {
     throw new HttpError(403, 'You do not have permission to do that', 'forbidden');
   }
-  request.member = {
-    id: member.id,
-    workspaceId,
-    userId: member.userId,
-    role: member.role,
-    scopeAllLocations: member.scopeAllLocations,
-    locationIds: member.locations.map((location) => location.locationId),
-  };
+  request.member = member;
 }
 
 // Someone logged in who isn't staff gets the same answer as an address that doesn't exist, so the

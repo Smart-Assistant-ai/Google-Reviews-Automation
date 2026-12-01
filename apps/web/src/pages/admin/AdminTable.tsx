@@ -1,6 +1,8 @@
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import {
   Alert,
+  Box,
+  Divider,
   InputAdornment,
   LinearProgress,
   Paper,
@@ -25,6 +27,10 @@ export interface Column<T> {
   sort?: (row: T) => string | number | null;
   align?: 'left' | 'right';
   minWidth?: number;
+  // Text past this width wraps, even inside one long word such as a business name with no spaces.
+  maxWidth?: number;
+  // Keeps an email address or date on one line rather than breaking it at a hyphen.
+  nowrap?: boolean;
 }
 
 interface Props<T> {
@@ -92,14 +98,19 @@ export default function AdminTable<T>({
   if (error) return <Alert severity="error">{error.message}</Alert>;
   const loaded = rows?.length ?? 0;
   return (
-    <Stack spacing={1.5}>
-      <Stack direction="row" alignItems="center" spacing={2}>
+    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        alignItems={{ xs: 'stretch', sm: 'center' }}
+        spacing={1.5}
+        sx={{ px: 2, py: 1.5 }}
+      >
         <TextField
           size="small"
           placeholder="Search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          sx={{ width: 320, maxWidth: '100%' }}
+          sx={{ width: { sm: 320 } }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -108,6 +119,7 @@ export default function AdminTable<T>({
             ),
           }}
         />
+        <Box sx={{ flex: 1 }} />
         <Typography variant="body2" color="text.secondary">
           {query ? `${shown.length} match${shown.length === 1 ? '' : 'es'} · ` : ''}
           {total !== undefined && total > loaded
@@ -115,66 +127,74 @@ export default function AdminTable<T>({
             : `${loaded.toLocaleString()} in all`}
         </Typography>
       </Stack>
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        {loading && <LinearProgress />}
-        <TableContainer sx={{ maxHeight: '70vh' }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
+      <Divider />
+      {loading && <LinearProgress />}
+      <TableContainer sx={{ maxHeight: '70vh' }}>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              {columns.map((column) => (
+                <TableCell
+                  key={column.key}
+                  align={column.align}
+                  sx={{ minWidth: column.minWidth }}
+                  sortDirection={sort?.key === column.key ? sort.direction : false}
+                >
+                  {column.sort ? (
+                    <TableSortLabel
+                      active={sort?.key === column.key}
+                      direction={sort?.key === column.key ? sort.direction : 'desc'}
+                      onClick={() => toggleSort(column.key)}
+                    >
+                      {column.label}
+                    </TableSortLabel>
+                  ) : (
+                    column.label
+                  )}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {shown.map((row) => (
+              <TableRow
+                key={rowKey(row)}
+                hover
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                sx={{ cursor: onRowClick ? 'pointer' : 'default', verticalAlign: 'top' }}
+              >
                 {columns.map((column) => (
                   <TableCell
                     key={column.key}
                     align={column.align}
-                    sx={{ fontWeight: 600, whiteSpace: 'nowrap', minWidth: column.minWidth }}
-                    sortDirection={sort?.key === column.key ? sort.direction : false}
+                    sx={{
+                      minWidth: column.minWidth,
+                      maxWidth: column.maxWidth,
+                      overflowWrap: column.maxWidth ? 'anywhere' : undefined,
+                      whiteSpace: column.nowrap ? 'nowrap' : undefined,
+                    }}
                   >
-                    {column.sort ? (
-                      <TableSortLabel
-                        active={sort?.key === column.key}
-                        direction={sort?.key === column.key ? sort.direction : 'desc'}
-                        onClick={() => toggleSort(column.key)}
-                      >
-                        {column.label}
-                      </TableSortLabel>
-                    ) : (
-                      column.label
-                    )}
+                    {column.render(row)}
                   </TableCell>
                 ))}
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {shown.map((row) => (
-                <TableRow
-                  key={rowKey(row)}
-                  hover
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  sx={{ cursor: onRowClick ? 'pointer' : 'default', verticalAlign: 'top' }}
-                >
-                  {columns.map((column) => (
-                    <TableCell key={column.key} align={column.align}>
-                      {column.render(row)}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-              {!loading && shown.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={columns.length}>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ py: 3, textAlign: 'center' }}
-                    >
-                      {query ? 'Nothing matches that search.' : empty}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-    </Stack>
+            ))}
+            {!loading && shown.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ py: 4, textAlign: 'center' }}
+                  >
+                    {query ? 'Nothing matches that search.' : empty}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Paper>
   );
 }

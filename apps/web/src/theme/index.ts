@@ -23,15 +23,60 @@ export function buildTheme(mode: PaletteMode) {
       error: { main: '#D64545' },
     },
     shape: { borderRadius: 10 },
+    // One scale for the signed-in app: h5 titles a page (PageHeader), subtitle1 titles a section
+    // or card (SectionTitle), subtitle2 names an item in a list, and h4 is a big number.
     typography: {
       fontFamily: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif',
-      h4: { fontWeight: 700, letterSpacing: '-0.02em' },
-      h5: { fontWeight: 700, letterSpacing: '-0.01em' },
+      h4: { fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.2 },
+      h5: { fontSize: '1.5rem', fontWeight: 700, letterSpacing: '-0.015em', lineHeight: 1.3 },
       h6: { fontWeight: 600 },
+      subtitle1: { fontSize: '1rem', fontWeight: 600, lineHeight: 1.4 },
       subtitle2: { fontWeight: 600 },
+      overline: { fontWeight: 600, letterSpacing: '0.06em' },
       button: { textTransform: 'none', fontWeight: 600 },
     },
     components: {
+      // Tabs look the same wherever they are: Settings, Admin and the inbox.
+      MuiTabs: {
+        styleOverrides: {
+          root: { minHeight: 44 },
+          indicator: { height: 2, borderRadius: 2 },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            minHeight: 44,
+            minWidth: 0,
+            padding: theme.spacing(1.25, 1.75),
+            fontSize: '0.875rem',
+            fontWeight: 600,
+            color: theme.palette.text.secondary,
+          }),
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: ({ theme }) => ({ borderColor: theme.palette.divider }),
+          head: ({ theme }) => ({
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: theme.palette.text.secondary,
+            backgroundColor: theme.palette.background.paper,
+            whiteSpace: 'nowrap',
+          }),
+          sizeSmall: ({ theme }) => ({ padding: theme.spacing(1.25, 2) }),
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            padding: theme.spacing(2.5),
+            '&:last-child': { paddingBottom: theme.spacing(2.5) },
+          }),
+        },
+      },
+      MuiToggleButton: { styleOverrides: { root: { fontWeight: 600 } } },
       MuiPaper: {
         defaultProps: { elevation: 0 },
         styleOverrides: { root: { backgroundImage: 'none' } },

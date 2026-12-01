@@ -6,6 +6,7 @@ import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
+import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import {
   Alert,
@@ -31,13 +32,14 @@ import {
 import { useTheme } from '@mui/material/styles';
 import FullPageLoader from '../components/FullPageLoader';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthConfig, useBilling, useGoogleStatus, useTodoCount } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import Logo from '../components/Logo';
 import OutboxLink from '../components/OutboxLink';
-import { plural } from '../components/format';
+import PlanStatus from '../components/PlanStatus';
+import { daysUntil, plural } from '../components/format';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 import { useColorMode } from '../theme/ColorModeContext';
 import { ShellContext, managedLocations } from './ShellContext';
@@ -114,6 +116,37 @@ function ConnectionWarnings() {
   );
 }
 
+// Always on screen while a super admin works in a customer's workspace, so they never forget whose
+// it is. Everything they do there is real.
+function SupportBanner() {
+  const { workspace, leaveSupport } = useAuth();
+  const navigate = useNavigate();
+  if (!workspace?.support) return null;
+  return (
+    <Alert
+      severity="info"
+      icon={<SupportAgentRoundedIcon />}
+      sx={{ borderRadius: 0 }}
+      action={
+        <Button
+          color="inherit"
+          size="small"
+          onClick={() => {
+            leaveSupport();
+            navigate('/admin?tab=workspaces');
+          }}
+        >
+          Leave
+        </Button>
+      }
+    >
+      <strong>Support access to {workspace.name}.</strong> You have the owner&apos;s access here.
+      Replies you post go live on their Google profile. They see your changes as ReplyPilot support,
+      or by your name if you were a member here before.
+    </Alert>
+  );
+}
+
 function EmailBanner() {
   const { session } = useAuth();
   const { data: config } = useAuthConfig();
@@ -174,9 +207,7 @@ function BillingBanner() {
       </Alert>
     );
   }
-  const left = billing.trialEndsAt
-    ? Math.ceil((Date.parse(billing.trialEndsAt) - Date.now()) / 864e5)
-    : Infinity;
+  const left = billing.trialEndsAt ? daysUntil(billing.trialEndsAt) : Infinity;
   if (billing.state === 'trial' && left <= 3) {
     return (
       <Alert severity="info" sx={{ borderRadius: 0 }} action={action}>
@@ -202,7 +233,7 @@ export default function AppShell() {
   const [locationId, setLocationId] = useState<string | undefined>();
   const managed = useMemo(() => managedLocations(status), [status]);
   const { data: todo = 0 } = useTodoCount(locationId);
-  const page = NAV.find((item) => location.pathname.startsWith(item.to))?.label;
+  const page = [...NAV, ADMIN_ITEM].find((item) => location.pathname.startsWith(item.to))?.label;
 
   // The tab says where you are and how many reviews wait, so it's useful among other tabs.
   useEffect(() => {
@@ -230,13 +261,23 @@ export default function AppShell() {
 
   const shell = useMemo(() => ({ status, locationId, setLocationId }), [status, locationId]);
 
-  if (!workspace) return <Navigate to="/no-workspace" replace />;
-  const isAdmin = hasAtLeast(workspace.role, 'admin');
-  const onSettings = location.pathname.startsWith('/settings');
+  // Admin doesn't need a workspace, so a super admin with none of their own still gets it, with a
+  // sidebar that has only Admin. Every other page needs one.
+  const adminOnly =
+    !workspace && !!session?.user.superAdmin && location.pathname.startsWith('/admin');
+  if (!workspace && !adminOnly) return <Navigate to="/no-workspace" replace />;
+  const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
+  // Settings and Admin work before anything is connected, so they never send you to onboarding.
+  // Nor does support access: connecting Google is the customer's step, and onboarding has no way
+  // back to Admin.
+  const noOnboarding =
+    !!workspace?.support ||
+    ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
+  const items = !workspace ? [ADMIN_ITEM] : session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV;
   // An admin with nothing connected yet goes to onboarding. Until that's known, the inbox or
   // dashboard would show for a moment and then vanish, so nothing shows.
-  if (isAdmin && !onSettings && isLoading) return <FullPageLoader />;
-  if (!isLoading && status && isAdmin && managed.length === 0 && !onSettings)
+  if (isAdmin && !noOnboarding && isLoading) return <FullPageLoader />;
+  if (!isLoading && status && isAdmin && managed.length === 0 && !noOnboarding)
     return <Navigate to="/onboarding" replace />;
 
   const nav = (
@@ -245,6 +286,7 @@ export default function AppShell() {
         <Logo />
       </Box>
       <WorkspaceSwitcher />
+      <PlanStatus />
       {managed.length > 1 && (
         <TextField
           select
@@ -262,7 +304,7 @@ export default function AppShell() {
         </TextField>
       )}
       <List sx={{ flex: 1 }} disablePadding>
-        {(session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV).map((item) => (
+        {items.map((item) => (
           <ListItemButton
             key={item.to}
             component={NavLink}
@@ -386,6 +428,7 @@ export default function AppShell() {
           sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100%' }}
         >
           {!desktop && <Toolbar />}
+          <SupportBanner />
           <EmailBanner />
           <BillingBanner />
           <Box ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>

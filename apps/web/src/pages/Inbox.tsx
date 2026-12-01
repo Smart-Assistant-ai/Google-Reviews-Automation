@@ -467,9 +467,9 @@ export default function Inbox() {
         bgcolor: 'background.paper',
       }}
     >
-      <Box sx={{ p: 2, pb: 1 }}>
-        <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="h5" sx={{ flex: 1 }}>
+      <Box sx={{ px: 2, pt: { xs: 2, md: 3 }, pb: 1.5 }}>
+        <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="h5" component="h1" sx={{ flex: 1 }}>
             Inbox
           </Typography>
           {syncable.length > 0 && (
@@ -572,13 +572,14 @@ export default function Inbox() {
         value={tab}
         onChange={(_, v: ReviewTab) => setTab(v)}
         variant="fullWidth"
-        sx={{ px: 1, borderBottom: 1, borderColor: 'divider', minHeight: 40 }}
+        sx={{ px: 1, borderBottom: 1, borderColor: 'divider' }}
       >
         {TABS.map((t) => (
           <Tab
             key={t.key}
             value={t.key}
-            sx={{ minHeight: 40, minWidth: 0, px: 0.5, fontSize: 13, whiteSpace: 'nowrap' }}
+            // The list is narrow, so these four tabs are a little tighter than elsewhere.
+            sx={{ px: 0.5, fontSize: 13, whiteSpace: 'nowrap' }}
             label={
               <Stack direction="row" spacing={0.5} alignItems="center">
                 <span>{t.label}</span>

@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
+import { grantSuperAdmin, removeSuperAdmin } from '../../src/modules/admin/super-admins';
 import { purgeStripeEvents, syncBillingQuantities } from '../../src/modules/billing/jobs';
 import { startTrials } from '../../src/modules/billing/service';
 import { setStripeClient } from '../../src/modules/billing/stripe';
@@ -285,6 +286,81 @@ describe('the free trial', () => {
     expect((await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).state).toBe(
       'draft',
     );
+  });
+});
+
+describe("ReplyPilot's own staff", () => {
+  it('never need a plan for a workspace they own, and its new reviews still get drafts', async () => {
+    const staff = await signup(app);
+    await grantSuperAdmin(staff.email);
+    const review = await reviewWithDraft(staff.workspaceId, 'drafting');
+    await endTrial(staff.workspaceId);
+
+    expect(await status(staff)).toMatchObject({ state: 'staff', canWrite: true });
+    await runDraftQueue();
+    expect((await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).state).toBe(
+      'draft',
+    );
+    const save = await call(
+      'PUT',
+      `/workspaces/${staff.workspaceId}/reviews/${review.id}/reply`,
+      staff,
+      { text: 'Thanks so much!' },
+    );
+    expect(save.statusCode).toBe(200);
+  });
+
+  it('follow the usual rules again once the owner is no longer a super admin', async () => {
+    const staff = await signup(app);
+    await grantSuperAdmin(staff.email);
+    await endTrial(staff.workspaceId);
+    await removeSuperAdmin(staff.email);
+    expect(await status(staff)).toMatchObject({ state: 'lapsed', canWrite: false });
+  });
+
+  it('show a real plan rather than staff, so a charge is never hidden', async () => {
+    const staff = await signup(app);
+    await grantSuperAdmin(staff.email);
+    await prisma.subscription.create({
+      data: { workspaceId: staff.workspaceId, stripeCustomerId: 'cus_1', status: 'active' },
+    });
+    expect((await status(staff)).state).toBe('active');
+  });
+
+  it("aren't stopped from drafting or posting in a customer's workspace that has no plan", async () => {
+    const customer = await signup(app);
+    const staff = await signup(app);
+    await grantSuperAdmin(staff.email);
+    await verifyEmail(app, staff);
+    const review = await reviewWithDraft(customer.workspaceId);
+    await endTrial(customer.workspaceId);
+    const reply = `/workspaces/${customer.workspaceId}/reviews/${review.id}/reply`;
+
+    expect((await call('PUT', reply, customer, { text: 'Thanks!' })).statusCode).toBe(402);
+    expect((await call('PUT', reply, staff, { text: 'Thanks!' })).statusCode).toBe(200);
+    // The sample location has no Google behind it, so only the plan check is in question here.
+    const post = await call('POST', `${reply}/post`, staff, { text: 'Thanks!' });
+    expect(post.json().error?.code).not.toBe('plan_required');
+    // The customer's own standing is unchanged.
+    expect(await status(customer)).toMatchObject({ state: 'lapsed', canWrite: false });
+  });
+
+  it("put the owner's email on the Stripe customer when they open checkout for a customer", async () => {
+    const customer = await signup(app);
+    const staff = await signup(app);
+    await grantSuperAdmin(staff.email);
+    const createCustomer = vi
+      .spyOn(fake.customers, 'create')
+      .mockResolvedValue({ id: 'cus_1' } as never);
+    vi.spyOn(fake.checkout.sessions, 'create').mockResolvedValue({
+      url: 'https://checkout.stripe.com/c/pay/cs_test_1',
+    } as never);
+
+    const res = await call('POST', `/workspaces/${customer.workspaceId}/billing/checkout`, staff, {
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(createCustomer.mock.calls[0]![0]).toMatchObject({ email: customer.email });
   });
 });
 

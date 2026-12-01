@@ -28,6 +28,7 @@ export default function ReviewsTab({ onOpenWorkspace }: { onOpenWorkspace: (id: 
     {
       key: 'date',
       label: 'Posted',
+      nowrap: true,
       sort: (r) => time(r.createTime),
       render: (r) => ago(r.createTime),
     },

@@ -48,6 +48,7 @@ export const adminOverviewResponse = z.object({
       active: z.number(),
       past_due: z.number(),
       lapsed: z.number(),
+      staff: z.number(),
     }),
   }),
   connections: z.object({

@@ -199,7 +199,13 @@ To see or remove entries, use `pnpm allow-signup --list` and `pnpm allow-signup 
 
 ## Super admins
 
-Super admins are ReplyPilot's own staff. They get an **Admin** item in the sidebar, which opens `/admin`: a read-only view of every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
+Super admins are ReplyPilot's own staff. They get an **Admin** item in the sidebar, which opens `/admin`: every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
+
+What a super admin can do, as in AI Apps:
+
+- **Open any workspace.** In Admin, Workspaces, click a workspace, then **Open workspace**. In a workspace they aren't a member of, they work with the owner's access without joining it, and a banner stays on screen until they click Leave. In one they're a member of, they keep their own role. Replies they post go live on the customer's Google profile.
+- **Show as ReplyPilot support.** In the customer's Activity, work by a super admin who has never been a member of that workspace shows as "ReplyPilot support", without their name or email. Someone who was a member before, even if removed since, shows by name, like any member. A Google account they connect there is listed in the customer's Google settings, since the workspace then runs on it.
+- **Never pay.** Billing never stops a super admin, and a workspace a super admin owns is a staff workspace: it never needs a plan, and the sidebar says "Staff workspace".
 
 The flag is set only in the database, never in the app. The person must have signed up first. Run this on the server, from the repo folder, after the release that adds it (`db:deploy` creates the column):
 
@@ -207,7 +213,7 @@ The flag is set only in the database, never in the app. The person must have sig
 pnpm super-admin you@company.com
 ```
 
-They see Admin after reloading the app. `pnpm super-admin --list` shows who has it, and `pnpm super-admin --remove you@company.com` takes it away on their next request. Both are recorded in the audit log, with no workspace, so customers never see them. Plain SQL works too: `UPDATE users SET is_super_admin = true WHERE email = 'you@company.com';`
+They see Admin after reloading the app. `pnpm super-admin --list` shows who has it, and `pnpm super-admin --remove you@company.com` takes it away on their next request, including any customer's workspace they have open. Both are recorded in the audit log, with no workspace, so customers never see them. Plain SQL works too: `UPDATE users SET is_super_admin = true WHERE email = 'you@company.com';`
 
 ## Day-to-day
 

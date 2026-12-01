@@ -8,6 +8,7 @@ const columns: Column<AdminWorkspace>[] = [
     key: 'name',
     label: 'Workspace',
     minWidth: 180,
+    maxWidth: 260,
     sort: (w) => w.name.toLowerCase(),
     render: (w) => (
       <>
@@ -18,6 +19,7 @@ const columns: Column<AdminWorkspace>[] = [
   {
     key: 'owner',
     label: 'Owner',
+    nowrap: true,
     sort: (w) => w.owner?.email ?? null,
     render: (w) =>
       w.owner ? (
@@ -39,6 +41,7 @@ const columns: Column<AdminWorkspace>[] = [
   {
     key: 'plan',
     label: 'Plan',
+    minWidth: 130,
     sort: (w) => w.plan.state,
     // A deleted workspace has no plan left, whatever its old trial date says.
     render: (w) => (w.status === 'deleted' ? <Muted>—</Muted> : <PlanTag plan={w.plan} />),
@@ -83,12 +86,14 @@ const columns: Column<AdminWorkspace>[] = [
   {
     key: 'synced',
     label: 'Last sync',
+    nowrap: true,
     sort: (w) => time(w.lastSyncedAt),
     render: (w) => ago(w.lastSyncedAt),
   },
   {
     key: 'created',
     label: 'Created',
+    nowrap: true,
     sort: (w) => time(w.createdAt),
     render: (w) => day(w.createdAt),
   },

@@ -23,6 +23,7 @@ export default function ActivityTab({
     {
       key: 'when',
       label: 'When',
+      nowrap: true,
       sort: (a) => time(a.createdAt),
       render: (a) => (
         <>
@@ -40,6 +41,7 @@ export default function ActivityTab({
     {
       key: 'who',
       label: 'Who',
+      nowrap: true,
       sort: (a) => a.actor,
       // No person: a background job, or a change made with a script on the server.
       render: (a) => a.actor ?? <Muted>System</Muted>,

@@ -21,6 +21,7 @@ export default function ProfilesTab({
       key: 'title',
       label: 'Business Profile',
       minWidth: 200,
+      maxWidth: 280,
       sort: (l) => l.title.toLowerCase(),
       render: (l) => (
         <>
@@ -78,6 +79,7 @@ export default function ProfilesTab({
     {
       key: 'synced',
       label: 'Last synced',
+      nowrap: true,
       sort: (l) => time(l.lastSyncedAt),
       render: (l) => ago(l.lastSyncedAt),
     },

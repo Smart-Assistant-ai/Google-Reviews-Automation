@@ -1,7 +1,7 @@
 import { WORKSPACE_NAME_MAX } from '@replypilot/shared';
 import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link as RouterLink, Navigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthConfig } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
@@ -9,7 +9,7 @@ import AuthLayout from '../components/AuthLayout';
 
 // Someone can end up with no workspace after leaving one or being removed.
 export default function NoWorkspace() {
-  const { workspace, reload, switchWorkspace, logout } = useAuth();
+  const { session, workspace, reload, switchWorkspace, logout } = useAuth();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   // Joining someone else's workspace takes an emailed invitation.
@@ -52,6 +52,12 @@ export default function NoWorkspace() {
             >
               Create workspace
             </Button>
+            {/* Admin needs no workspace, so staff can go straight there. */}
+            {session?.user.superAdmin && (
+              <Button variant="outlined" size="large" component={RouterLink} to="/admin">
+                Open Admin
+              </Button>
+            )}
             <Button onClick={() => void logout()}>Log out</Button>
           </Stack>
         </CardContent>

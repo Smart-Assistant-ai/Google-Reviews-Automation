@@ -72,7 +72,7 @@ export async function reviewRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const member = currentMember(request);
-      await assertCanWrite(member.workspaceId);
+      await assertCanWrite(member);
       await saveDraft(member, request.params.reviewId, request.body.text, request.ip);
       return getReview(member, request.params.reviewId);
     },
@@ -86,7 +86,7 @@ export async function reviewRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const member = currentMember(request);
-      await assertCanWrite(member.workspaceId);
+      await assertCanWrite(member);
       await regenerate(member, request.params.reviewId, request.body.instructions, request.ip);
       return getReview(member, request.params.reviewId);
     },
@@ -101,7 +101,7 @@ export async function reviewRoutes(instance: FastifyInstance): Promise<void> {
     async (request) => {
       assertEmailVerified(request);
       const member = currentMember(request);
-      await assertCanWrite(member.workspaceId);
+      await assertCanWrite(member);
       await postReply(member, request.params.reviewId, request.body.text, request.ip);
       return getReview(member, request.params.reviewId);
     },

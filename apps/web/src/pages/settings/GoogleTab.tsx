@@ -24,6 +24,7 @@ import { api } from '../../api/client';
 import { useGoogleStatus, useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../../api/hooks';
 import LocationPicker from '../../components/LocationPicker';
 import { plural, timeAgo } from '../../components/format';
+import { SectionTitle } from '../../components/Page';
 
 export default function GoogleTab() {
   const workspaceId = useWorkspaceId();
@@ -80,9 +81,7 @@ export default function GoogleTab() {
 
       <Box>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ flex: 1 }}>
-            Google accounts
-          </Typography>
+          <SectionTitle sx={{ flex: 1 }}>Google accounts</SectionTitle>
           <Button
             size="small"
             startIcon={<AddRoundedIcon />}
@@ -189,9 +188,7 @@ export default function GoogleTab() {
 
       <Box>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ flex: 1 }}>
-            Locations you manage
-          </Typography>
+          <SectionTitle sx={{ flex: 1 }}>Locations you manage</SectionTitle>
           {/* Only active locations sync, so with none there's nothing for the button to do. */}
           {syncable && (
             <Button
@@ -232,9 +229,9 @@ export default function GoogleTab() {
 
       {available.length > 0 && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          <SectionTitle sx={{ mb: 1 }}>
             {plural(available.length, 'more location')} on Google
-          </Typography>
+          </SectionTitle>
           {picking ? (
             <LocationPicker
               locations={available}

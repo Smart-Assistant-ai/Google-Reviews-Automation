@@ -21,5 +21,10 @@ export function plural(count: number, word: string, many = `${word}s`): string {
   return `${count} ${count === 1 ? word : many}`;
 }
 
+// Whole days until a moment, rounded up, so the last few hours of a trial still count as a day
+// left. Never below zero.
+export const daysUntil = (iso: string, now = Date.now()) =>
+  Math.max(0, Math.ceil((Date.parse(iso) - now) / 864e5));
+
 // Topics come back from the AI in lowercase, such as "price & billing". Labels start with a capital.
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

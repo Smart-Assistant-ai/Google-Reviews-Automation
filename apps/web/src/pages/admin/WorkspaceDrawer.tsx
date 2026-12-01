@@ -1,7 +1,9 @@
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import {
   Alert,
   Box,
+  Button,
   CircularProgress,
   Divider,
   Drawer,
@@ -10,7 +12,9 @@ import {
   Typography,
 } from '@mui/material';
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAdminWorkspace } from '../../api/admin';
+import { useAuth } from '../../auth/AuthContext';
 import { AccountStatus, ago, ConnectionTag, day, Muted, PlanTag, Tag } from './bits';
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -48,6 +52,9 @@ export default function WorkspaceDrawer({
   onClose: () => void;
 }) {
   const { data, error, isLoading } = useAdminWorkspace(id);
+  const { session, openWorkspace } = useAuth();
+  const navigate = useNavigate();
+  const member = session?.workspaces.some((w) => w.id === id) ?? false;
   return (
     <Drawer
       anchor="right"
@@ -69,6 +76,25 @@ export default function WorkspaceDrawer({
         {error && <Alert severity="error">{error.message}</Alert>}
         {data && (
           <Stack spacing={3}>
+            {data.workspace.status === 'active' && (
+              <Stack spacing={1} alignItems="flex-start">
+                <Button
+                  variant="contained"
+                  startIcon={<LoginRoundedIcon />}
+                  onClick={() => {
+                    openWorkspace({ id: data.workspace.id, name: data.workspace.name });
+                    navigate('/inbox');
+                  }}
+                >
+                  Open workspace
+                </Button>
+                <Muted>
+                  {member
+                    ? 'You are a member here, so it opens with your own role.'
+                    : "Opens with the owner's access. Replies you post go live on their Google profile. They see your changes as ReplyPilot support, or by your name if you were a member here before."}
+                </Muted>
+              </Stack>
+            )}
             <Block title="Workspace">
               <Fact
                 label="Status"

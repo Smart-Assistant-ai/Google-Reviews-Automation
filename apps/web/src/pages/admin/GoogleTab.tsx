@@ -11,6 +11,7 @@ export default function GoogleTab({ onOpenWorkspace }: { onOpenWorkspace: (id: s
       key: 'email',
       label: 'Google account',
       minWidth: 220,
+      nowrap: true,
       sort: (c) => c.googleEmail,
       render: (c) => c.googleEmail ?? <Muted>Unknown</Muted>,
     },
@@ -47,12 +48,14 @@ export default function GoogleTab({ onOpenWorkspace }: { onOpenWorkspace: (id: s
     {
       key: 'by',
       label: 'Connected by',
+      nowrap: true,
       sort: (c) => c.connectedBy,
       render: (c) => c.connectedBy ?? '—',
     },
     {
       key: 'created',
       label: 'Connected',
+      nowrap: true,
       sort: (c) => time(c.createdAt),
       render: (c) => day(c.createdAt),
     },

@@ -13,6 +13,7 @@ import { recordAudit } from '../../lib/audit';
 import { HttpError, notFound } from '../../lib/errors';
 import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
+import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
 import {
   APP_TAG,
@@ -56,13 +57,32 @@ interface Standing {
   // Empty until billing is switched on: the trial hasn't started yet.
   trialEndsAt: Date | null;
   subscription: { status: string | null } | null;
+  // Owned by a super admin. See staffOwnerSelect.
+  staffOwned?: boolean;
 }
+
+// A workspace owned by one of ReplyPilot's super admins never needs a plan, as in AI Apps, where
+// the platform admin is never asked to pay. If the owner loses the flag, the usual rules apply again.
+const staffOwner = {
+  role: 'owner',
+  removedAt: null,
+  user: { isSuperAdmin: true, deletedAt: null },
+} satisfies Prisma.WorkspaceMemberWhereInput;
+
+// Select this with a workspace and pass the result to isStaffOwned.
+export const staffOwnerSelect = {
+  members: { where: staffOwner, select: { id: true }, take: 1 },
+} satisfies Prisma.WorkspaceSelect;
+
+export const isStaffOwned = (workspace: { members: unknown[] }) => workspace.members.length > 0;
 
 export function stateOf(workspace: Standing, now = new Date()): BillingState {
   if (!billingOn()) return 'free';
   const status = workspace.subscription?.status;
+  // A real plan shows first, so a workspace being charged never looks free.
   if (status === 'active' || status === 'trialing') return 'active';
   if (status === 'past_due') return 'past_due';
+  if (workspace.staffOwned) return 'staff';
   if (!workspace.trialEndsAt || workspace.trialEndsAt > now) return 'trial';
   return 'lapsed';
 }
@@ -77,6 +97,7 @@ export function writableWorkspaceFilter(now = new Date()): Prisma.WorkspaceWhere
       { trialEndsAt: null },
       { trialEndsAt: { gt: now } },
       { subscription: { is: { status: { in: LIVE_STATUSES } } } },
+      { members: { some: staffOwner } },
     ],
   };
 }
@@ -106,10 +127,10 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
   await startTrials(workspaceId);
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    select: { trialEndsAt: true, subscription: true },
+    select: { trialEndsAt: true, subscription: true, ...staffOwnerSelect },
   });
   if (!workspace) throw notFound();
-  const state = stateOf(workspace);
+  const state = stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) });
   const sub = workspace.subscription;
   return {
     state,
@@ -129,13 +150,16 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
 }
 
 // Called before anything that drafts or posts a reply. Reading stays open, and nothing is deleted.
-export async function assertCanWrite(workspaceId: string): Promise<void> {
-  if (!billingOn()) return;
+// A super admin is never stopped, in any workspace, as in AI Apps.
+export async function assertCanWrite(
+  member: Pick<MemberContext, 'workspaceId' | 'superAdmin'>,
+): Promise<void> {
+  if (!billingOn() || member.superAdmin) return;
   const workspace = await prisma.workspace.findUnique({
-    where: { id: workspaceId },
-    select: { trialEndsAt: true, subscription: { select: { status: true } } },
+    where: { id: member.workspaceId },
+    select: { trialEndsAt: true, subscription: { select: { status: true } }, ...staffOwnerSelect },
   });
-  if (workspace && !canWrite(stateOf(workspace))) {
+  if (workspace && !canWrite(stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) }))) {
     throw new HttpError(
       402,
       'This workspace has no active plan. Choose one in Settings, under Billing, to draft and post replies again. Your reviews and replies are all still here.',
@@ -153,10 +177,17 @@ async function ensureCustomer(
 ): Promise<string> {
   const existing = await db.subscription.findUnique({ where: { workspaceId } });
   if (existing) return existing.stripeCustomerId;
-  const [workspace, user] = await Promise.all([
+  // The owner's email, even when a super admin opens checkout through support access, so staff
+  // details never land on a customer's Stripe record.
+  const [workspace, owner, actor] = await Promise.all([
     db.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true } }),
+    db.workspaceMember.findFirst({
+      where: { workspaceId, role: 'owner', removedAt: null },
+      select: { user: { select: { email: true } } },
+    }),
     db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
   ]);
+  const user = owner?.user ?? actor;
   // The same key returns the same customer if this is ever asked twice.
   const customer = await stripe().customers.create(
     { name: workspace.name, email: user.email, metadata: { workspaceId, app: APP_TAG } },

@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from 'react';
 import { useAdminOverview } from '../../api/admin';
 import Kpi from '../../components/Kpi';
+import { SectionTitle } from '../../components/Page';
 import { ago, Muted, planLabel, Tag, WorkspaceLink } from './bits';
 
 const KIND: Record<AdminAttention['kind'], { label: string; color: 'warning' | 'error' }> = {
@@ -29,11 +30,9 @@ const KIND: Record<AdminAttention['kind'], { label: string; color: 'warning' | '
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
-          {title}
-        </Typography>
+        <SectionTitle sx={{ mb: 1.5 }}>{title}</SectionTitle>
         {children}
       </CardContent>
     </Card>
@@ -141,9 +140,9 @@ function Jobs({ jobs }: { jobs: AdminOverview['jobs'] }) {
     <Table size="small">
       <TableHead>
         <TableRow>
-          <TableCell sx={{ fontWeight: 600 }}>Job</TableCell>
-          <TableCell sx={{ fontWeight: 600 }}>Last finished</TableCell>
-          <TableCell sx={{ fontWeight: 600 }}>Result</TableCell>
+          <TableCell>Job</TableCell>
+          <TableCell>Last finished</TableCell>
+          <TableCell>Result</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
@@ -221,9 +220,11 @@ export default function OverviewTab({
   if (isLoading) return <CircularProgress />;
   if (error || !data) return <Alert severity="error">{error?.message ?? 'Could not load'}</Alert>;
   return (
-    <Stack spacing={3}>
+    // A Box, not a Stack: a Stack zeroes its children's margins, which would undo the grids'
+    // negative margins and push the cards out of line with the rest of the page.
+    <Box>
       <Tiles data={data} />
-      <Grid container spacing={2}>
+      <Grid container spacing={2} sx={{ mt: 1 }}>
         <Grid item xs={12} lg={7}>
           <Section title={`Needs attention (${data.attention.length})`}>
             <Attention items={data.attention} onOpenWorkspace={onOpenWorkspace} />
@@ -240,6 +241,6 @@ export default function OverviewTab({
           </Stack>
         </Grid>
       </Grid>
-    </Stack>
+    </Box>
   );
 }

@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useBilling, useWorkspaceId, wsPath } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import { SectionTitle } from '../../components/Page';
 
 export default function WorkspaceTab() {
   const { workspace, reload } = useAuth();
@@ -71,7 +72,7 @@ export default function WorkspaceTab() {
       <Card>
         <CardContent>
           <Stack spacing={2} alignItems="flex-start">
-            <Typography variant="subtitle2">Workspace name</Typography>
+            <SectionTitle>Workspace name</SectionTitle>
             <TextField
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -93,7 +94,7 @@ export default function WorkspaceTab() {
         <Card>
           <CardContent>
             <Stack spacing={1.5} alignItems="flex-start">
-              <Typography variant="subtitle2">Delete this workspace</Typography>
+              <SectionTitle>Delete this workspace</SectionTitle>
               <Typography variant="body2" color="text.secondary">
                 Disconnects Google and deletes all stored reviews and replies, for everyone. Replies
                 already on Google stay there.
