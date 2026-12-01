@@ -68,6 +68,7 @@ const PLAN: Record<BillingState, { label: string; color: ChipProps['color'] }> =
   active: { label: 'Paying', color: 'success' },
   past_due: { label: 'Past due', color: 'warning' },
   lapsed: { label: 'Lapsed', color: 'error' },
+  staff: { label: 'Staff', color: 'secondary' },
 };
 
 export const planLabel = (state: BillingState) => PLAN[state].label;

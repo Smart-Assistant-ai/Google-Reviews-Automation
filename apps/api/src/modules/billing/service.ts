@@ -56,13 +56,32 @@ interface Standing {
   // Empty until billing is switched on: the trial hasn't started yet.
   trialEndsAt: Date | null;
   subscription: { status: string | null } | null;
+  // Owned by a super admin. See staffOwnerSelect.
+  staffOwned?: boolean;
 }
+
+// A workspace owned by one of ReplyPilot's super admins never needs a plan, as in AI Apps, where
+// the platform admin is never asked to pay. If the owner loses the flag, the usual rules apply again.
+const staffOwner = {
+  role: 'owner',
+  removedAt: null,
+  user: { isSuperAdmin: true, deletedAt: null },
+} satisfies Prisma.WorkspaceMemberWhereInput;
+
+// Select this with a workspace and pass the result to isStaffOwned.
+export const staffOwnerSelect = {
+  members: { where: staffOwner, select: { id: true }, take: 1 },
+} satisfies Prisma.WorkspaceSelect;
+
+export const isStaffOwned = (workspace: { members: unknown[] }) => workspace.members.length > 0;
 
 export function stateOf(workspace: Standing, now = new Date()): BillingState {
   if (!billingOn()) return 'free';
   const status = workspace.subscription?.status;
+  // A real plan shows first, so a workspace being charged never looks free.
   if (status === 'active' || status === 'trialing') return 'active';
   if (status === 'past_due') return 'past_due';
+  if (workspace.staffOwned) return 'staff';
   if (!workspace.trialEndsAt || workspace.trialEndsAt > now) return 'trial';
   return 'lapsed';
 }
@@ -77,6 +96,7 @@ export function writableWorkspaceFilter(now = new Date()): Prisma.WorkspaceWhere
       { trialEndsAt: null },
       { trialEndsAt: { gt: now } },
       { subscription: { is: { status: { in: LIVE_STATUSES } } } },
+      { members: { some: staffOwner } },
     ],
   };
 }
@@ -106,10 +126,10 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
   await startTrials(workspaceId);
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    select: { trialEndsAt: true, subscription: true },
+    select: { trialEndsAt: true, subscription: true, ...staffOwnerSelect },
   });
   if (!workspace) throw notFound();
-  const state = stateOf(workspace);
+  const state = stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) });
   const sub = workspace.subscription;
   return {
     state,
@@ -133,9 +153,9 @@ export async function assertCanWrite(workspaceId: string): Promise<void> {
   if (!billingOn()) return;
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    select: { trialEndsAt: true, subscription: { select: { status: true } } },
+    select: { trialEndsAt: true, subscription: { select: { status: true } }, ...staffOwnerSelect },
   });
-  if (workspace && !canWrite(stateOf(workspace))) {
+  if (workspace && !canWrite(stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) }))) {
     throw new HttpError(
       402,
       'This workspace has no active plan. Choose one in Settings, under Billing, to draft and post replies again. Your reviews and replies are all still here.',

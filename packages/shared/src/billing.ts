@@ -36,7 +36,15 @@ export function planTotal(locations: number, interval: BillingInterval): number 
 // trial: inside the free trial. active: a paid plan, or one chosen during the trial that starts
 // billing when the trial ends. past_due: a payment failed and Stripe is retrying; still allowed.
 // lapsed: the trial ended or the plan stopped. The workspace can read but not draft or post.
-export const billingStateSchema = z.enum(['free', 'trial', 'active', 'past_due', 'lapsed']);
+// staff: owned by one of ReplyPilot's super admins, so it never needs a plan.
+export const billingStateSchema = z.enum([
+  'free',
+  'trial',
+  'active',
+  'past_due',
+  'lapsed',
+  'staff',
+]);
 export type BillingState = z.infer<typeof billingStateSchema>;
 
 export const billingStatusSchema = z.object({

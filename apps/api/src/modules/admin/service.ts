@@ -17,7 +17,7 @@ import type {
 import { env } from '../../config';
 import { notFound } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
-import { stateOf } from '../billing/service';
+import { isStaffOwned, staffOwnerSelect, stateOf } from '../billing/service';
 import { needsReconnect, usesFakeData } from '../google/connection.service';
 import { usingAi } from '../reviews/draft.service';
 
@@ -82,7 +82,12 @@ export async function overview(now = new Date()): Promise<AdminOverview> {
     prisma.user.count({ where: { ...liveUser, isSuperAdmin: true } }),
     prisma.workspace.findMany({
       where: { deletedAt: null },
-      select: { createdAt: true, trialEndsAt: true, subscription: { select: { status: true } } },
+      select: {
+        createdAt: true,
+        trialEndsAt: true,
+        subscription: { select: { status: true } },
+        ...staffOwnerSelect,
+      },
     }),
     prisma.googleConnection.findMany({
       where: inUse,
@@ -125,8 +130,10 @@ export async function overview(now = new Date()): Promise<AdminOverview> {
     prisma.jobRun.findMany({ orderBy: { name: 'asc' } }),
   ]);
 
-  const plans = { free: 0, trial: 0, active: 0, past_due: 0, lapsed: 0 };
-  for (const workspace of workspaces) plans[stateOf(workspace, now)] += 1;
+  const plans = { free: 0, trial: 0, active: 0, past_due: 0, lapsed: 0, staff: 0 };
+  for (const workspace of workspaces) {
+    plans[stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) }, now)] += 1;
+  }
 
   const attention: AdminAttention[] = [];
   for (const c of connections) {
@@ -238,7 +245,10 @@ const workspaceInclude = {
   subscription: true,
   members: {
     where: { removedAt: null },
-    select: { role: true, user: { select: { id: true, email: true, name: true } } },
+    select: {
+      role: true,
+      user: { select: { id: true, email: true, name: true, isSuperAdmin: true, deletedAt: true } },
+    },
   },
   connections: { select: { provider: true, dataSource: true, status: true } },
   locations: { select: { status: true, lastSyncedAt: true } },
@@ -248,7 +258,11 @@ const workspaceInclude = {
 type WorkspaceRow = Prisma.WorkspaceGetPayload<{ include: typeof workspaceInclude }>;
 
 function toWorkspace(ws: WorkspaceRow, now: Date): AdminWorkspace {
-  const owner = ws.members.find((member) => member.role === 'owner')?.user ?? null;
+  const ownerUser = ws.members.find((member) => member.role === 'owner')?.user;
+  const owner = ownerUser
+    ? { id: ownerUser.id, email: ownerUser.email, name: ownerUser.name }
+    : null;
+  const staffOwned = !!ownerUser?.isSuperAdmin && !ownerUser.deletedAt;
   const synced = ws.locations
     .map((l) => l.lastSyncedAt?.getTime() ?? 0)
     .reduce((latest, time) => Math.max(latest, time), 0);
@@ -260,7 +274,7 @@ function toWorkspace(ws: WorkspaceRow, now: Date): AdminWorkspace {
     owner,
     memberCount: ws.members.length,
     plan: {
-      state: stateOf(ws, now),
+      state: stateOf({ ...ws, staffOwned }, now),
       subscriptionStatus: sub?.status ?? null,
       interval: sub?.interval ?? null,
       quantity: sub?.quantity ?? null,
@@ -305,7 +319,16 @@ export async function workspaceDetail(
           role: true,
           scopeAllLocations: true,
           createdAt: true,
-          user: { select: { id: true, email: true, name: true, lastLoginAt: true } },
+          user: {
+            select: {
+              id: true,
+              email: true,
+              name: true,
+              lastLoginAt: true,
+              isSuperAdmin: true,
+              deletedAt: true,
+            },
+          },
         },
       },
     },
