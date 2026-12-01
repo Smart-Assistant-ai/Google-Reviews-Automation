@@ -52,8 +52,12 @@ export default function WorkspaceSwitcher() {
         <ListItemText
           primary={workspace?.name}
           primaryTypographyProps={{ fontWeight: 600, fontSize: 14, noWrap: true }}
-          secondary={workspace?.role}
-          secondaryTypographyProps={{ fontSize: 12, sx: { textTransform: 'capitalize' } }}
+          secondary={workspace?.support ? 'Support access' : workspace?.role}
+          secondaryTypographyProps={{
+            fontSize: 12,
+            color: workspace?.support ? 'info.main' : undefined,
+            sx: { textTransform: workspace?.support ? 'none' : 'capitalize' },
+          }}
         />
         <UnfoldMoreRoundedIcon fontSize="small" color="action" />
       </ListItemButton>
@@ -64,6 +68,19 @@ export default function WorkspaceSwitcher() {
         onClose={() => setAnchor(null)}
         slotProps={{ paper: { sx: { maxWidth: 320 } } }}
       >
+        {/* The customer's workspace open through support access, above your own. */}
+        {workspace?.support && (
+          <MenuItem
+            selected
+            sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere', alignItems: 'flex-start' }}
+            onClick={() => setAnchor(null)}
+          >
+            <ListItemIcon sx={{ mt: '2px' }}>
+              <CheckRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary={workspace.name} secondary="Support access" />
+          </MenuItem>
+        )}
         {session?.workspaces.map((w) => (
           <MenuItem
             key={w.id}

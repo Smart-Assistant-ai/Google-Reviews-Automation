@@ -6,6 +6,7 @@ import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
+import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import {
   Alert,
@@ -31,7 +32,7 @@ import {
 import { useTheme } from '@mui/material/styles';
 import FullPageLoader from '../components/FullPageLoader';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthConfig, useBilling, useGoogleStatus, useTodoCount } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
@@ -112,6 +113,37 @@ function ConnectionWarnings() {
         Open Google settings
       </Typography>
     </ButtonBase>
+  );
+}
+
+// Always on screen while a super admin works in a customer's workspace, so they never forget whose
+// it is. Everything they do there is real.
+function SupportBanner() {
+  const { workspace, leaveSupport } = useAuth();
+  const navigate = useNavigate();
+  if (!workspace?.support) return null;
+  return (
+    <Alert
+      severity="info"
+      icon={<SupportAgentRoundedIcon />}
+      sx={{ borderRadius: 0 }}
+      action={
+        <Button
+          color="inherit"
+          size="small"
+          onClick={() => {
+            leaveSupport();
+            navigate('/admin?tab=workspaces');
+          }}
+        >
+          Leave
+        </Button>
+      }
+    >
+      <strong>Support access to {workspace.name}.</strong> You have the owner&apos;s access here.
+      Replies you post go live on their Google profile, and they see your changes as ReplyPilot
+      support.
+    </Alert>
   );
 }
 
@@ -232,7 +264,11 @@ export default function AppShell() {
   if (!workspace) return <Navigate to="/no-workspace" replace />;
   const isAdmin = hasAtLeast(workspace.role, 'admin');
   // Settings and Admin work before anything is connected, so they never send you to onboarding.
-  const noOnboarding = ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
+  // Nor does support access: connecting Google is the customer's step, and onboarding has no way
+  // back to Admin.
+  const noOnboarding =
+    !!workspace.support ||
+    ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
   // An admin with nothing connected yet goes to onboarding. Until that's known, the inbox or
   // dashboard would show for a moment and then vanish, so nothing shows.
   if (isAdmin && !noOnboarding && isLoading) return <FullPageLoader />;
@@ -387,6 +423,7 @@ export default function AppShell() {
           sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100%' }}
         >
           {!desktop && <Toolbar />}
+          <SupportBanner />
           <EmailBanner />
           <BillingBanner />
           <Box ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>

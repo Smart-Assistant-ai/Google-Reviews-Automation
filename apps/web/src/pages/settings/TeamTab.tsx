@@ -244,7 +244,8 @@ export default function TeamTab() {
                   {isAdmin && member.role !== 'owner' && (
                     <Button onClick={() => setEditing(member)}>Change access</Button>
                   )}
-                  {isOwner && !member.isYou && (
+                  {/* Handing over ownership needs a real membership, which support access lacks. */}
+                  {isOwner && !member.isYou && !workspace?.support && (
                     <Button onClick={() => setTransferTo(member)}>Make owner</Button>
                   )}
                   {isAdmin && member.role !== 'owner' && !member.isYou && (
