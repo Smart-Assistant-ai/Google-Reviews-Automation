@@ -203,7 +203,8 @@ Super admins are ReplyPilot's own staff. They get an **Admin** item in the sideb
 
 What a super admin can do, as in AI Apps:
 
-- **Open any workspace.** In Admin, Workspaces, click a workspace, then **Open workspace**. They work there with the owner's access, without joining it, and a banner stays on screen until they click Leave. Replies they post go live on the customer's Google profile. The customer's Activity shows their changes as "ReplyPilot support", never their name or email.
+- **Open any workspace.** In Admin, Workspaces, click a workspace, then **Open workspace**. In a workspace they aren't a member of, they work with the owner's access without joining it, and a banner stays on screen until they click Leave. In one they're a member of, they keep their own role. Replies they post go live on the customer's Google profile.
+- **Show as ReplyPilot support.** In the customer's Activity, work by a super admin who has never been a member of that workspace shows as "ReplyPilot support", without their name or email. Someone who was a member before, even if removed since, shows by name, like any member. A Google account they connect there is listed in the customer's Google settings, since the workspace then runs on it.
 - **Never pay.** Billing never stops a super admin, and a workspace a super admin owns is a staff workspace: it never needs a plan, and the sidebar says "Staff workspace".
 
 The flag is set only in the database, never in the app. The person must have signed up first. Run this on the server, from the repo folder, after the release that adds it (`db:deploy` creates the column):

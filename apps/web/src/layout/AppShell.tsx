@@ -141,8 +141,8 @@ function SupportBanner() {
       }
     >
       <strong>Support access to {workspace.name}.</strong> You have the owner&apos;s access here.
-      Replies you post go live on their Google profile, and they see your changes as ReplyPilot
-      support.
+      Replies you post go live on their Google profile. They see your changes as ReplyPilot support,
+      or by your name if you were a member here before.
     </Alert>
   );
 }

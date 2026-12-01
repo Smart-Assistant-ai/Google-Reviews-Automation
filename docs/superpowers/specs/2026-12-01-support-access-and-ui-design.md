@@ -25,9 +25,12 @@ Date: 2026-12-01. Status: built on `feat/super-admin`. Follows
   plain message instead of failing halfway.
 - Connecting a Google account works through support access too: the OAuth callback checks access
   with the same rule as every other request.
-- Customers never see a staff email. In a workspace's Activity, an action by someone who has never
-  been a member of it reads "ReplyPilot support". Invitation emails don't name the inviter, and the
-  Team list only lists members, so support access doesn't show there.
+- Customers don't see who on the staff did what. In a workspace's Activity, an action by someone
+  who has never been a member of it reads "ReplyPilot support", and the Google account they signed
+  in with to connect one is left out. Someone who was a member before, even if removed since, shows
+  by name like any member. Invitation emails don't name the inviter, and the Team list only lists
+  members, so support access doesn't show there. A Google account connected through support access
+  is listed in the customer's Google settings, since the workspace runs on it.
 - The web app shows a banner during support access, naming the workspace and saying that posts
   go live on the customer's Google profile, with a button to leave.
 
