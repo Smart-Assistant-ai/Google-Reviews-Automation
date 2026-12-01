@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import PasswordField from '../../components/PasswordField';
+import { SectionTitle } from '../../components/Page';
 
 export default function AccountTab() {
   const { session, reload, endSession } = useAuth();
@@ -52,7 +53,7 @@ export default function AccountTab() {
       <Card>
         <CardContent>
           <Stack spacing={2} alignItems="flex-start">
-            <Typography variant="subtitle2">Your details</Typography>
+            <SectionTitle>Your details</SectionTitle>
             <Typography variant="body2" color="text.secondary">
               {session?.user.email}
             </Typography>
@@ -82,9 +83,7 @@ export default function AccountTab() {
       <Card>
         <CardContent>
           <Stack spacing={2} alignItems="flex-start">
-            <Typography variant="subtitle2">
-              {hasPassword ? 'Change password' : 'Set a password'}
-            </Typography>
+            <SectionTitle>{hasPassword ? 'Change password' : 'Set a password'}</SectionTitle>
             {hasPassword && (
               <PasswordField
                 label="Current password"
@@ -133,7 +132,7 @@ export default function AccountTab() {
       <Card>
         <CardContent>
           <Stack spacing={1.5} alignItems="flex-start">
-            <Typography variant="subtitle2">Sign-in</Typography>
+            <SectionTitle>Sign-in</SectionTitle>
             <Typography variant="body2" color="text.secondary">
               Google sign-in: {session?.user.hasGoogle ? 'linked' : 'not linked'}
             </Typography>
@@ -152,7 +151,7 @@ export default function AccountTab() {
       <Card>
         <CardContent>
           <Stack spacing={1.5} alignItems="flex-start">
-            <Typography variant="subtitle2">Delete your account</Typography>
+            <SectionTitle>Delete your account</SectionTitle>
             <Typography variant="body2" color="text.secondary">
               Removes your details. If you own a workspace with other people in it, transfer it
               first.

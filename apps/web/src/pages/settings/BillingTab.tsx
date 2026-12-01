@@ -25,6 +25,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useBilling, useWorkspaceId, wsPath } from '../../api/hooks';
 import { plural } from '../../components/format';
+import { SectionTitle } from '../../components/Page';
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -230,7 +231,7 @@ export default function BillingTab() {
       <Card>
         <CardContent>
           <Stack spacing={2} alignItems="flex-start">
-            <Typography variant="subtitle2">Your plan</Typography>
+            <SectionTitle>Your plan</SectionTitle>
             <PlanSummary billing={billing} />
             {billing.plan && (
               <>
@@ -270,7 +271,7 @@ export default function BillingTab() {
       )}
 
       <Stack spacing={1}>
-        <Typography variant="subtitle2">How the price works</Typography>
+        <SectionTitle>How the price works</SectionTitle>
         {[
           `$${PRICING.firstLocation} a month for the first location, $${PRICING.upToCutoff} for each location up to ${PRICING.cutoff}, and $${PRICING.afterCutoff} for each one after that.`,
           `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price within minutes, prorated to the day.`,

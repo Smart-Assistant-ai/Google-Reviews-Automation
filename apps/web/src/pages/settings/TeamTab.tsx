@@ -31,6 +31,7 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import OutboxLink from '../../components/OutboxLink';
 import { managedLocations, useShell } from '../../layout/ShellContext';
+import { SectionTitle } from '../../components/Page';
 
 function LocationChooser({
   value,
@@ -209,9 +210,7 @@ export default function TeamTab() {
 
       <Box>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ flex: 1 }}>
-            Team
-          </Typography>
+          <SectionTitle sx={{ flex: 1 }}>Team</SectionTitle>
           {isAdmin && (
             <Button size="small" variant="contained" onClick={() => setInviting(true)}>
               Invite someone
@@ -267,9 +266,7 @@ export default function TeamTab() {
 
       {isAdmin && !!invitations?.length && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
-            Pending invitations
-          </Typography>
+          <SectionTitle sx={{ mb: 1.5 }}>Pending invitations</SectionTitle>
           <Stack spacing={1.5}>
             {invitations.map((invitation) => (
               <Card key={invitation.id}>
