@@ -220,9 +220,11 @@ export default function OverviewTab({
   if (isLoading) return <CircularProgress />;
   if (error || !data) return <Alert severity="error">{error?.message ?? 'Could not load'}</Alert>;
   return (
-    <Stack spacing={3}>
+    // A Box, not a Stack: a Stack zeroes its children's margins, which would undo the grids'
+    // negative margins and push the cards out of line with the rest of the page.
+    <Box>
       <Tiles data={data} />
-      <Grid container spacing={2}>
+      <Grid container spacing={2} sx={{ mt: 1 }}>
         <Grid item xs={12} lg={7}>
           <Section title={`Needs attention (${data.attention.length})`}>
             <Attention items={data.attention} onOpenWorkspace={onOpenWorkspace} />
@@ -239,6 +241,6 @@ export default function OverviewTab({
           </Stack>
         </Grid>
       </Grid>
-    </Stack>
+    </Box>
   );
 }
