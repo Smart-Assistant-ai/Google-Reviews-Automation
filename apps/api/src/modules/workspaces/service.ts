@@ -211,11 +211,24 @@ export async function removeMember(
   });
 }
 
+// Leaving and handing over ownership move a membership, which support access doesn't have.
+function membershipId(member: MemberContext): string {
+  if (member.id === null) {
+    throw new HttpError(
+      409,
+      'You are here through support access, not as a member of this workspace',
+      'support_access',
+    );
+  }
+  return member.id;
+}
+
 export async function leaveWorkspace(member: MemberContext, ip?: string): Promise<void> {
+  const id = membershipId(member);
   if (member.role === 'owner') {
     throw new HttpError(409, 'Transfer ownership to someone else before you leave', 'last_owner');
   }
-  await markRemoved(member.id);
+  await markRemoved(id);
   await recordAudit({
     action: 'member.left',
     workspaceId: member.workspaceId,
@@ -229,13 +242,14 @@ export async function transferOwnership(
   memberId: string,
   ip?: string,
 ): Promise<void> {
+  const ownId = membershipId(member);
   const target = await findTarget(member, memberId);
-  if (target.id === member.id)
+  if (target.id === ownId)
     throw new HttpError(400, 'You already own this workspace', 'already_owner');
   // Both are conditional, so two transfers racing, or a removal racing this, can't leave two owners.
   await prisma.$transaction(async (tx) => {
     const stepDown = await tx.workspaceMember.updateMany({
-      where: { id: member.id, role: 'owner', removedAt: null },
+      where: { id: ownId, role: 'owner', removedAt: null },
       data: { role: 'admin', scopeAllLocations: true },
     });
     if (stepDown.count === 0) {

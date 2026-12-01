@@ -19,7 +19,7 @@ import { GOOGLE_COOKIE_PATH } from '../../lib/google-redirect';
 import { signState } from '../../lib/signed-state';
 import { assertEmailVerified, currentMember } from '../../plugins/access';
 import { registerGoogleCallbackFlow } from '../auth/google-callback';
-import { accessibleLocationIds, assertLocationAccess } from '../workspaces/access';
+import { accessibleLocationIds, assertLocationAccess, resolveMember } from '../workspaces/access';
 import {
   callbackUrl,
   completeConnect,
@@ -238,11 +238,17 @@ registerGoogleCallbackFlow({
     const fail = (reason: string) =>
       reply.redirect(connectResult(workspaceId, `google_connected=false&error=${reason}`));
 
-    // They may have lost admin in the minutes since starting.
-    const member = await prisma.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId } },
+    // They may have lost admin in the minutes since starting. The same rule as every request, so
+    // support access works here too.
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, isSuperAdmin: true, deletedAt: true, status: true },
     });
-    if (!member || member.removedAt || member.role === 'member') {
+    const member =
+      user && !user.deletedAt && user.status === 'active'
+        ? await resolveMember(workspaceId, user)
+        : null;
+    if (!member || member.role === 'member') {
       return reply.redirect(connectResult(undefined, 'google_connected=false&error=google_state'));
     }
 
