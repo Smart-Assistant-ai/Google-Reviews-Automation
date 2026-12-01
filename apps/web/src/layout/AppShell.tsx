@@ -37,7 +37,8 @@ import { useAuthConfig, useBilling, useGoogleStatus, useTodoCount } from '../api
 import { useAuth } from '../auth/AuthContext';
 import Logo from '../components/Logo';
 import OutboxLink from '../components/OutboxLink';
-import { plural } from '../components/format';
+import PlanStatus from '../components/PlanStatus';
+import { daysUntil, plural } from '../components/format';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 import { useColorMode } from '../theme/ColorModeContext';
 import { ShellContext, managedLocations } from './ShellContext';
@@ -174,9 +175,7 @@ function BillingBanner() {
       </Alert>
     );
   }
-  const left = billing.trialEndsAt
-    ? Math.ceil((Date.parse(billing.trialEndsAt) - Date.now()) / 864e5)
-    : Infinity;
+  const left = billing.trialEndsAt ? daysUntil(billing.trialEndsAt) : Infinity;
   if (billing.state === 'trial' && left <= 3) {
     return (
       <Alert severity="info" sx={{ borderRadius: 0 }} action={action}>
@@ -245,6 +244,7 @@ export default function AppShell() {
         <Logo />
       </Box>
       <WorkspaceSwitcher />
+      <PlanStatus />
       {managed.length > 1 && (
         <TextField
           select
