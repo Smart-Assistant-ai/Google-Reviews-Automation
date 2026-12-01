@@ -13,6 +13,7 @@ import { recordAudit } from '../../lib/audit';
 import { HttpError, notFound } from '../../lib/errors';
 import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
+import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
 import {
   APP_TAG,
@@ -149,10 +150,13 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
 }
 
 // Called before anything that drafts or posts a reply. Reading stays open, and nothing is deleted.
-export async function assertCanWrite(workspaceId: string): Promise<void> {
-  if (!billingOn()) return;
+// A super admin is never stopped, in any workspace, as in AI Apps.
+export async function assertCanWrite(
+  member: Pick<MemberContext, 'workspaceId' | 'superAdmin'>,
+): Promise<void> {
+  if (!billingOn() || member.superAdmin) return;
   const workspace = await prisma.workspace.findUnique({
-    where: { id: workspaceId },
+    where: { id: member.workspaceId },
     select: { trialEndsAt: true, subscription: { select: { status: true } }, ...staffOwnerSelect },
   });
   if (workspace && !canWrite(stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) }))) {
@@ -173,10 +177,17 @@ async function ensureCustomer(
 ): Promise<string> {
   const existing = await db.subscription.findUnique({ where: { workspaceId } });
   if (existing) return existing.stripeCustomerId;
-  const [workspace, user] = await Promise.all([
+  // The owner's email, even when a super admin opens checkout through support access, so staff
+  // details never land on a customer's Stripe record.
+  const [workspace, owner, actor] = await Promise.all([
     db.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true } }),
+    db.workspaceMember.findFirst({
+      where: { workspaceId, role: 'owner', removedAt: null },
+      select: { user: { select: { email: true } } },
+    }),
     db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
   ]);
+  const user = owner?.user ?? actor;
   // The same key returns the same customer if this is ever asked twice.
   const customer = await stripe().customers.create(
     { name: workspace.name, email: user.email, metadata: { workspaceId, app: APP_TAG } },
