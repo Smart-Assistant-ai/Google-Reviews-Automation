@@ -10,6 +10,7 @@ export default function UsersTab({ onOpenWorkspace }: { onOpenWorkspace: (id: st
       key: 'email',
       label: 'User',
       minWidth: 220,
+      nowrap: true,
       sort: (u) => u.email,
       render: (u) => (
         <>
@@ -52,18 +53,21 @@ export default function UsersTab({ onOpenWorkspace }: { onOpenWorkspace: (id: st
     {
       key: 'joined',
       label: 'Joined',
+      nowrap: true,
       sort: (u) => time(u.createdAt),
       render: (u) => day(u.createdAt),
     },
     {
       key: 'login',
       label: 'Last login',
+      nowrap: true,
       sort: (u) => time(u.lastLoginAt),
       render: (u) => ago(u.lastLoginAt),
     },
     {
       key: 'seen',
       label: 'Last active',
+      nowrap: true,
       sort: (u) => time(u.lastSeenAt),
       render: (u) => ago(u.lastSeenAt),
     },
