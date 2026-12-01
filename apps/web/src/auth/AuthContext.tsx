@@ -13,11 +13,19 @@ import {
 } from 'react';
 import { api, refreshSession, setAccessToken, setSessionLostHandler } from '../api/client';
 
+// The open workspace. `support` marks one a super admin opened from Admin without being a member,
+// where the API gives them the owner's access.
+export type CurrentWorkspace = WorkspaceSummary & { support?: true };
+
 interface AuthValue {
   session: Me | null;
   loading: boolean;
-  workspace: WorkspaceSummary | null;
+  workspace: CurrentWorkspace | null;
   switchWorkspace: (id: string) => void;
+  // Super admins only: opens any workspace, their own or a customer's (support access).
+  openWorkspace: (target: { id: string; name: string }) => void;
+  // Ends support access and goes back to the person's own workspace.
+  leaveSupport: () => void;
   login: (body: { email: string; password: string }) => Promise<SessionResponse>;
   signup: (body: object) => Promise<SessionResponse>;
   logout: () => Promise<void>;
@@ -32,6 +40,8 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 // Only remembers which workspace was open. It's a convenience, so losing it is harmless.
 const WORKSPACE_KEY = 'rp_workspace';
+// The customer's workspace a super admin has open, so a reload keeps them there.
+const SUPPORT_KEY = 'rp_support_workspace';
 
 // Tabs keep the session in memory, so a tab only finds out about a logout elsewhere on its next
 // request. This channel tells every tab on the device straight away.
@@ -45,10 +55,32 @@ function storedWorkspace(): string | null {
   }
 }
 
+type SupportTarget = { id: string; name: string };
+
+function storedSupport(): SupportTarget | null {
+  try {
+    const raw = localStorage.getItem(SUPPORT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<SupportTarget>) : null;
+    return parsed?.id && parsed.name ? { id: parsed.id, name: parsed.name } : null;
+  } catch {
+    return null;
+  }
+}
+
+function remember(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Remembering is optional.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [workspaceId, setWorkspaceId] = useState<string | null>(storedWorkspace);
+  const [support, setSupport] = useState<SupportTarget | null>(storedSupport);
   const queryClient = useQueryClient();
   // Counts how often the session has ended here. A request that started before a logout, in this
   // tab or another, mustn't bring the session back when its answer arrives.
@@ -60,6 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionEnds.current += 1;
     setAccessToken(null);
     setSession(null);
+    // Support access never outlives the session, so whoever logs in next starts in their own.
+    setSupport(null);
+    remember(SUPPORT_KEY, null);
     queryClient.clear();
   }, [queryClient]);
 
@@ -119,19 +154,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, []);
 
-  const workspace = useMemo(() => {
+  const workspace = useMemo<CurrentWorkspace | null>(() => {
     if (!session) return null;
-    return session.workspaces.find((w) => w.id === workspaceId) ?? session.workspaces[0] ?? null;
-  }, [session, workspaceId]);
+    const own = session.workspaces.find((w) => w.id === workspaceId);
+    if (own) return own;
+    // Only while the session still says super admin; once that's taken away, this falls back.
+    if (session.user.superAdmin && support && support.id === workspaceId) {
+      return { ...support, role: 'owner', scopeAllLocations: true, support: true };
+    }
+    return session.workspaces[0] ?? null;
+  }, [session, workspaceId, support]);
 
   const switchWorkspace = useCallback((id: string) => {
     setWorkspaceId(id);
-    try {
-      localStorage.setItem(WORKSPACE_KEY, id);
-    } catch {
-      // Remembering is optional.
-    }
+    remember(WORKSPACE_KEY, id);
+    // Picking one of your own workspaces ends support access.
+    setSupport((current) => {
+      if (current && current.id !== id) {
+        remember(SUPPORT_KEY, null);
+        return null;
+      }
+      return current;
+    });
   }, []);
+
+  const openWorkspace = useCallback(
+    (target: SupportTarget) => {
+      if (!session?.workspaces.some((w) => w.id === target.id)) {
+        setSupport(target);
+        remember(SUPPORT_KEY, JSON.stringify(target));
+      }
+      switchWorkspace(target.id);
+    },
+    [session, switchWorkspace],
+  );
+
+  const leaveSupport = useCallback(() => {
+    setSupport(null);
+    remember(SUPPORT_KEY, null);
+    const home = session?.workspaces[0]?.id ?? null;
+    setWorkspaceId(home);
+    remember(WORKSPACE_KEY, home);
+  }, [session]);
 
   const value = useMemo<AuthValue>(
     () => ({
@@ -139,6 +203,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       workspace,
       switchWorkspace,
+      openWorkspace,
+      leaveSupport,
       reload,
       restore,
       clearLocal,
@@ -158,7 +224,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         endSession();
       },
     }),
-    [session, loading, workspace, switchWorkspace, reload, restore, clearLocal, endSession, accept],
+    [
+      session,
+      loading,
+      workspace,
+      switchWorkspace,
+      openWorkspace,
+      leaveSupport,
+      reload,
+      restore,
+      clearLocal,
+      endSession,
+      accept,
+    ],
   );
 
   return (
