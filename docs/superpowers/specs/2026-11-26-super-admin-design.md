@@ -2,6 +2,9 @@
 
 Date: 2026-11-26. Status: built on `feat/super-admin`. How to grant it on a server: `docs/deploy.md`, "Super admins".
 
+Changed on 2026-12-01: super admins can now work in any workspace and never pay, and Admin moved
+into the normal app layout. See `2026-12-01-support-access-and-ui-design.md`.
+
 ## Why
 
 Tejas and his manager need to see everything ReplyPilot holds and how the product is doing:
