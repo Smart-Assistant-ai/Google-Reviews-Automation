@@ -4,6 +4,7 @@ import { prisma } from '../../src/lib/prisma';
 import { grantSuperAdmin, removeSuperAdmin } from '../../src/modules/admin/super-admins';
 import { signup, testApp, type TestUser } from '../helpers/app';
 import { resetDb } from '../helpers/db';
+import { connectGoogle, verifyEmail } from '../helpers/google';
 
 let app: FastifyInstance;
 
@@ -88,6 +89,30 @@ describe('support access', () => {
     expect(res.body).not.toContain(staff.email);
     const names = res.json().items.map((item: { actorName: string | null }) => item.actorName);
     expect(names.slice(0, 2)).toEqual(['Test Owner', 'ReplyPilot support']);
+  });
+
+  it("leaves out the Google account a support person connects, but not the customer's", async () => {
+    const { customer, staff, ws } = await customerAndStaff();
+    await verifyEmail(app, staff);
+    await verifyEmail(app, customer);
+    const staffGoogle = 'staff-google@sample.test';
+    const customerGoogle = 'shop-google@sample.test';
+    const viaSupport = await connectGoogle(app, staff, {
+      email: staffGoogle,
+      workspaceId: customer.workspaceId,
+    });
+    expect(viaSupport.redirect.searchParams.get('google_connected')).toBe('true');
+    await connectGoogle(app, customer, { email: customerGoogle, scenario: 'multi' });
+
+    const res = await call('GET', `${ws}/activity`, customer);
+    expect(res.body).not.toContain(staffGoogle);
+    const connected = res
+      .json()
+      .items.filter((item: { action: string }) => item.action === 'google.connected');
+    expect(connected).toEqual([
+      expect.objectContaining({ actorName: 'Test Owner', meta: { email: customerGoogle } }),
+      expect.objectContaining({ actorName: 'ReplyPilot support', meta: {} }),
+    ]);
   });
 
   it('keeps the real role of a super admin who is a member', async () => {

@@ -276,6 +276,14 @@ export async function transferOwnership(
 // How an action through support access reads to the customer. Staff names and emails never show.
 const SUPPORT_ACTOR = 'ReplyPilot support';
 
+// What a support action records about itself, minus anything that names the staff member. The only
+// such detail is the Google account they signed in with to connect one. Admin reads the audit log
+// directly, so it still sees it.
+function supportMeta(action: string, meta: Record<string, unknown>): Record<string, unknown> {
+  if (action !== 'google.connected') return meta;
+  return Object.fromEntries(Object.entries(meta).filter(([key]) => key !== 'email'));
+}
+
 export async function listActivity(member: MemberContext, limit: number) {
   const rows = await prisma.auditLog.findMany({
     where: { workspaceId: member.workspaceId },
@@ -293,18 +301,19 @@ export async function listActivity(member: MemberContext, limit: number) {
       })
     ).map((row) => row.userId),
   );
-  return rows.map((row) => ({
-    id: row.id,
-    action: row.action,
-    actorName:
-      row.actorUserId && !members.has(row.actorUserId)
-        ? SUPPORT_ACTOR
-        : (row.actor?.name ?? row.actor?.email ?? null),
-    targetType: row.targetType,
-    targetId: row.targetId,
-    meta: row.meta as Record<string, unknown>,
-    createdAt: row.createdAt.toISOString(),
-  }));
+  return rows.map((row) => {
+    const support = !!row.actorUserId && !members.has(row.actorUserId);
+    const meta = row.meta as Record<string, unknown>;
+    return {
+      id: row.id,
+      action: row.action,
+      actorName: support ? SUPPORT_ACTOR : (row.actor?.name ?? row.actor?.email ?? null),
+      targetType: row.targetType,
+      targetId: row.targetId,
+      meta: support ? supportMeta(row.action, meta) : meta,
+      createdAt: row.createdAt.toISOString(),
+    };
+  });
 }
 
 // People to tell when something needs attention, such as a Google connection dying.
