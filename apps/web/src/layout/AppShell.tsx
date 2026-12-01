@@ -261,14 +261,19 @@ export default function AppShell() {
 
   const shell = useMemo(() => ({ status, locationId, setLocationId }), [status, locationId]);
 
-  if (!workspace) return <Navigate to="/no-workspace" replace />;
-  const isAdmin = hasAtLeast(workspace.role, 'admin');
+  // Admin doesn't need a workspace, so a super admin with none of their own still gets it, with a
+  // sidebar that has only Admin. Every other page needs one.
+  const adminOnly =
+    !workspace && !!session?.user.superAdmin && location.pathname.startsWith('/admin');
+  if (!workspace && !adminOnly) return <Navigate to="/no-workspace" replace />;
+  const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
   // Settings and Admin work before anything is connected, so they never send you to onboarding.
   // Nor does support access: connecting Google is the customer's step, and onboarding has no way
   // back to Admin.
   const noOnboarding =
-    !!workspace.support ||
+    !!workspace?.support ||
     ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
+  const items = !workspace ? [ADMIN_ITEM] : session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV;
   // An admin with nothing connected yet goes to onboarding. Until that's known, the inbox or
   // dashboard would show for a moment and then vanish, so nothing shows.
   if (isAdmin && !noOnboarding && isLoading) return <FullPageLoader />;
@@ -299,7 +304,7 @@ export default function AppShell() {
         </TextField>
       )}
       <List sx={{ flex: 1 }} disablePadding>
-        {(session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV).map((item) => (
+        {items.map((item) => (
           <ListItemButton
             key={item.to}
             component={NavLink}

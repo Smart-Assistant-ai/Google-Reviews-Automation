@@ -49,14 +49,15 @@ export default function WorkspaceSwitcher() {
         // A long name is cut short here, so hovering shows all of it.
         title={workspace?.name}
       >
+        {/* Only a super admin on Admin is ever here without a workspace. */}
         <ListItemText
-          primary={workspace?.name}
+          primary={workspace?.name ?? 'No workspace'}
           primaryTypographyProps={{ fontWeight: 600, fontSize: 14, noWrap: true }}
-          secondary={workspace?.support ? 'Support access' : workspace?.role}
+          secondary={workspace?.support ? 'Support access' : (workspace?.role ?? 'Create one here')}
           secondaryTypographyProps={{
             fontSize: 12,
             color: workspace?.support ? 'info.main' : undefined,
-            sx: { textTransform: workspace?.support ? 'none' : 'capitalize' },
+            sx: { textTransform: workspace && !workspace.support ? 'capitalize' : 'none' },
           }}
         />
         <UnfoldMoreRoundedIcon fontSize="small" color="action" />
