@@ -79,6 +79,17 @@ describe('support access', () => {
     ).toBe('owner');
   });
 
+  it("shows the customer the work as ReplyPilot support, never the staff member's details", async () => {
+    const { customer, staff, ws } = await customerAndStaff();
+    await call('PATCH', ws, staff, { name: 'Corner Shop Ltd' });
+    await call('PATCH', ws, customer, { name: 'Corner Shop' });
+
+    const res = await call('GET', `${ws}/activity`, customer);
+    expect(res.body).not.toContain(staff.email);
+    const names = res.json().items.map((item: { actorName: string | null }) => item.actorName);
+    expect(names.slice(0, 2)).toEqual(['Test Owner', 'ReplyPilot support']);
+  });
+
   it('keeps the real role of a super admin who is a member', async () => {
     const { customer, staff, ws } = await customerAndStaff();
     await prisma.workspaceMember.create({

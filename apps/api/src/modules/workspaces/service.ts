@@ -273,6 +273,9 @@ export async function transferOwnership(
   });
 }
 
+// How an action through support access reads to the customer. Staff names and emails never show.
+const SUPPORT_ACTOR = 'ReplyPilot support';
+
 export async function listActivity(member: MemberContext, limit: number) {
   const rows = await prisma.auditLog.findMany({
     where: { workspaceId: member.workspaceId },
@@ -280,10 +283,23 @@ export async function listActivity(member: MemberContext, limit: number) {
     orderBy: { createdAt: 'desc' },
     take: limit,
   });
+  // Everyone who has ever been a member, removed ones included, since membership rows are kept. An
+  // actor outside that list worked here through support access.
+  const members = new Set(
+    (
+      await prisma.workspaceMember.findMany({
+        where: { workspaceId: member.workspaceId },
+        select: { userId: true },
+      })
+    ).map((row) => row.userId),
+  );
   return rows.map((row) => ({
     id: row.id,
     action: row.action,
-    actorName: row.actor?.name ?? row.actor?.email ?? null,
+    actorName:
+      row.actorUserId && !members.has(row.actorUserId)
+        ? SUPPORT_ACTOR
+        : (row.actor?.name ?? row.actor?.email ?? null),
     targetType: row.targetType,
     targetId: row.targetId,
     meta: row.meta as Record<string, unknown>,
