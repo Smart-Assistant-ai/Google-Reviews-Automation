@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from 'react';
 import { useAdminOverview } from '../../api/admin';
 import Kpi from '../../components/Kpi';
+import { SectionTitle } from '../../components/Page';
 import { ago, Muted, planLabel, Tag, WorkspaceLink } from './bits';
 
 const KIND: Record<AdminAttention['kind'], { label: string; color: 'warning' | 'error' }> = {
@@ -29,11 +30,9 @@ const KIND: Record<AdminAttention['kind'], { label: string; color: 'warning' | '
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
-          {title}
-        </Typography>
+        <SectionTitle sx={{ mb: 1.5 }}>{title}</SectionTitle>
         {children}
       </CardContent>
     </Card>
@@ -141,9 +140,9 @@ function Jobs({ jobs }: { jobs: AdminOverview['jobs'] }) {
     <Table size="small">
       <TableHead>
         <TableRow>
-          <TableCell sx={{ fontWeight: 600 }}>Job</TableCell>
-          <TableCell sx={{ fontWeight: 600 }}>Last finished</TableCell>
-          <TableCell sx={{ fontWeight: 600 }}>Result</TableCell>
+          <TableCell>Job</TableCell>
+          <TableCell>Last finished</TableCell>
+          <TableCell>Result</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
