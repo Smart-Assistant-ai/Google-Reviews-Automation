@@ -29,6 +29,7 @@ import { brand } from '../theme';
 import { useStats } from '../api/hooks';
 import { useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
+import Page from '../components/Page';
 import SentimentCard from '../components/SentimentCard';
 import { downloadCsv, slug } from '../components/csv';
 import { capitalize, plural } from '../components/format';
@@ -191,20 +192,11 @@ export default function Dashboard() {
   const maxStar = Math.max(1, ...(data?.starDistribution ?? []).map((s) => s.count));
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1280, mx: 'auto' }}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        spacing={{ xs: 1.5, sm: 0 }}
-        sx={{ mb: 3 }}
-      >
-        <Box sx={{ flex: 1 }}>
-          <Typography variant="h5">Dashboard</Typography>
-          <Typography variant="body2" color="text.secondary">
-            How customers feel, and how fast you respond.
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1} alignItems="center">
+    <Page
+      title="Dashboard"
+      subtitle="How customers feel, and how fast you respond."
+      actions={
+        <>
           <Button
             size="small"
             variant="outlined"
@@ -226,9 +218,9 @@ export default function Dashboard() {
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
-        </Stack>
-      </Stack>
-
+        </>
+      }
+    >
       {!data ? (
         <Box sx={{ p: 8, textAlign: 'center' }}>
           <CircularProgress />
@@ -502,6 +494,6 @@ export default function Dashboard() {
           </Grid>
         </Grid>
       )}
-    </Box>
+    </Page>
   );
 }

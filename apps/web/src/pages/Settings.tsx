@@ -1,9 +1,10 @@
 import { hasAtLeast } from '@replypilot/shared';
-import { Box, Tab, Tabs, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuthConfig, useBilling } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
+import Page, { PageTabs } from '../components/Page';
 import AccountTab from './settings/AccountTab';
 import ActivityTab from './settings/ActivityTab';
 import BillingTab from './settings/BillingTab';
@@ -53,19 +54,14 @@ export default function Settings() {
     tabs[0]!;
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 960, mx: 'auto' }}>
-      <Typography variant="h5">Settings</Typography>
-      <Tabs
+    <Page title="Settings" subtitle="How replies sound, where they go, and who can help.">
+      <PageTabs
+        tabs={tabs}
         value={tab.key}
-        onChange={(_, v: string) => setParams({ tab: v }, { replace: true })}
-        variant="scrollable"
-        sx={{ my: 3, borderBottom: 1, borderColor: 'divider' }}
-      >
-        {tabs.map((t) => (
-          <Tab key={t.key} value={t.key} label={t.label} />
-        ))}
-      </Tabs>
-      {tab.el}
-    </Box>
+        onChange={(key) => setParams({ tab: key }, { replace: true })}
+      />
+      {/* Forms read best at this width; the title above keeps the same place as on every page. */}
+      <Box sx={{ maxWidth: 880 }}>{tab.el}</Box>
+    </Page>
   );
 }
