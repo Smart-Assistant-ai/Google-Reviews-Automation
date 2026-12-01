@@ -24,13 +24,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useBilling, useWorkspaceId, wsPath } from '../../api/hooks';
-import { plural } from '../../components/format';
+import { daysUntil, plural } from '../../components/format';
 import { SectionTitle } from '../../components/Page';
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-
-const daysLeft = (iso: string) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5));
 
 const LIVE = ['active', 'trialing', 'past_due'];
 // Plans Stripe still holds open without them giving access, mostly ones whose payments failed for
@@ -87,7 +85,7 @@ function PlanSummary({ billing }: { billing: BillingStatus }) {
     );
   }
   if (state === 'trial' && billing.trialEndsAt) {
-    const left = daysLeft(billing.trialEndsAt);
+    const left = daysUntil(billing.trialEndsAt);
     const holds = holdEnds !== null && Date.now() < holdEnds;
     return (
       <Typography>
