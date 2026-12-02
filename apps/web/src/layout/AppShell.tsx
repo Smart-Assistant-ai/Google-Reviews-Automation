@@ -212,7 +212,7 @@ function BillingBanner() {
     return (
       <Alert severity="info" sx={{ borderRadius: 0 }} action={action}>
         {/* Less than a day can still run into tomorrow, so it isn't called "today". */}
-        {left <= 1
+        {left < 1
           ? 'Your free trial ends within a day.'
           : `${plural(left, 'day')} left in your free trial.`}{' '}
         Choose a plan to keep drafting and posting replies.{ask}

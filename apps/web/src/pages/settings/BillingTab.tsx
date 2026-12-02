@@ -89,7 +89,8 @@ function PlanSummary({ billing }: { billing: BillingStatus }) {
     const holds = holdEnds !== null && Date.now() < holdEnds;
     return (
       <Typography>
-        Free trial: {plural(left, 'day')} left, until {day(billing.trialEndsAt)}.{' '}
+        Free trial: {left < 1 ? 'less than a day' : plural(left, 'day')} left, until{' '}
+        {day(billing.trialEndsAt)}.{' '}
         {holds
           ? 'Choose a plan any time; nothing is charged until the trial ends.'
           : 'With the trial this close to its end, a plan chosen now starts, and is charged, today.'}
