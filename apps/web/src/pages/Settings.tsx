@@ -26,9 +26,14 @@ export default function Settings() {
   // back when the request failed, ask again, and so on.
   const isOwner = workspace?.role === 'owner';
   const billing = useBilling();
+  const [params, setParams] = useSearchParams();
+  // A link straight to Billing, such as the way back from Stripe's checkout, opens it while the
+  // plan is still loading, rather than showing another tab until the plan arrives. It goes away
+  // if the plan then says this server or workspace has no billing.
+  const billingAsked = params.get('tab') === 'billing' && billing.isLoading;
   const billingOn = billing.data
     ? !['free', 'staff'].includes(billing.data.state)
-    : billing.errorUpdateCount > 0;
+    : billing.errorUpdateCount > 0 || billingAsked;
 
   // Controls a role can't use aren't shown. The API refuses them regardless.
   const tabs = useMemo(() => {
@@ -46,7 +51,6 @@ export default function Settings() {
 
   // The tab lives in the URL (/settings?tab=team), so it survives a refresh and can be linked to.
   // A tab this role can't see falls back to the usual first one.
-  const [params, setParams] = useSearchParams();
   const fallback = isAdmin ? 'google' : 'voice';
   const tab =
     tabs.find((t) => t.key === params.get('tab')) ??
