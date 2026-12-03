@@ -157,6 +157,8 @@ Try it with a test key first, then repeat with the live key at launch:
 3. Set `BILLING_PROVIDER=stripe`, then release as usual (`bash deploy/deploy.sh` applies the migration).
 4. In Stripe's billing settings, turn on Smart Retries and the emails for failed payments, so a failed card is retried and the customer is told.
 
+Switching between monthly and yearly on Stripe's page during the trial keeps the trial: the new plan is first charged when the trial ends. Stripe's own default would end the trial and charge at once, so the app sets this on ReplyPilot's portal settings the first time someone opens Manage billing. Settings made by an older `stripe:setup` are fixed that way too, with nothing to run.
+
 Prices come from `PRICING` in `packages/shared/src/billing.ts`. To change a price, change it there, give the price a new lookup key in `apps/api/src/modules/billing/stripe.ts`, and run `stripe:setup` again. Existing subscribers stay on the old price until moved. Discount codes, such as a founding-customer rate, are coupons and promotion codes made in the Stripe dashboard; checkout accepts them.
 
 ## 6. First deploy

@@ -192,16 +192,107 @@ describe('invitations', () => {
     expect((await api('GET', `/invitations/preview?token=${token}`, null)).statusCode).toBe(404);
   });
 
-  it('inviting the same email again cancels the older link', async () => {
+  it('refuses a second invitation to someone already invited, and keeps the first link', async () => {
     const owner = await signup(app);
     const email = uniqueEmail();
     await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
     const first = tokenFromEmail(email, '/invite');
-    await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
-    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(404);
+    const again = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email: email.toUpperCase(),
+    });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error).toMatchObject({ code: 'invitation_pending' });
+    expect(again.json().error.message).toContain('Send again');
+    expect(sentEmails.filter((message) => message.to === email)).toHaveLength(1);
+    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(200);
+  });
+
+  it('makes one invitation when the same person is invited twice at once', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email }),
+      ),
+    );
+    expect(results.map((res) => res.statusCode).sort()).toEqual([200, 409]);
     const pending = (await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)).json()
       .invitations;
     expect(pending).toHaveLength(1);
+  });
+
+  it('invites someone again once their last invitation has expired or been revoked', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const first = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    await prisma.workspaceInvitation.update({
+      where: { id: first.json().id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const second = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(second.statusCode).toBe(200);
+    await api('DELETE', `/workspaces/${owner.workspaceId}/invitations/${second.json().id}`, owner);
+    const third = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(third.statusCode).toBe(200);
+  });
+
+  it('sends a waiting invitation again with a new link, good for another 7 days', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const first = tokenFromEmail(email, '/invite');
+    await prisma.workspaceInvitation.update({
+      where: { id: invited.json().id },
+      data: { expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+
+    const res = await api(
+      'POST',
+      `/workspaces/${owner.workspaceId}/invitations/${invited.json().id}/resend`,
+      owner,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ id: invited.json().id, email, emailSent: true });
+    expect(Date.parse(res.json().expiresAt)).toBeGreaterThan(Date.now() + 6.9 * 86_400_000);
+    const second = tokenFromEmail(email, '/invite');
+    expect(second).not.toBe(first);
+    // Only a hash of the link is kept, so the old one can't be sent again: it stops working.
+    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(404);
+    expect((await api('GET', `/invitations/preview?token=${second}`, null)).statusCode).toBe(200);
+    const activity = (await api('GET', `/workspaces/${owner.workspaceId}/activity`, owner)).json();
+    expect(activity.items[0]).toMatchObject({ action: 'invitation.resent', meta: { email } });
+  });
+
+  it('only sends again an invitation that is still waiting, in this workspace', async () => {
+    const owner = await signup(app);
+    const other = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const id = invited.json().id;
+    const elsewhere = await api(
+      'POST',
+      `/workspaces/${other.workspaceId}/invitations/${id}/resend`,
+      other,
+    );
+    expect(elsewhere.statusCode).toBe(404);
+    await api('DELETE', `/workspaces/${owner.workspaceId}/invitations/${id}`, owner);
+    const revoked = await api(
+      'POST',
+      `/workspaces/${owner.workspaceId}/invitations/${id}/resend`,
+      owner,
+    );
+    expect(revoked.statusCode).toBe(404);
+    expect(sentEmails.filter((message) => message.to === email)).toHaveLength(1);
   });
 
   it('refuses inviting someone already in the workspace', async () => {

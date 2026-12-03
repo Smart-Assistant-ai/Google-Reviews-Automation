@@ -183,6 +183,23 @@ export async function workspaceRoutes(instance: FastifyInstance): Promise<void> 
     },
   );
 
+  app.post(
+    '/:workspaceId/invitations/:invitationId/resend',
+    {
+      config: { access: 'admin', rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { params: invitationParams, response: { 200: createdInvitationResponse } },
+    },
+    async (request) => {
+      if (!emailEnabled()) throw new HttpError(404, 'Not found', 'not_found');
+      return invitations.resendInvitation(
+        currentMember(request),
+        request.params.invitationId,
+        request.log,
+        request.ip,
+      );
+    },
+  );
+
   app.delete(
     '/:workspaceId/invitations/:invitationId',
     {
