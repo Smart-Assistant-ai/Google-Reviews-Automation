@@ -14,12 +14,15 @@ const status = (fields: Partial<BillingStatus>): BillingStatus => ({
 
 describe('billingLabel', () => {
   it('counts down the free trial, and warns in its last three days', () => {
-    const nine = billingLabel(status({ trialEndsAt: '2026-12-10T11:00:00Z' }), true, now);
+    const nine = billingLabel(status({ trialEndsAt: '2026-12-10T13:00:00Z' }), true, now);
     expect(nine).toMatchObject({ label: 'Free trial · 9 days left', tone: 'primary' });
     expect(nine?.hint).toContain('Choose a plan in Billing');
 
-    const three = billingLabel(status({ trialEndsAt: '2026-12-04T10:00:00Z' }), true, now);
+    const three = billingLabel(status({ trialEndsAt: '2026-12-04T13:00:00Z' }), true, now);
     expect(three).toMatchObject({ label: 'Free trial · 3 days left', tone: 'warning' });
+
+    const one = billingLabel(status({ trialEndsAt: '2026-12-03T00:00:00Z' }), true, now);
+    expect(one).toMatchObject({ label: 'Free trial · 1 day left', tone: 'warning' });
 
     const last = billingLabel(status({ trialEndsAt: '2026-12-01T20:00:00Z' }), false, now);
     expect(last).toMatchObject({ label: 'Free trial · last day', tone: 'warning' });

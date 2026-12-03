@@ -25,9 +25,12 @@ describe('capitalize', () => {
 describe('daysUntil', () => {
   const now = Date.parse('2026-12-01T12:00:00Z');
 
-  it('counts part of a day as a day', () => {
-    expect(daysUntil('2026-12-10T11:00:00Z', now)).toBe(9);
-    expect(daysUntil('2026-12-01T13:00:00Z', now)).toBe(1);
+  // Stripe's checkout says "13 days free" for a trial 13.8 days away, so the app counts the same.
+  it('counts whole days only, as Stripe does', () => {
+    expect(daysUntil('2026-12-10T11:00:00Z', now)).toBe(8);
+    expect(daysUntil('2026-12-15T07:12:00Z', now)).toBe(13);
+    expect(daysUntil('2026-12-02T12:00:00Z', now)).toBe(1);
+    expect(daysUntil('2026-12-01T13:00:00Z', now)).toBe(0);
   });
 
   it('never goes below zero once the moment has passed', () => {

@@ -31,7 +31,7 @@ export function billingLabel(
       const left = daysUntil(billing.trialEndsAt, now);
       return {
         // Under a day can still run into tomorrow, so it isn't called "today".
-        label: left <= 1 ? 'Free trial · last day' : `Free trial · ${plural(left, 'day')} left`,
+        label: left < 1 ? 'Free trial · last day' : `Free trial · ${plural(left, 'day')} left`,
         tone: left <= 3 ? 'warning' : 'primary',
         hint: `The free trial ends on ${date(billing.trialEndsAt)}. ${ask} to keep drafting and posting replies after that.`,
       };
