@@ -8,8 +8,10 @@ import { capitalize, plural } from '../../../components/format';
 
 // Stripe gives amounts in a currency's smallest unit: cents for dollars, whole yen for yen.
 // ReplyPilot charges in US dollars, but an invoice made by hand in Stripe could be in any currency.
+// Ugandan shillings and Icelandic krónur have no cents, yet Stripe still counts them in hundredths
+// (5 UGX is 500), so they are divided like dollars and left off this list.
 const ZERO_DECIMAL = new Set(
-  'bif clp djf gnf jpy kmf krw mga pyg rwf ugx vnd vuv xaf xof xpf'.split(' '),
+  'bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf'.split(' '),
 );
 
 export const toUnits = (amount: number, currency: string) =>

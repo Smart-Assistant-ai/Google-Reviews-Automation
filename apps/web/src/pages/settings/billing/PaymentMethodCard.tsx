@@ -12,15 +12,21 @@ import { cardExpiry, expiryText, paymentMethodName, walletName } from './format'
 export default function PaymentMethodCard({
   details,
   loading,
+  failed,
+  onRetry,
   busy,
   onPortal,
 }: {
   details: PlanDetails | undefined;
   loading: boolean;
+  // Stripe couldn't be asked, so whether there is a card isn't known.
+  failed: boolean;
+  onRetry: () => void;
   busy: boolean;
   onPortal: (flow?: PortalFlow) => void;
 }) {
   const method = details?.paymentMethod ?? null;
+  const unknown = failed && !details;
   const expiry = method ? cardExpiry(method) : null;
   const wallet = method ? walletName(method) : null;
   const bank = method?.type === 'us_bank_account' || method?.type === 'sepa_debit';
@@ -81,6 +87,15 @@ export default function PaymentMethodCard({
                 </Stack>
               </Box>
             </Stack>
+          ) : unknown ? (
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              <Typography variant="body2" color="text.secondary">
+                Your card couldn&apos;t be loaded just now.
+              </Typography>
+              <Button size="small" onClick={onRetry}>
+                Try again
+              </Button>
+            </Stack>
           ) : (
             <Typography variant="body2" color="text.secondary">
               No card on file yet. Add one so the plan renews without a hitch.
@@ -97,14 +112,14 @@ export default function PaymentMethodCard({
             sx={{ visibility: loading ? 'hidden' : 'visible' }}
           >
             <Button
-              variant={expiry === 'expired' || !method ? 'contained' : 'outlined'}
+              variant={expiry === 'expired' || (!method && !unknown) ? 'contained' : 'outlined'}
               size="small"
               disabled={busy || loading}
               onClick={() => onPortal('payment_method')}
             >
-              {method ? 'Update card' : 'Add a card'}
+              {method || unknown ? 'Update card' : 'Add a card'}
             </Button>
-            {method && (
+            {(method || unknown) && (
               <Button size="small" disabled={busy} onClick={() => onPortal()}>
                 All payment methods
               </Button>

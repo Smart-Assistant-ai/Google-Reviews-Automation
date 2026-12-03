@@ -3,6 +3,7 @@ import {
   type BillingInterval,
   type BillingStatus,
   type CancelReason,
+  type PlanDetails,
   type PortalFlow,
 } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
@@ -65,14 +66,37 @@ export default function BillingTab() {
   const invoices = useInvoices(hasPlan);
 
   // What Stripe shows besides the plan, asked for again after anything that may have changed it.
+  // A failed read keeps what was shown; only Refresh, which says it worked, needs to hear of it.
   const reloadFromStripe = useCallback(
-    () =>
+    (throwOnError = false) =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['billing', workspaceId, 'details'] }),
-        queryClient.invalidateQueries({ queryKey: ['billing', workspaceId, 'invoices'] }),
+        queryClient.invalidateQueries(
+          { queryKey: ['billing', workspaceId, 'details'] },
+          { throwOnError },
+        ),
+        queryClient.invalidateQueries(
+          { queryKey: ['billing', workspaceId, 'invoices'] },
+          { throwOnError },
+        ),
       ]),
     [queryClient, workspaceId],
   );
+
+  // A cancellation made or taken back here, shown on Stripe's copy of the plan straight away
+  // rather than once it has been read again, which may fail.
+  const showCancelled = (cancelled: boolean, endsAt: string | null | undefined) =>
+    queryClient.setQueryData<PlanDetails>(['billing', workspaceId, 'details'], (old) =>
+      old?.subscription
+        ? {
+            ...old,
+            subscription: {
+              ...old.subscription,
+              cancelAt: cancelled ? (endsAt ?? old.subscription.periodEnd) : null,
+            },
+            upcoming: cancelled ? null : old.upcoming,
+          }
+        : old,
+    );
 
   const confirmed = useRef<string | null>(null);
   useEffect(() => {
@@ -126,7 +150,7 @@ export default function BillingTab() {
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/refresh'));
       queryClient.setQueryData(['billing', workspaceId], status);
-      await reloadFromStripe();
+      await reloadFromStripe(true);
       setNotice('Billing information is up to date.');
     } catch (err) {
       setError((err as Error).message);
@@ -139,6 +163,7 @@ export default function BillingTab() {
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/cancel'), why);
       queryClient.setQueryData(['billing', workspaceId], status);
+      showCancelled(true, status.plan?.renewsAt);
       void reloadFromStripe();
       setCancelling(false);
       const ends = status.plan?.renewsAt;
@@ -157,6 +182,7 @@ export default function BillingTab() {
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/resume'));
       queryClient.setQueryData(['billing', workspaceId], status);
+      showCancelled(false, null);
       void reloadFromStripe();
       const renews = status.plan?.renewsAt;
       setNotice(
@@ -284,6 +310,8 @@ export default function BillingTab() {
               <PaymentMethodCard
                 details={details.data}
                 loading={details.isLoading}
+                failed={details.isError}
+                onRetry={() => void details.refetch()}
                 busy={busy}
                 onPortal={openPortal}
               />
@@ -298,6 +326,8 @@ export default function BillingTab() {
 
       {plan && (
         <BillingHistory
+          // A fresh page and filters for each workspace.
+          key={workspaceId}
           data={invoices.data}
           loading={invoices.isLoading}
           failed={invoices.isError}

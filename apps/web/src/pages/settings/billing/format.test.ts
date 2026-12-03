@@ -6,6 +6,7 @@ import {
   invoiceStatus,
   money,
   paymentMethodName,
+  toUnits,
   walletName,
 } from './format';
 
@@ -22,9 +23,15 @@ const method = (fields: Partial<SavedPaymentMethod>): SavedPaymentMethod => ({
 
 describe('money', () => {
   it('turns cents into the currency, and leaves currencies without cents alone', () => {
-    expect(money(3700, 'usd')).toMatch(/37\.00/);
+    // Either decimal mark, since the format follows the machine's language.
+    expect(money(3700, 'usd')).toMatch(/37[.,]00/);
     expect(money(500, 'jpy')).toMatch(/500/);
-    expect(money(500, 'jpy')).not.toMatch(/5\.00/);
+    expect(money(500, 'jpy')).not.toMatch(/5[.,]00/);
+  });
+
+  it('reads shillings in hundredths, as Stripe gives them', () => {
+    expect(toUnits(500, 'ugx')).toBe(5);
+    expect(toUnits(500, 'isk')).toBe(5);
   });
 });
 

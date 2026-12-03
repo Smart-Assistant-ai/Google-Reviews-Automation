@@ -378,7 +378,9 @@ export default function BillingHistory({
   const [perPage, setPerPage] = useState(10);
   const all = useMemo(() => data?.invoices ?? [], [data]);
   const shown = useMemo(() => filterInvoices(all, filter), [all, filter]);
-  const pageRows = shown.slice(page * perPage, page * perPage + perPage);
+  // The page asked for, or the last one there is when the invoices have changed underneath it.
+  const current = Math.min(page, Math.max(0, Math.ceil(shown.length / perPage) - 1));
+  const pageRows = shown.slice(current * perPage, current * perPage + perPage);
 
   const changeFilter = (next: HistoryFilter) => {
     setFilter(next);
@@ -494,7 +496,7 @@ export default function BillingHistory({
                     <TablePagination
                       component="div"
                       count={shown.length}
-                      page={page}
+                      page={current}
                       onPageChange={(_, next) => setPage(next)}
                       rowsPerPage={perPage}
                       onRowsPerPageChange={(event) => {
