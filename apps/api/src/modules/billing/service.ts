@@ -307,12 +307,10 @@ export async function portalUrl(workspaceId: string, flow?: PortalFlow): Promise
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
   const row = await prisma.subscription.findUnique({ where: { workspaceId } });
   if (!row) throw new HttpError(409, 'Choose a plan first.', 'no_plan');
-  const configuration = await portalConfiguration();
   const returnUrl = `${env.APP_URL}/settings?tab=billing&from=portal`;
   const params: Stripe.BillingPortal.SessionCreateParams = {
     customer: row.stripeCustomerId,
     return_url: returnUrl,
-    ...(configuration ? { configuration } : {}),
   };
   const back = { type: 'redirect' as const, redirect: { return_url: returnUrl } };
   if (flow === 'payment_method') {
@@ -327,6 +325,19 @@ export async function portalUrl(workspaceId: string, flow?: PortalFlow): Promise
       after_completion: back,
     };
   }
+  try {
+    const configuration = await portalConfiguration();
+    if (configuration) params.configuration = configuration;
+    return await portalSession(params, flow);
+  } catch (err) {
+    throw isStripeError(err) ? stripeFailed(err, 'Opening the billing portal') : err;
+  }
+}
+
+async function portalSession(
+  params: Stripe.BillingPortal.SessionCreateParams,
+  flow: PortalFlow | undefined,
+): Promise<string> {
   try {
     return (await stripe().billingPortal.sessions.create(params)).url;
   } catch (err) {
@@ -344,10 +355,8 @@ export async function portalUrl(workspaceId: string, flow?: PortalFlow): Promise
 // owner asked for here. Our copy is brought up to date whatever the change turns out to be.
 async function changePlan(
   workspaceId: string,
-  change: (
-    sub: Stripe.Subscription,
-    tx: Prisma.TransactionClient,
-  ) => Promise<Stripe.Subscription | null>,
+  userId: string,
+  change: (sub: Stripe.Subscription) => Promise<Stripe.Subscription | null>,
 ): Promise<void> {
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
   const row = await prisma.subscription.findUnique({ where: { workspaceId } });
@@ -359,10 +368,15 @@ async function changePlan(
     await customerLock(row.stripeCustomerId, async (tx) => {
       const sub = await stripe().subscriptions.retrieve(subscriptionId);
       if (!LIVE_STATUSES.includes(sub.status)) {
-        await saveSubscription(tx, sub);
+        await saveSubscription(tx, sub, userId);
         return;
       }
-      await saveSubscription(tx, (await change(sub, tx)) ?? sub);
+      const changed = await change(sub);
+      // What Stripe had before this change, which our copy may not have heard of yet, such as a
+      // cancellation made on Stripe's page. It is saved first, by nobody named, so the history
+      // shows it before the owner's change.
+      if (changed) await saveSubscription(tx, sub);
+      await saveSubscription(tx, changed ?? sub, userId);
     });
   } catch (err) {
     throw isStripeError(err) ? stripeFailed(err, 'Changing the plan from the Billing tab') : err;
@@ -382,15 +396,17 @@ async function changePlan(
 const cancelling = (sub: Stripe.Subscription) => sub.cancel_at_period_end || sub.cancel_at !== null;
 
 // Stops the plan when the time already paid for runs out, or when the free trial ends, so nothing
-// more is charged. Replies can be drafted and posted until then. Asking twice changes nothing.
+// more is charged. Replies can be drafted and posted until then. Asking twice changes nothing. The
+// reason goes to Stripe with the cancellation, and the activity entry is written as our copy saves
+// it, so a retry after a failure here still writes it, once.
 export async function cancelPlan(
   workspaceId: string,
   userId: string,
   why: { reason?: CancelReason; comment?: string },
 ): Promise<void> {
-  await changePlan(workspaceId, async (sub, tx) => {
+  await changePlan(workspaceId, userId, async (sub) => {
     if (cancelling(sub)) return null;
-    const updated = await stripe().subscriptions.update(sub.id, {
+    return stripe().subscriptions.update(sub.id, {
       cancel_at_period_end: true,
       ...(why.reason || why.comment
         ? {
@@ -401,36 +417,20 @@ export async function cancelPlan(
           }
         : {}),
     });
-    const endsAt = updated.cancel_at ?? ourItem(updated)?.current_period_end;
-    await recordAudit(
-      {
-        action: 'billing.cancelled',
-        workspaceId,
-        actorUserId: userId,
-        meta: {
-          reason: why.reason ?? null,
-          endsAt: endsAt ? new Date(endsAt * 1000).toISOString() : null,
-        },
-      },
-      tx,
-    );
-    return updated;
   });
 }
 
 // Takes back a cancellation before the plan ends, so it renews as before. A plan that already
 // ended can't come back; a new one is chosen instead.
 export async function resumePlan(workspaceId: string, userId: string): Promise<void> {
-  await changePlan(workspaceId, async (sub, tx) => {
+  await changePlan(workspaceId, userId, async (sub) => {
     if (!cancelling(sub)) return null;
     // A plan set to stop at the end of its period, as Stripe's page and Cancel plan do, or on a
     // date someone chose in Stripe's dashboard.
-    const updated = await stripe().subscriptions.update(
+    return stripe().subscriptions.update(
       sub.id,
       sub.cancel_at_period_end ? { cancel_at_period_end: false } : { cancel_at: '' },
     );
-    await recordAudit({ action: 'billing.resumed', workspaceId, actorUserId: userId }, tx);
-    return updated;
   });
 }
 
@@ -496,6 +496,7 @@ async function currentSubscription(id: string): Promise<Stripe.Subscription | nu
 async function saveSubscription(
   db: Prisma.TransactionClient,
   sub: Stripe.Subscription,
+  actorUserId: string | null = null,
 ): Promise<void> {
   const item = ourItem(sub);
   // Another product's subscription in a shared Stripe account, whichever customer it is on.
@@ -573,8 +574,34 @@ async function saveSubscription(
     interval: item.price.recurring?.interval ?? null,
     quantity: item.quantity ?? null,
     currentPeriodEnd: new Date(item.current_period_end * 1000),
-    cancelAtPeriodEnd: sub.cancel_at_period_end || sub.cancel_at !== null,
+    cancelAtPeriodEnd: cancelling(sub),
   };
+  // The plan we had was cancelled, or a cancellation taken back: from Cancel plan here, Stripe's
+  // page or its dashboard. Logged when our copy first sees it, so it is logged once whichever of
+  // the request, a retry or Stripe's webhook gets here first. Those not made here have nobody to
+  // name.
+  if (
+    row?.stripeSubscriptionId === sub.id &&
+    live &&
+    LIVE_STATUSES.includes(row.status ?? '') &&
+    row.cancelAtPeriodEnd !== fields.cancelAtPeriodEnd
+  ) {
+    const endsAt = sub.cancel_at ?? item.current_period_end;
+    await recordAudit(
+      fields.cancelAtPeriodEnd
+        ? {
+            action: 'billing.cancelled',
+            workspaceId,
+            actorUserId,
+            meta: {
+              reason: sub.cancellation_details?.feedback ?? null,
+              endsAt: new Date(endsAt * 1000).toISOString(),
+            },
+          }
+        : { action: 'billing.resumed', workspaceId, actorUserId },
+      db,
+    );
+  }
   await db.subscription.upsert({
     where: { workspaceId },
     create: { workspaceId, stripeCustomerId: customerId, ...fields },

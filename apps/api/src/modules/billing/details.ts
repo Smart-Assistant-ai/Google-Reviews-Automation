@@ -128,14 +128,17 @@ async function previewNext(customer: string, subscription: string) {
   }
 }
 
+// Whether Stripe will charge for the plan again.
+const renews = (sub: Stripe.Subscription) =>
+  LIVE_STATUSES.includes(sub.status) && !sub.cancel_at_period_end && !sub.cancel_at;
+
 // The next charge as Stripe will make it: when the trial or the period ends, after any discount,
 // credit or prorated change. Nothing for a plan that won't charge again.
 function nextCharge(
   sub: Stripe.Subscription,
   preview: Stripe.Invoice | null,
 ): PlanDetails['upcoming'] {
-  if (!preview || !LIVE_STATUSES.includes(sub.status)) return null;
-  if (sub.cancel_at_period_end || sub.cancel_at) return null;
+  if (!preview || !renews(sub)) return null;
   const periodEnd = ourItem(sub)?.current_period_end;
   return {
     amount: preview.amount_due,
@@ -169,6 +172,11 @@ export async function planDetails(workspaceId: string): Promise<PlanDetails> {
     ]);
   } catch (err) {
     throw stripeFailed(err, 'Reading the plan for the Billing tab');
+  }
+  // Our copy had the plan stopping, but Stripe has it renewing, such as one kept on Stripe's page a
+  // moment ago, before its webhook arrived. The next charge is asked for now instead.
+  if (!charging && subscriptionId && sub && renews(sub)) {
+    preview = await previewNext(ids.stripeCustomerId, subscriptionId);
   }
   if (customer.deleted) return NO_DETAILS;
   const item = sub ? ourItem(sub) : undefined;
@@ -253,14 +261,29 @@ const priceOf = (line: Stripe.InvoiceLineItem) => {
 const isProration = (line: Stripe.InvoiceLineItem) =>
   line.parent?.subscription_item_details?.proration === true;
 
+// Every line of an invoice. A list of invoices carries only each one's first few lines, and an
+// invoice holding many changes of location count has more, with the plan's own lines often last.
+async function linesOf(invoice: Stripe.Invoice): Promise<Stripe.InvoiceLineItem[]> {
+  const lines = [...(invoice.lines?.data ?? [])];
+  let after = invoice.lines?.has_more ? lines.at(-1)?.id : undefined;
+  while (after) {
+    const page = await stripe().invoices.listLineItems(invoice.id, {
+      limit: 100,
+      starting_after: after,
+    });
+    lines.push(...page.data);
+    after = page.has_more ? page.data.at(-1)?.id : undefined;
+  }
+  return lines;
+}
+
 // What the invoice was for: the plan itself, or for a prorated change, the plan as it became.
 // Stripe gives a tiered price one line per tier (1 location at $19, 2 at $9), so the locations are
 // the lines' quantities added up, for the same price and period.
-function planLines(invoice: Stripe.Invoice): {
+function planLines(lines: Stripe.InvoiceLineItem[]): {
   line?: Stripe.InvoiceLineItem;
   locations: number | null;
 } {
-  const lines = invoice.lines?.data ?? [];
   const plan = lines.filter((line) => line.parent?.subscription_item_details);
   const line =
     plan.find((found) => !isProration(found)) ??
@@ -281,8 +304,48 @@ function planLines(invoice: Stripe.Invoice): {
   return { line, locations: tiers.length ? locations : (line.quantity ?? null) };
 }
 
-async function toInvoice(invoice: Stripe.Invoice): Promise<BillingInvoice> {
-  const { line, locations } = planLines(invoice);
+// The payments that settled an invoice, by the id Stripe's charges know them by.
+function paymentIds(invoice: Stripe.Invoice): string[] {
+  return (invoice.payments?.data ?? [])
+    .filter((paid) => paid.status === 'paid')
+    .map(({ payment }) => {
+      const id = payment.payment_intent ?? payment.charge;
+      return typeof id === 'string' ? id : (id?.id ?? null);
+    })
+    .filter((id): id is string => !!id);
+}
+
+// The money given back on each payment since `since`, keyed by payment. A refund made on the
+// payment itself, rather than through a credit note, leaves the invoice as it was, so it is only
+// seen on the charge.
+async function refundsSince(customer: string, since: number): Promise<Map<string, number>> {
+  const refunded = new Map<string, number>();
+  for (let after: string | undefined; ;) {
+    const page = await stripe().charges.list({
+      customer,
+      created: { gte: since },
+      limit: 100,
+      ...(after ? { starting_after: after } : {}),
+    });
+    for (const charge of page.data) {
+      if (!charge.amount_refunded) continue;
+      // An invoice names its payment by the payment intent, or by the charge for older payments.
+      const intent = charge.payment_intent;
+      const intentId = typeof intent === 'string' ? intent : intent?.id;
+      for (const key of intentId ? [intentId, charge.id] : [charge.id]) {
+        refunded.set(key, (refunded.get(key) ?? 0) + charge.amount_refunded);
+      }
+    }
+    after = page.data.at(-1)?.id;
+    if (!page.has_more || !after) return refunded;
+  }
+}
+
+async function toInvoice(
+  invoice: Stripe.Invoice,
+  refunds: Map<string, number>,
+): Promise<BillingInvoice> {
+  const { line, locations } = planLines(await linesOf(invoice));
   const price = line ? priceOf(line) : null;
   const interval: BillingInterval | null = price ? await intervalOfPrice(price) : null;
   return {
@@ -299,7 +362,12 @@ async function toInvoice(invoice: Stripe.Invoice): Promise<BillingInvoice> {
     total: invoice.total,
     amountPaid: invoice.amount_paid,
     amountDue: invoice.status === 'void' ? 0 : invoice.amount_remaining,
-    refunded: invoice.post_payment_credit_notes_amount ?? 0,
+    // A refund through a credit note shows on both the invoice and the charge, so the larger is
+    // taken rather than the two added. A credit note alone also covers one refunded outside Stripe.
+    refunded: Math.max(
+      invoice.post_payment_credit_notes_amount ?? 0,
+      paymentIds(invoice).reduce((sum, id) => sum + (refunds.get(id) ?? 0), 0),
+    ),
     currency: invoice.currency,
     nextAttemptAt: invoice.status === 'open' ? iso(invoice.next_payment_attempt) : null,
     hostedUrl: invoice.hosted_invoice_url ?? null,
@@ -319,6 +387,7 @@ export async function invoiceHistory(workspaceId: string): Promise<InvoiceList> 
       const page = await stripe().invoices.list({
         customer: ids.stripeCustomerId,
         limit: 100,
+        expand: ['data.payments'],
         ...(after ? { starting_after: after } : {}),
       });
       for (const invoice of page.data) {
@@ -329,7 +398,15 @@ export async function invoiceHistory(workspaceId: string): Promise<InvoiceList> 
       after = page.data.at(-1)?.id;
       if (more || !page.has_more || !after) break;
     }
-    return { invoices: await Promise.all(found.map(toInvoice)), more };
+    // Refunds are only looked for when something was paid, and from the oldest invoice listed on.
+    const paid = found.filter((invoice) => invoice.amount_paid > 0);
+    const refunds = paid.length
+      ? await refundsSince(ids.stripeCustomerId, Math.min(...paid.map((found) => found.created)))
+      : new Map<string, number>();
+    return {
+      invoices: await Promise.all(found.map((invoice) => toInvoice(invoice, refunds))),
+      more,
+    };
   } catch (err) {
     throw stripeFailed(err, 'Listing invoices for the Billing tab');
   }

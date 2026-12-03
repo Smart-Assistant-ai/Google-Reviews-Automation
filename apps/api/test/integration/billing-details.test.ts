@@ -28,6 +28,7 @@ beforeEach(async () => {
   fake = new Stripe('sk_test_not_a_real_key');
   setStripeClient(fake);
   vi.spyOn(fake.billingPortal.configurations, 'list').mockResolvedValue({ data: [] } as never);
+  vi.spyOn(fake.charges, 'list').mockResolvedValue({ data: [], has_more: false } as never);
 });
 afterEach(() => {
   env.BILLING_PROVIDER = 'off';
@@ -134,6 +135,9 @@ function invoice(workspaceId: string | null, fields: Partial<Record<string, unkn
     hosted_invoice_url: 'https://invoice.stripe.com/i/test_1',
     invoice_pdf: 'https://pay.stripe.com/invoice/test_1/pdf',
     metadata: {},
+    payments: {
+      data: [{ status: 'paid', payment: { type: 'payment_intent', payment_intent: 'pi_1' } }],
+    },
     parent: workspaceId
       ? { subscription_details: { subscription: 'sub_1', metadata: { workspaceId } } }
       : null,
@@ -281,6 +285,25 @@ describe('the plan details', () => {
     expect((await billing(owner, '/details')).json().upcoming).toBeNull();
   });
 
+  it('shows the next charge for a plan kept on Stripe that our copy still has as stopping', async () => {
+    const owner = await signup(app);
+    await paying(owner);
+    await prisma.subscription.update({
+      where: { workspaceId: owner.workspaceId },
+      data: { cancelAtPeriodEnd: true },
+    });
+    vi.spyOn(fake.customers, 'retrieve').mockResolvedValue(customer() as never);
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(subscription() as never);
+    const preview = vi.spyOn(fake.invoices, 'createPreview').mockResolvedValue({
+      amount_due: 3700,
+      currency: 'usd',
+    } as never);
+    const body = (await billing(owner, '/details')).json();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(body.subscription.cancelAt).toBeNull();
+    expect(body.upcoming).toMatchObject({ amount: 3700, currency: 'usd' });
+  });
+
   it('still shows the plan when the next charge cannot be previewed', async () => {
     const owner = await signup(app);
     await paying(owner);
@@ -355,6 +378,10 @@ describe('the plan details', () => {
     await paying(owner);
     vi.spyOn(fake.customers, 'retrieve').mockRejectedValue(new Error('ECONNRESET'));
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(subscription() as never);
+    vi.spyOn(fake.invoices, 'createPreview').mockResolvedValue({
+      amount_due: 3700,
+      currency: 'usd',
+    } as never);
     const res = await billing(owner, '/details');
     expect(res.statusCode).toBe(502);
     expect(res.json().error.code).toBe('stripe_unavailable');
@@ -493,6 +520,89 @@ describe('the invoice history', () => {
     expect(invoices.map((row: { locations: number }) => row.locations)).toEqual([3, 4]);
   });
 
+  it("reads an invoice's lines past the first page before counting locations", async () => {
+    const owner = await signup(app);
+    await paying(owner);
+    const period = { start: sec(NOW - DAY), end: sec(NOW + 29 * DAY) };
+    const line = (id: string, quantity: number, amount: number, proration: boolean) => ({
+      id,
+      amount,
+      quantity,
+      period: proration ? { start: sec(NOW - 9 * DAY), end: period.start } : period,
+      pricing: { price_details: { price: 'price_month' } },
+      parent: { subscription_item_details: { proration } },
+    });
+    // Location changes during the month come first; the plan's own lines are past the first page.
+    const changes = Array.from({ length: 10 }, (_, i) => line(`il_${i}`, 1, 100, true));
+    vi.spyOn(fake.invoices, 'list').mockResolvedValue({
+      has_more: false,
+      data: [
+        invoice(owner.workspaceId, { id: 'in_long', lines: { data: changes, has_more: true } }),
+      ],
+    } as never);
+    const more = vi.spyOn(fake.invoices, 'listLineItems').mockResolvedValue({
+      has_more: false,
+      data: [line('il_a', 1, 1900, false), line('il_b', 4, 3600, false)],
+    } as never);
+    vi.spyOn(fake.prices, 'retrieve').mockResolvedValue({
+      recurring: { interval: 'month' },
+    } as never);
+
+    const [row] = (await billing(owner, '/invoices')).json().invoices;
+    expect(more).toHaveBeenCalledWith('in_long', { limit: 100, starting_after: 'il_9' });
+    expect(row).toMatchObject({
+      locations: 5,
+      periodStart: new Date(period.start * 1000).toISOString(),
+    });
+  });
+
+  it('counts a refund made on the payment itself, and a credit note refund once', async () => {
+    const owner = await signup(app);
+    await paying(owner);
+    const paidWith = (payment_intent: string) => ({
+      data: [{ status: 'paid', payment: { type: 'payment_intent', payment_intent } }],
+    });
+    vi.spyOn(fake.invoices, 'list').mockResolvedValue({
+      has_more: false,
+      data: [
+        invoice(owner.workspaceId, { id: 'in_refunded', payments: paidWith('pi_refunded') }),
+        invoice(owner.workspaceId, {
+          id: 'in_noted',
+          created: sec(NOW - 40 * DAY),
+          payments: paidWith('pi_noted'),
+          post_payment_credit_notes_amount: 1000,
+        }),
+        invoice(owner.workspaceId, { id: 'in_kept', payments: paidWith('pi_kept') }),
+      ],
+    } as never);
+    const charges = vi.spyOn(fake.charges, 'list').mockResolvedValue({
+      has_more: false,
+      data: [
+        { id: 'ch_1', payment_intent: 'pi_refunded', amount_refunded: 3700 },
+        // The credit note's refund, which shows on the charge too.
+        { id: 'ch_2', payment_intent: 'pi_noted', amount_refunded: 1000 },
+        { id: 'ch_3', payment_intent: 'pi_kept', amount_refunded: 0 },
+        // Another product's payment from the same customer.
+        { id: 'ch_4', payment_intent: 'pi_other', amount_refunded: 500 },
+      ],
+    } as never);
+    const list = vi.mocked(fake.invoices.list);
+    vi.spyOn(fake.prices, 'retrieve').mockResolvedValue({
+      recurring: { interval: 'month' },
+    } as never);
+
+    const { invoices } = (await billing(owner, '/invoices')).json();
+    expect(list.mock.calls[0]![0]).toMatchObject({ expand: ['data.payments'] });
+    expect(charges).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_1', created: { gte: sec(NOW - 40 * DAY) } }),
+    );
+    expect(
+      Object.fromEntries(
+        invoices.map((row: { id: string; refunded: number }) => [row.id, row.refunded]),
+      ),
+    ).toEqual({ in_refunded: 3700, in_noted: 1000, in_kept: 0 });
+  });
+
   it('pages through Stripe and stops at the most the tab lists', async () => {
     const owner = await signup(app);
     await paying(owner);
@@ -523,9 +633,11 @@ describe('cancelling and keeping the plan', () => {
     const retrieve = vi
       .spyOn(fake.subscriptions, 'retrieve')
       .mockResolvedValue(subscription() as never);
-    const update = vi
-      .spyOn(fake.subscriptions, 'update')
-      .mockResolvedValue(subscription({ cancel_at_period_end: true }) as never);
+    const cancelled = subscription({
+      cancel_at_period_end: true,
+      cancellation_details: { feedback: 'too_expensive', comment: 'Only one location for now' },
+    });
+    const update = vi.spyOn(fake.subscriptions, 'update').mockResolvedValue(cancelled as never);
 
     const res = await billing(owner, '/cancel', {
       reason: 'too_expensive',
@@ -540,12 +652,41 @@ describe('cancelling and keeping the plan', () => {
     // Replies can still be drafted until the plan ends.
     expect(res.json().canWrite).toBe(true);
     const audit = await prisma.auditLog.findFirst({ where: { action: 'billing.cancelled' } });
-    expect(audit?.meta).toMatchObject({ reason: 'too_expensive' });
+    expect(audit).toMatchObject({ actorUserId: owner.id, meta: { reason: 'too_expensive' } });
 
     // A second click finds it already cancelling and changes nothing.
-    retrieve.mockResolvedValue(subscription({ cancel_at_period_end: true }) as never);
+    retrieve.mockResolvedValue(cancelled as never);
     expect((await billing(owner, '/cancel', {})).statusCode).toBe(200);
     expect(update).toHaveBeenCalledTimes(1);
+    expect(await prisma.auditLog.count({ where: { action: 'billing.cancelled' } })).toBe(1);
+  });
+
+  it('logs a cancellation once, however our copy hears of it', async () => {
+    const owner = await signup(app);
+    await paying(owner);
+    const update = vi.spyOn(fake.subscriptions, 'update');
+    // Stripe took an earlier click, but our copy never saved it. The retry logs it, as the owner's.
+    const retrieve = vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription({
+        cancel_at_period_end: true,
+        cancellation_details: { feedback: 'unused' },
+      }) as never,
+    );
+    expect((await billing(owner, '/cancel', { reason: 'unused' })).statusCode).toBe(200);
+    expect(update).not.toHaveBeenCalled();
+    // Stripe's webhook, or coming back from its page, finds nothing new.
+    expect((await billing(owner, '/refresh', {})).statusCode).toBe(200);
+    const cancels = await prisma.auditLog.findMany({ where: { action: 'billing.cancelled' } });
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]).toMatchObject({ actorUserId: owner.id, meta: { reason: 'unused' } });
+
+    // Kept on Stripe's page: logged with nobody named, since it wasn't done here.
+    retrieve.mockResolvedValue(subscription() as never);
+    await billing(owner, '/refresh', {});
+    await billing(owner, '/refresh', {});
+    const resumes = await prisma.auditLog.findMany({ where: { action: 'billing.resumed' } });
+    expect(resumes).toHaveLength(1);
+    expect(resumes[0]!.actorUserId).toBeNull();
   });
 
   it('keeps a cancelled plan, whichever way it was set to stop', async () => {
@@ -562,7 +703,15 @@ describe('cancelling and keeping the plan', () => {
     expect(res.statusCode).toBe(200);
     expect(update).toHaveBeenLastCalledWith('sub_1', { cancel_at_period_end: false });
     expect(res.json().plan.cancelAtPeriodEnd).toBe(false);
-    expect(await prisma.auditLog.count({ where: { action: 'billing.resumed' } })).toBe(1);
+    // Our copy hadn't heard of the cancellation, so it is logged first, by nobody named.
+    const history = await prisma.auditLog.findMany({
+      where: { action: { in: ['billing.cancelled', 'billing.resumed'] } },
+      orderBy: { action: 'asc' },
+    });
+    expect(history.map(({ action, actorUserId }) => [action, actorUserId])).toEqual([
+      ['billing.cancelled', null],
+      ['billing.resumed', owner.id],
+    ]);
 
     // A stop date chosen in Stripe's dashboard is cleared instead.
     retrieve.mockResolvedValue(subscription({ cancel_at: sec(NOW + 5 * DAY) }) as never);
@@ -652,6 +801,20 @@ describe("opening Stripe's page on one task", () => {
     const res = await billing(owner, '/portal', { flow: 'switch_plan' });
     expect(res.json().url).toBe('https://billing.stripe.com/p/session/home');
     expect(create.mock.calls[1]![0]).not.toHaveProperty('flow_data');
+  });
+
+  it('says Stripe could not be reached when its page cannot be opened', async () => {
+    const owner = await signup(app);
+    await paying(owner);
+    const down = () => new Stripe.errors.StripeAPIError({ message: 'Stripe is down' });
+    vi.spyOn(fake.billingPortal.sessions, 'create').mockRejectedValue(down());
+    for (const flow of [undefined, 'payment_method']) {
+      const res = await billing(owner, '/portal', flow ? { flow } : {});
+      expect(res.statusCode).toBe(502);
+      expect(res.json().error.code).toBe('stripe_unavailable');
+    }
+    vi.mocked(fake.billingPortal.configurations.list).mockRejectedValue(down());
+    expect((await billing(owner, '/portal', {})).statusCode).toBe(502);
   });
 
   it('has no plan to switch before one is chosen', async () => {
