@@ -159,6 +159,8 @@ Try it with a test key first, then repeat with the live key at launch:
 
 Switching between monthly and yearly on Stripe's page during the trial keeps the trial: the new plan is first charged when the trial ends. Stripe's own default would end the trial and charge at once, so the app sets this on ReplyPilot's portal settings the first time someone opens Manage billing. Settings made by an older `stripe:setup` are fixed that way too, with nothing to run.
 
+The Billing tab reads the plan's dates, the card, the next charge and the invoice history from Stripe each time it opens, so there is nothing extra to set up or keep in sync. Owners cancel and undo a cancellation on the tab itself; the card and the monthly-yearly switch open Stripe's page straight on that task. Only invoices for the workspace's own plan are listed (or ones made by hand in the dashboard with the metadata `app=replypilot`), since the Stripe account is shared. The CSV export leaves out the invoice links, which open an invoice for anyone who has them.
+
 Prices come from `PRICING` in `packages/shared/src/billing.ts`. To change a price, change it there, give the price a new lookup key in `apps/api/src/modules/billing/stripe.ts`, and run `stripe:setup` again. Existing subscribers stay on the old price until moved. Discount codes, such as a founding-customer rate, are coupons and promotion codes made in the Stripe dashboard; checkout accepts them.
 
 ## 6. First deploy

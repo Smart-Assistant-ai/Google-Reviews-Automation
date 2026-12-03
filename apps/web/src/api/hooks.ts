@@ -4,7 +4,9 @@ import type {
   BillingStatus,
   GoogleStatus,
   Invitation,
+  InvoiceList,
   Member,
+  PlanDetails,
   ReviewList,
   ReviewTab,
   Review,
@@ -47,6 +49,28 @@ export function useBilling() {
       const untilEnd = Date.parse(data.trialEndsAt) - Date.now() + 1000;
       return Math.min(Math.max(untilEnd, 30_000), 60 * 60_000);
     },
+  });
+}
+
+// The card, the next charge and the invoices, read from Stripe for the owner's Billing tab. They
+// sit under the plan's key, so anything that asks for the plan again asks for these too.
+export function useBillingDetails(enabled: boolean) {
+  const id = useWorkspaceId();
+  return useQuery({
+    queryKey: ['billing', id, 'details'],
+    queryFn: () => api.get<PlanDetails>(wsPath(id, '/billing/details')),
+    enabled: enabled && !!id,
+    staleTime: 60_000,
+  });
+}
+
+export function useInvoices(enabled: boolean) {
+  const id = useWorkspaceId();
+  return useQuery({
+    queryKey: ['billing', id, 'invoices'],
+    queryFn: () => api.get<InvoiceList>(wsPath(id, '/billing/invoices')),
+    enabled: enabled && !!id,
+    staleTime: 60_000,
   });
 }
 

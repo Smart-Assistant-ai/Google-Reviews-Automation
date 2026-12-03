@@ -1,8 +1,12 @@
 import {
   billingRedirectSchema,
   billingStatusSchema,
+  cancelPlanBody,
   checkoutBody,
   confirmCheckoutBody,
+  invoiceListSchema,
+  planDetailsSchema,
+  portalBody,
   uuidSchema,
 } from '@replypilot/shared';
 import type { FastifyInstance } from 'fastify';
@@ -12,12 +16,15 @@ import { z } from 'zod';
 import { env } from '../../config';
 import { HttpError, notFound } from '../../lib/errors';
 import { currentMember } from '../../plugins/access';
+import { invoiceHistory, planDetails } from './details';
 import {
   billingStatus,
+  cancelPlan,
   confirmCheckout,
   handleEvent,
   portalUrl,
   refreshPlan,
+  resumePlan,
   startCheckout,
 } from './service';
 import { stripe, stripeAvailable } from './stripe';
@@ -72,13 +79,70 @@ export async function billingRoutes(instance: FastifyInstance): Promise<void> {
     },
   );
 
+  // The body is optional, so a page loaded before flows existed still opens the portal.
   app.post(
     '/portal',
     {
       config: { access: 'owner', rateLimit: { max: 10, timeWindow: '1 minute' } },
-      schema: { params: workspaceParams, response: { 200: billingRedirectSchema } },
+      schema: {
+        params: workspaceParams,
+        body: portalBody.nullish(),
+        response: { 200: billingRedirectSchema },
+      },
     },
-    async (request) => ({ url: await portalUrl(currentMember(request).workspaceId) }),
+    async (request) => ({
+      url: await portalUrl(currentMember(request).workspaceId, request.body?.flow),
+    }),
+  );
+
+  // The card, the invoices and the next charge are the owner's alone: invoice links open the
+  // invoice for anyone who has them.
+  app.get(
+    '/details',
+    {
+      config: { access: 'owner', rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { params: workspaceParams, response: { 200: planDetailsSchema } },
+    },
+    async (request) => planDetails(currentMember(request).workspaceId),
+  );
+
+  app.get(
+    '/invoices',
+    {
+      config: { access: 'owner', rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { params: workspaceParams, response: { 200: invoiceListSchema } },
+    },
+    async (request) => invoiceHistory(currentMember(request).workspaceId),
+  );
+
+  app.post(
+    '/cancel',
+    {
+      config: { access: 'owner', rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: {
+        params: workspaceParams,
+        body: cancelPlanBody,
+        response: { 200: billingStatusSchema },
+      },
+    },
+    async (request) => {
+      const { workspaceId, userId } = currentMember(request);
+      await cancelPlan(workspaceId, userId, request.body);
+      return billingStatus(workspaceId);
+    },
+  );
+
+  app.post(
+    '/resume',
+    {
+      config: { access: 'owner', rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { params: workspaceParams, response: { 200: billingStatusSchema } },
+    },
+    async (request) => {
+      const { workspaceId, userId } = currentMember(request);
+      await resumePlan(workspaceId, userId);
+      return billingStatus(workspaceId);
+    },
   );
 
   app.post(

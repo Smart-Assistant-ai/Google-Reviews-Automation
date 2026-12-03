@@ -16,6 +16,9 @@ export const APP_TAG = 'replypilot';
 
 let client: Stripe | null = null;
 const priceIds = new Map<BillingInterval, string>();
+// Each price's interval, by id. A Stripe price never changes once made, so it is never forgotten.
+// The lookup itself is kept, so invoices read together ask Stripe about each price only once.
+const priceIntervals = new Map<string, Promise<BillingInterval | null>>();
 let portalConfigId: string | undefined;
 
 // The SDK pins the Stripe API version it was built for, so its types match what Stripe sends.
@@ -39,6 +42,7 @@ export const stripeAvailable = () => client !== null || Boolean(env.STRIPE_SECRE
 export function setStripeClient(next: Stripe | null): void {
   client = next;
   priceIds.clear();
+  priceIntervals.clear();
   portalConfigId = undefined;
 }
 
@@ -61,6 +65,39 @@ export async function priceId(interval: BillingInterval): Promise<string> {
   priceIds.set(interval, price.id);
   return price.id;
 }
+
+// Whether a price is charged monthly or yearly. Invoices name only the price, and the few prices
+// ReplyPilot has had are each looked up once.
+export const asInterval = (value: string | null | undefined): BillingInterval | null =>
+  value === 'month' || value === 'year' ? value : null;
+
+export function intervalOfPrice(id: string): Promise<BillingInterval | null> {
+  const known = priceIntervals.get(id);
+  if (known) return known;
+  const lookup = stripe()
+    .prices.retrieve(id)
+    .then(({ recurring }) => asInterval(recurring?.interval));
+  // A failed lookup is tried again next time.
+  lookup.catch(() => priceIntervals.delete(id));
+  priceIntervals.set(id, lookup);
+  return lookup;
+}
+
+// A Stripe failure the owner can do nothing about but try again. It is reported, so one that
+// keeps happening is noticed.
+export function stripeFailed(err: unknown, what: string): HttpError {
+  Sentry.captureException(err, { extra: { what } });
+  return new HttpError(
+    502,
+    "We couldn't reach Stripe just now. Please try again in a moment.",
+    'stripe_unavailable',
+  );
+}
+
+export const isStripeError = (err: unknown) => err instanceof Stripe.errors.StripeError;
+
+// Stripe's code for a failure, such as resource_missing.
+export const stripeCode = (err: unknown) => (err as { code?: string } | null)?.code;
 
 // What switching between monthly and yearly on Stripe's portal does during the free trial. Stripe's
 // default ends the trial and charges the new plan at once, which breaks the Billing tab's promise
