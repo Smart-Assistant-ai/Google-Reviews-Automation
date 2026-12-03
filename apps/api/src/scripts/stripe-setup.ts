@@ -1,7 +1,12 @@
 import { PRICING, type BillingInterval } from '@replypilot/shared';
 import Stripe from 'stripe';
 import { env } from '../config';
-import { APP_TAG, PRICE_LOOKUP_KEYS, stripe } from '../modules/billing/stripe';
+import {
+  APP_TAG,
+  PRICE_LOOKUP_KEYS,
+  TRIAL_ON_PLAN_CHANGE,
+  stripe,
+} from '../modules/billing/stripe';
 
 // Sets up a Stripe account for ReplyPilot. Run it once with the test key, and once with the live
 // key at launch. Running it again changes nothing that is already there.
@@ -102,6 +107,7 @@ async function ensurePortal(
         default_allowed_updates: ['price'],
         proration_behavior: 'create_prorations',
         products: [{ product: product.id, prices: prices.map((price) => price.id) }],
+        trial_update_behavior: TRIAL_ON_PLAN_CHANGE,
       },
     },
     metadata: { app: APP_TAG },

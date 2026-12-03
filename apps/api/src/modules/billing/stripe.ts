@@ -1,4 +1,5 @@
 import type { BillingInterval } from '@replypilot/shared';
+import * as Sentry from '@sentry/node';
 import Stripe from 'stripe';
 import { env } from '../../config';
 import { HttpError } from '../../lib/errors';
@@ -61,15 +62,42 @@ export async function priceId(interval: BillingInterval): Promise<string> {
   return price.id;
 }
 
+// What switching between monthly and yearly on Stripe's portal does during the free trial. Stripe's
+// default ends the trial and charges the new plan at once, which breaks the Billing tab's promise
+// that nothing is charged until the trial ends. This keeps the trial going on the new plan.
+export const TRIAL_ON_PLAN_CHANGE = 'continue_trial';
+
 // The customer portal settings `stripe:setup` made. Without them Stripe uses the account's
 // default settings, which another product may have chosen. Only a found id is remembered, so
 // running stripe:setup while the server is up takes effect without a restart.
 export async function portalConfiguration(): Promise<string | undefined> {
   if (!portalConfigId) {
     const { data } = await stripe().billingPortal.configurations.list({ active: true, limit: 100 });
-    portalConfigId = data.find((config) => config.metadata?.app === APP_TAG)?.id;
+    const config = data.find((found) => found.metadata?.app === APP_TAG);
+    // Not remembered until it keeps the trial, so the next visit tries the fix again.
+    if (config && !(await keepsTrial(config))) return config.id;
+    portalConfigId = config?.id;
   }
   return portalConfigId;
+}
+
+// Settings made before ReplyPilot chose the trial behaviour are brought up to date the first time
+// they're used, so a server already running needs no extra step. If Stripe refuses, the portal
+// still opens, since the card and the invoices live there, and the failure is reported.
+async function keepsTrial(config: Stripe.BillingPortal.Configuration): Promise<boolean> {
+  const update = config.features?.subscription_update;
+  if (!update?.enabled || update.trial_update_behavior === TRIAL_ON_PLAN_CHANGE) return true;
+  try {
+    await stripe().billingPortal.configurations.update(config.id, {
+      features: { subscription_update: { trial_update_behavior: TRIAL_ON_PLAN_CHANGE } },
+    });
+    return true;
+  } catch (err) {
+    Sentry.captureException(err, {
+      extra: { what: 'Keeping the free trial on plan changes in the portal', config: config.id },
+    });
+    return false;
+  }
 }
 
 // Stripe fields that may hold an id or the expanded object.

@@ -610,6 +610,81 @@ describe('the portal settings', () => {
     await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
     expect(createPortal.mock.calls[1]![0]).toMatchObject({ configuration: 'bpc_replypilot' });
   });
+
+  // Stripe's default for a plan change during a trial ends the trial and charges at once.
+  const portalWith = (trialUpdateBehavior: string) => ({
+    data: [
+      {
+        id: 'bpc_replypilot',
+        metadata: { app: 'replypilot' },
+        features: {
+          subscription_update: { enabled: true, trial_update_behavior: trialUpdateBehavior },
+        },
+      },
+    ],
+  });
+
+  it('keeps the free trial going when the plan changes during it, fixing older settings once', async () => {
+    const owner = await signup(app);
+    await prisma.subscription.create({
+      data: { workspaceId: owner.workspaceId, stripeCustomerId: 'cus_1', status: 'trialing' },
+    });
+    vi.spyOn(fake.billingPortal.configurations, 'list').mockResolvedValue(
+      portalWith('end_trial') as never,
+    );
+    const update = vi
+      .spyOn(fake.billingPortal.configurations, 'update')
+      .mockResolvedValue({} as never);
+    const createPortal = vi
+      .spyOn(fake.billingPortal.sessions, 'create')
+      .mockResolvedValue({ url: 'https://billing.stripe.com/p/session/test_3' } as never);
+
+    await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
+    await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('bpc_replypilot', {
+      features: { subscription_update: { trial_update_behavior: 'continue_trial' } },
+    });
+    expect(createPortal.mock.calls[0]![0]).toMatchObject({ configuration: 'bpc_replypilot' });
+  });
+
+  it('leaves settings that already keep the trial alone', async () => {
+    const owner = await signup(app);
+    await prisma.subscription.create({
+      data: { workspaceId: owner.workspaceId, stripeCustomerId: 'cus_1', status: 'trialing' },
+    });
+    vi.spyOn(fake.billingPortal.configurations, 'list').mockResolvedValue(
+      portalWith('continue_trial') as never,
+    );
+    const update = vi.spyOn(fake.billingPortal.configurations, 'update');
+    vi.spyOn(fake.billingPortal.sessions, 'create').mockResolvedValue({
+      url: 'https://billing.stripe.com/p/session/test_4',
+    } as never);
+
+    await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('still opens the portal if Stripe refuses the fix, and tries again next time', async () => {
+    const owner = await signup(app);
+    await prisma.subscription.create({
+      data: { workspaceId: owner.workspaceId, stripeCustomerId: 'cus_1', status: 'trialing' },
+    });
+    vi.spyOn(fake.billingPortal.configurations, 'list').mockResolvedValue(
+      portalWith('end_trial') as never,
+    );
+    const update = vi
+      .spyOn(fake.billingPortal.configurations, 'update')
+      .mockRejectedValue(new Error('Stripe is down'));
+    vi.spyOn(fake.billingPortal.sessions, 'create').mockResolvedValue({
+      url: 'https://billing.stripe.com/p/session/test_5',
+    } as never);
+
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
+    expect(res.statusCode).toBe(200);
+    await call('POST', `/workspaces/${owner.workspaceId}/billing/portal`, owner);
+    expect(update).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("Stripe's webhook", () => {
