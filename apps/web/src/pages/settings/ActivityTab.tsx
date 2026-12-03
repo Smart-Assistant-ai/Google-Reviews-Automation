@@ -27,6 +27,12 @@ const ACTION_LABELS: Record<string, string> = {
   'workspace.created': 'Created the workspace',
   'workspace.renamed': 'Renamed the workspace',
   'workspace.ownership_transferred': 'Transferred ownership',
+  'billing.checkout_started': 'Opened checkout to choose a plan',
+  'billing.cancelled': 'Cancelled the plan',
+  'billing.resumed': 'Kept the plan after cancelling it',
+  'billing.locations_changed': 'Plan updated to the locations connected',
+  'billing.plan_replaced': 'Started a new plan in place of the old one',
+  'billing.duplicate_cancelled': 'Cancelled a second plan paid by mistake',
 };
 
 // What the action was about, from what the API recorded with it: who was invited,

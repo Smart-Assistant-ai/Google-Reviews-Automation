@@ -1,18 +1,15 @@
 import {
   PRICING,
-  TRIAL_HOLD_MIN_HOURS,
-  planTotal,
   type BillingInterval,
   type BillingStatus,
+  type CancelReason,
+  type PortalFlow,
 } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import {
   Alert,
   Box,
   Button,
-  Card,
-  CardContent,
-  Chip,
   CircularProgress,
   Grid,
   Snackbar,
@@ -20,157 +17,63 @@ import {
   Typography,
 } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
-import { useBilling, useWorkspaceId, wsPath } from '../../api/hooks';
-import { daysUntil, plural } from '../../components/format';
+import {
+  useBilling,
+  useBillingDetails,
+  useInvoices,
+  useWorkspaceId,
+  wsPath,
+} from '../../api/hooks';
+import { useAuth } from '../../auth/AuthContext';
+import { plural } from '../../components/format';
 import { SectionTitle } from '../../components/Page';
+import BillingHelp, { HELP_ID } from './billing/BillingHelp';
+import BillingHistory from './billing/BillingHistory';
+import CancelPlanDialog from './billing/CancelPlanDialog';
+import { longDate } from './billing/format';
+import PaymentMethodCard from './billing/PaymentMethodCard';
+import PlanCard, { LIVE, cancelDate } from './billing/PlanCard';
+import PlanChoice from './billing/PlanChoice';
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-
-const LIVE = ['active', 'trialing', 'past_due'];
-// Plans Stripe still holds open without them giving access, mostly ones whose payments failed for
-// good. Choosing a new plan closes the old one once the new one starts.
-const STALLED = ['unpaid', 'paused', 'incomplete'];
-
-// Stripe can't hold the first charge for a trial ending sooner than the server's limit. The page
-// stops promising the hold a little before that, to allow for the owner's clock being off and the
-// time spent reading before choosing. Choosing in between still gets the hold, which Stripe's page
-// shows as nothing due today.
-const HOLD_SHOWN_MS = TRIAL_HOLD_MIN_HOURS * 3_600_000 + 15 * 60_000;
-
-// Draws again once the time `at` passes, so wording that depends on the clock doesn't go stale in
-// a tab left open. A time that passed between drawing and this running still gets its redraw, at
-// once.
-function useRedrawAt(at: number | null) {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    if (at === null) return;
-    const wait = Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1);
-    const timer = setTimeout(() => redraw((n) => n + 1), wait);
-    return () => clearTimeout(timer);
-  }, [at]);
-}
-
-// What the plan is now, in a sentence or two.
-function PlanSummary({ billing }: { billing: BillingStatus }) {
-  const { plan, state } = billing;
-  const holdEnds =
-    state === 'trial' && billing.trialEndsAt
-      ? Date.parse(billing.trialEndsAt) - HOLD_SHOWN_MS
-      : null;
-  useRedrawAt(holdEnds);
-  const live = plan && LIVE.includes(plan.status);
-  if (live && plan) {
-    const what = `${plan.interval === 'year' ? 'Yearly' : 'Monthly'} plan for ${plural(plan.quantity ?? billing.locations, 'location')}.`;
-    let when = '';
-    if (plan.renewsAt && plan.cancelAtPeriodEnd) when = `It ends on ${day(plan.renewsAt)}.`;
-    else if (plan.renewsAt && plan.status === 'trialing')
-      when = `The first charge is on ${day(plan.renewsAt)}, when the free trial ends.`;
-    else if (plan.renewsAt) when = `It renews on ${day(plan.renewsAt)}.`;
-    return (
-      <Stack spacing={1}>
-        <Typography>
-          {what} {when}
-        </Typography>
-        {state === 'past_due' && (
-          <Alert severity="warning">
-            The last payment didn&apos;t go through. Stripe will try again over the next few days.
-            Update the card in Manage billing to keep drafting and posting replies.
-          </Alert>
-        )}
-      </Stack>
-    );
-  }
-  if (state === 'trial' && billing.trialEndsAt) {
-    const left = daysUntil(billing.trialEndsAt);
-    const holds = holdEnds !== null && Date.now() < holdEnds;
-    return (
-      <Typography>
-        Free trial: {left < 1 ? 'less than a day' : plural(left, 'day')} left, until{' '}
-        {day(billing.trialEndsAt)}.{' '}
-        {holds
-          ? 'Choose a plan any time; nothing is charged until the trial ends.'
-          : 'With the trial this close to its end, a plan chosen now starts, and is charged, today.'}
-      </Typography>
-    );
-  }
-  const stalled = plan && STALLED.includes(plan.status);
-  return (
-    <Alert severity="warning">
-      {stalled
-        ? "Your plan is on hold in Stripe, usually because its payments didn't go through, so"
-        : 'This workspace has no active plan, so'}{' '}
-      replies can&apos;t be drafted or posted. Your reviews, replies and settings are all still
-      here. Choose a plan to carry on
-      {stalled ? '; the old one is closed when the new one starts' : ''}.
-    </Alert>
-  );
-}
-
-function PlanChoice({
-  interval,
-  locations,
-  busy,
-  onChoose,
-}: {
-  interval: BillingInterval;
-  locations: number;
-  busy: boolean;
-  onChoose: () => void;
-}) {
-  const total = planTotal(locations, interval);
-  const saved = planTotal(locations, 'month') * 12 - planTotal(locations, 'year');
-  return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
-      <CardContent>
-        <Stack spacing={1.5} alignItems="flex-start">
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Typography variant="subtitle1" fontWeight={600}>
-              {interval === 'year' ? 'Yearly' : 'Monthly'}
-            </Typography>
-            {interval === 'year' && <Chip size="small" color="primary" label={`Save $${saved}`} />}
-          </Stack>
-          <Typography variant="h4" component="p" fontWeight={700}>
-            ${total}
-            <Typography component="span" color="text.secondary">
-              {' '}
-              / {interval}
-            </Typography>
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            For {plural(Math.max(1, locations), 'location')}
-            {interval === 'year' ? `, ${12 - PRICING.yearlyMonths} months free` : ''}
-          </Typography>
-          <Button
-            variant={interval === 'year' ? 'contained' : 'outlined'}
-            disabled={busy}
-            onClick={onChoose}
-          >
-            Choose {interval === 'year' ? 'yearly' : 'monthly'}
-          </Button>
-        </Stack>
-      </CardContent>
-    </Card>
-  );
-}
+// Plans Stripe has finished with. Nothing on them can be paid or changed any more.
+const ENDED = ['canceled', 'incomplete_expired'];
 
 export default function BillingTab() {
   const workspaceId = useWorkspaceId();
+  const { workspace } = useAuth();
   const { data: billing, isLoading, isError, refetch } = useBilling();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   // Back from Stripe's checkout or portal: read the result now rather than waiting for Stripe's
   // webhook, so a new plan, a switch to yearly or a cancellation shows straight away.
   const sessionId = params.get('checkout');
   const fromPortal = params.get('from') === 'portal';
   const returning = sessionId ?? (fromPortal ? 'portal' : null);
+
+  // The card, next charge and invoices come from Stripe, and only once there is a customer there.
+  const hasPlan = !!billing?.plan && !returning;
+  const details = useBillingDetails(hasPlan);
+  const invoices = useInvoices(hasPlan);
+
+  // What Stripe shows besides the plan, asked for again after anything that may have changed it.
+  const reloadFromStripe = useCallback(
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['billing', workspaceId, 'details'] }),
+        queryClient.invalidateQueries({ queryKey: ['billing', workspaceId, 'invoices'] }),
+      ]),
+    [queryClient, workspaceId],
+  );
+
   const confirmed = useRef<string | null>(null);
   useEffect(() => {
     if (!returning || !workspaceId || confirmed.current === returning) return;
@@ -181,11 +84,12 @@ export default function BillingTab() {
     request
       .then((status) => {
         queryClient.setQueryData(['billing', workspaceId], status);
-        if (sessionId) setDone(true);
+        void reloadFromStripe();
+        if (sessionId) setNotice('Thanks! Your plan is set up.');
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setParams({ tab: 'billing' }, { replace: true }));
-  }, [returning, sessionId, workspaceId, queryClient, setParams]);
+  }, [returning, sessionId, workspaceId, queryClient, setParams, reloadFromStripe]);
 
   // Back from Stripe with the browser's Back button: the browser can show this page as it was left,
   // buttons still greyed out from the click that went to Stripe. Make them usable again, and ask for
@@ -200,7 +104,7 @@ export default function BillingTab() {
     return () => window.removeEventListener('pageshow', restored);
   }, [queryClient, workspaceId]);
 
-  // Both go to Stripe's own pages, so card details never touch ReplyPilot.
+  // Checkout and the portal are Stripe's own pages, so card details never touch ReplyPilot.
   const go = async (path: string, body?: object) => {
     setBusy(true);
     setError('');
@@ -209,6 +113,60 @@ export default function BillingTab() {
       window.location.assign(url);
     } catch (err) {
       setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  const openPortal = (flow?: PortalFlow) => void go('/billing/portal', flow ? { flow } : {});
+  const choose = (interval: BillingInterval) => void go('/billing/checkout', { interval });
+
+  // Our copy of the plan, then everything else, read afresh from Stripe.
+  const refresh = async () => {
+    setRefreshing(true);
+    setError('');
+    try {
+      const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/refresh'));
+      queryClient.setQueryData(['billing', workspaceId], status);
+      await reloadFromStripe();
+      setNotice('Billing information is up to date.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const cancel = async (why: { reason?: CancelReason; comment?: string }) => {
+    try {
+      const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/cancel'), why);
+      queryClient.setQueryData(['billing', workspaceId], status);
+      void reloadFromStripe();
+      setCancelling(false);
+      const ends = status.plan?.renewsAt;
+      setNotice(
+        ends ? `Your plan is cancelled. It ends on ${longDate(ends)}.` : 'Your plan is cancelled.',
+      );
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  const resume = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/resume'));
+      queryClient.setQueryData(['billing', workspaceId], status);
+      void reloadFromStripe();
+      const renews = status.plan?.renewsAt;
+      setNotice(
+        renews
+          ? `Your plan is back on. It renews on ${longDate(renews)}.`
+          : 'Your plan is back on.',
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
       setBusy(false);
     }
   };
@@ -236,50 +194,116 @@ export default function BillingTab() {
     );
   }
 
-  const live = billing.plan && LIVE.includes(billing.plan.status);
+  const plan = billing.plan;
+  const live = !!plan && LIVE.includes(plan.status);
+  // The card matters while Stripe may still charge it: a live plan, or one on hold for a failed
+  // payment that a new card could settle.
+  const showCard = !!plan && !ENDED.includes(plan.status);
+  const payNowUrl = details.data?.payNowUrl ?? null;
+  const pastDue = billing.state === 'past_due' || !!payNowUrl;
+  const ends = cancelDate(billing, details.data);
+  const trialing = (details.data?.subscription?.status ?? plan?.status) === 'trialing';
+
   return (
     <Stack spacing={3}>
-      {error && <Alert severity="error">{error}</Alert>}
-      <Card>
-        <CardContent>
-          <Stack spacing={2} alignItems="flex-start">
-            <SectionTitle>Your plan</SectionTitle>
-            <PlanSummary billing={billing} />
-            {billing.plan && (
-              <>
-                <Button
-                  variant={live ? 'contained' : 'outlined'}
-                  disabled={busy}
-                  onClick={() => go('/billing/portal')}
-                >
-                  Manage billing
-                </Button>
-                <Typography variant="body2" color="text.secondary">
-                  {live
-                    ? "Change the card, switch between monthly and yearly, download invoices or cancel, on Stripe's secure page."
-                    : "See past invoices or change the card on Stripe's secure page."}
-                </Typography>
-              </>
-            )}
-          </Stack>
-        </CardContent>
-      </Card>
+      {error && (
+        <Alert severity="error" onClose={() => setError('')}>
+          {error}
+        </Alert>
+      )}
 
-      {!live && (
-        <Box>
-          <Grid container spacing={2}>
-            {(['month', 'year'] as const).map((interval) => (
-              <Grid item xs={12} sm={6} key={interval}>
-                <PlanChoice
-                  interval={interval}
-                  locations={billing.locations}
-                  busy={busy}
-                  onChoose={() => go('/billing/checkout', { interval })}
-                />
-              </Grid>
-            ))}
+      {pastDue && (
+        <Alert
+          severity="error"
+          action={
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ '& .MuiButton-root': { whiteSpace: 'nowrap' } }}
+            >
+              {payNowUrl && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  variant="outlined"
+                  href={payNowUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Pay now
+                </Button>
+              )}
+              <Button color="inherit" size="small" onClick={() => openPortal('payment_method')}>
+                Update card
+              </Button>
+            </Stack>
+          }
+        >
+          The last payment didn&apos;t go through. Stripe will try again over the next few days, and
+          drafting carries on meanwhile.{' '}
+          <Box
+            component="button"
+            type="button"
+            onClick={() => document.getElementById(HELP_ID)?.scrollIntoView({ behavior: 'smooth' })}
+            sx={{
+              p: 0,
+              border: 0,
+              background: 'none',
+              color: 'inherit',
+              font: 'inherit',
+              textDecoration: 'underline',
+              cursor: 'pointer',
+            }}
+          >
+            Why payments fail
+          </Box>
+        </Alert>
+      )}
+
+      {/* A Stack's spacing would undo the grid's negative margins, so the grid gets a box. */}
+      <Box>
+        <Grid container spacing={2} alignItems="stretch">
+          <Grid item xs={12} md={showCard ? 7 : 12}>
+            <PlanCard
+              billing={billing}
+              details={details.data}
+              detailsLoading={hasPlan && details.isLoading}
+              detailsFailed={details.isError && !details.data}
+              onRetryDetails={() => void details.refetch()}
+              updatedAt={details.dataUpdatedAt}
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              busy={busy}
+              onPortal={openPortal}
+              onCancel={() => setCancelling(true)}
+              onResume={() => void resume()}
+            />
           </Grid>
-        </Box>
+          {showCard && (
+            <Grid item xs={12} md={5}>
+              <PaymentMethodCard
+                details={details.data}
+                loading={details.isLoading}
+                busy={busy}
+                onPortal={openPortal}
+              />
+            </Grid>
+          )}
+        </Grid>
+      </Box>
+
+      {!live && billing.state !== 'staff' && (
+        <PlanChoice locations={billing.locations} busy={busy} onChoose={choose} />
+      )}
+
+      {plan && (
+        <BillingHistory
+          data={invoices.data}
+          loading={invoices.isLoading}
+          failed={invoices.isError}
+          onRetry={() => void invoices.refetch()}
+          workspaceName={workspace?.name ?? ''}
+        />
       )}
 
       <Stack spacing={1}>
@@ -298,11 +322,22 @@ export default function BillingTab() {
         ))}
       </Stack>
 
+      <BillingHelp />
+
+      <CancelPlanDialog
+        open={cancelling}
+        endsAt={ends ?? details.data?.subscription?.periodEnd ?? plan?.renewsAt ?? null}
+        trialing={trialing}
+        pastDue={pastDue}
+        onClose={() => setCancelling(false)}
+        onConfirm={cancel}
+      />
+
       <Snackbar
-        open={done}
+        open={!!notice}
         autoHideDuration={5000}
-        onClose={() => setDone(false)}
-        message="Thanks! Your plan is set up."
+        onClose={() => setNotice('')}
+        message={notice}
       />
     </Stack>
   );
