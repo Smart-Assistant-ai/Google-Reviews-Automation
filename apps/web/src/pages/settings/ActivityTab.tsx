@@ -22,6 +22,7 @@ const ACTION_LABELS: Record<string, string> = {
   'member.left': 'Left the workspace',
   'invitation.created': 'Invited someone',
   'invitation.revoked': 'Revoked an invitation',
+  'invitation.resent': 'Sent an invitation again',
   'invitation.accepted': 'Joined the workspace',
   'workspace.created': 'Created the workspace',
   'workspace.renamed': 'Renamed the workspace',
