@@ -2,6 +2,7 @@ import type { WorkspaceInvitation } from '@prisma/client';
 import { recordAudit } from '../../lib/audit';
 import { hashToken, randomToken } from '../../lib/crypto';
 import { HttpError, notFound } from '../../lib/errors';
+import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config';
 import { sendEmailSafely } from '../../providers/email';
@@ -44,6 +45,30 @@ export async function listInvitations(member: MemberContext) {
   return rows.map(dto);
 }
 
+const expiresFromNow = () => new Date(Date.now() + INVITATION_DAYS * 86_400_000);
+
+async function sendInvitationEmail(
+  workspaceId: string,
+  email: string,
+  token: string,
+  log: Logger,
+): Promise<boolean> {
+  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+  return sendEmailSafely(
+    renderEmail({
+      to: email,
+      subject: `You're invited to ${workspace.name}`,
+      intro: `You've been invited to help manage Google reviews for ${workspace.name}.`,
+      actionLabel: 'Accept invitation',
+      actionUrl: `${env.APP_URL}/invite?token=${token}`,
+      outro: `This invitation works for ${INVITATION_DAYS} days.`,
+    }),
+    log,
+  );
+}
+
+// One waiting invitation per person. A second would put two links in their inbox and leave the
+// owner unsure which counts, so it's refused, and the Team tab's Send again covers a lost email.
 export async function createInvitation(
   member: MemberContext,
   input: InvitationInput,
@@ -63,12 +88,25 @@ export async function createInvitation(
   await assertLocationsInWorkspace(workspaceId, locationIds);
 
   const token = randomToken();
-  const [, invitation] = await prisma.$transaction([
-    prisma.workspaceInvitation.updateMany({
-      where: { workspaceId, email: input.email, acceptedAt: null, revokedAt: null },
-      data: { revokedAt: new Date() },
-    }),
-    prisma.workspaceInvitation.create({
+  // Under a lock for this address, so two quick clicks can't both find nothing waiting.
+  const invitation = await withLock(`invitation:${workspaceId}:${input.email}`, async (tx) => {
+    const waiting = await tx.workspaceInvitation.findFirst({
+      where: {
+        workspaceId,
+        email: input.email,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (waiting) {
+      throw new HttpError(
+        409,
+        `${input.email} already has an invitation waiting. Use Send again or Revoke under Pending invitations.`,
+        'invitation_pending',
+      );
+    }
+    return tx.workspaceInvitation.create({
       data: {
         workspaceId,
         email: input.email,
@@ -77,23 +115,12 @@ export async function createInvitation(
         locationIds,
         tokenHash: hashToken(token),
         invitedById: member.userId,
-        expiresAt: new Date(Date.now() + INVITATION_DAYS * 86_400_000),
+        expiresAt: expiresFromNow(),
       },
-    }),
-  ]);
+    });
+  });
 
-  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
-  const emailSent = await sendEmailSafely(
-    renderEmail({
-      to: input.email,
-      subject: `You're invited to ${workspace.name}`,
-      intro: `You've been invited to help manage Google reviews for ${workspace.name}.`,
-      actionLabel: 'Accept invitation',
-      actionUrl: `${env.APP_URL}/invite?token=${token}`,
-      outro: `This invitation works for ${INVITATION_DAYS} days.`,
-    }),
-    log,
-  );
+  const emailSent = await sendInvitationEmail(workspaceId, input.email, token, log);
   await recordAudit({
     action: 'invitation.created',
     workspaceId,
@@ -101,6 +128,46 @@ export async function createInvitation(
     targetType: 'invitation',
     targetId: invitation.id,
     meta: { email: input.email, role: input.role },
+    ip,
+  });
+  return { ...dto(invitation), emailSent };
+}
+
+// Emails a waiting invitation again, with a new link good for another 7 days. Only a hash of the
+// old link is kept, so it can't be sent again; it stops working, which the Team tab says.
+export async function resendInvitation(
+  member: MemberContext,
+  invitationId: string,
+  log: Logger,
+  ip?: string,
+) {
+  const { workspaceId } = member;
+  const token = randomToken();
+  const invitation = await prisma.$transaction(async (tx) => {
+    const renewed = await tx.workspaceInvitation.updateMany({
+      where: {
+        id: invitationId,
+        workspaceId,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      data: { tokenHash: hashToken(token), expiresAt: expiresFromNow() },
+    });
+    if (renewed.count === 0) {
+      throw notFound('This invitation was already accepted, revoked or has expired');
+    }
+    return tx.workspaceInvitation.findUniqueOrThrow({ where: { id: invitationId } });
+  });
+
+  const emailSent = await sendInvitationEmail(workspaceId, invitation.email, token, log);
+  await recordAudit({
+    action: 'invitation.resent',
+    workspaceId,
+    actorUserId: member.userId,
+    targetType: 'invitation',
+    targetId: invitation.id,
+    meta: { email: invitation.email },
     ip,
   });
   return { ...dto(invitation), emailSent };
