@@ -341,7 +341,7 @@ export default function BillingTab() {
         <SectionTitle>How the price works</SectionTitle>
         {[
           `$${PRICING.firstLocation} a month for the first location, $${PRICING.upToCutoff} for each location up to ${PRICING.cutoff}, and $${PRICING.afterCutoff} for each one after that.`,
-          `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price within minutes, prorated to the day.`,
+          `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price straight away, prorated to the day.`,
           `A year costs ${PRICING.yearlyMonths} months. Cards are handled by Stripe, and you can cancel any time.`,
           // Said, since an owner far from the Stripe account's zone may see a day before their own.
           ...(billingZoneName()

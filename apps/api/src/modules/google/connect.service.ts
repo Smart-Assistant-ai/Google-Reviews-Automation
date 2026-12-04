@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config';
 import { getProvider, type GoogleTokens } from '../../providers/gbp';
+import { locationsChanged } from '../billing/service';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted } from '../workspaces/lifecycle';
 import { findConnection } from './connection.service';
@@ -64,6 +65,7 @@ export async function completeConnect(
     ip,
   });
   const { activated } = await scanConnection(connectionId);
+  await locationsChanged(workspaceId);
   await syncFirst(activated);
   return connectionId;
 }
@@ -121,6 +123,7 @@ export async function disconnect(
     meta: { email: connection.googleEmail },
     ip,
   });
+  await locationsChanged(member.workspaceId);
 }
 
 onWorkspaceDeleted(async (workspaceId) => {
@@ -134,6 +137,7 @@ onWorkspaceDeleted(async (workspaceId) => {
 export async function rescan(member: MemberContext, connectionId: string): Promise<void> {
   await findConnection(member.workspaceId, connectionId);
   const { activated } = await scanConnection(connectionId);
+  await locationsChanged(member.workspaceId);
   const managed = await prisma.location.findMany({
     where: { connectionId, status: 'active' },
     select: { id: true },
@@ -164,6 +168,7 @@ export async function useSampleData(
     data: { dataSource: 'sample', apiError: null },
   });
   const { activated } = await scanConnection(connectionId);
+  await locationsChanged(member.workspaceId);
   await syncFirst(activated);
   await recordAudit({
     action: 'google.sample_enabled',
@@ -193,6 +198,7 @@ export async function stopSampleData(
     ip,
   });
   const { activated } = await scanConnection(connectionId);
+  await locationsChanged(member.workspaceId);
   await syncFirst(activated);
 }
 

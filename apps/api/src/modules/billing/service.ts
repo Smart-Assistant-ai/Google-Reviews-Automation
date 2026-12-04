@@ -653,6 +653,18 @@ export async function syncQuantity(workspaceId: string): Promise<void> {
   });
 }
 
+// Called when someone switches locations on or off, so the plan, and the Billing page, show the
+// new count at once rather than at the next regular check, up to 10 minutes later. Stripe being
+// slow or down never stops the change of locations itself: that check puts the count right later.
+export async function locationsChanged(workspaceId: string): Promise<void> {
+  try {
+    await syncQuantity(workspaceId);
+  } catch (err) {
+    console.warn('[billing] could not update the location count:', (err as Error).message);
+    Sentry.captureException(err, { extra: { workspaceId } });
+  }
+}
+
 const cancelFailed = () =>
   new HttpError(
     502,

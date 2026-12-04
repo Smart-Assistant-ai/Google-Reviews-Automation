@@ -67,7 +67,8 @@ export const billingStatusSchema = z.object({
   plan: z
     .object({
       interval: billingIntervalSchema.nullable(),
-      // Locations Stripe is charging for. Brought in line with `locations` within minutes.
+      // Locations Stripe is charging for. Brought in line with `locations` as soon as they change, or
+      // at the next regular check if Stripe could not be reached then.
       quantity: z.number().int().nullable(),
       // Stripe's own word, such as active, trialing, past_due or canceled.
       status: z.string(),
