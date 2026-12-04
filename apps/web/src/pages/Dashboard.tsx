@@ -27,6 +27,7 @@ import {
 import { chartColors } from '../theme/chartColors';
 import { brand } from '../theme';
 import { useStats } from '../api/hooks';
+import LoadFailed from '../components/LoadFailed';
 import { useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
 import Page, { SectionTitle } from '../components/Page';
@@ -144,7 +145,7 @@ export default function Dashboard() {
   const c = chartColors(theme.palette.mode);
   const [days, setDays] = useState(90);
   const { locationId, status } = useShell();
-  const { data } = useStats(days, locationId);
+  const { data, error, isError, isFetching, refetch } = useStats(days, locationId);
 
   // The weekly numbers behind the charts, for a spreadsheet or a report.
   const exportCsv = () => {
@@ -221,7 +222,14 @@ export default function Dashboard() {
         </>
       }
     >
-      {!data ? (
+      {!data && isError ? (
+        <LoadFailed
+          what="the dashboard"
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : !data ? (
         <Box sx={{ p: 8, textAlign: 'center' }}>
           <CircularProgress />
         </Box>

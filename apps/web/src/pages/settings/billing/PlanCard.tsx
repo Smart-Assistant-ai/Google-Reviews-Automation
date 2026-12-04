@@ -28,6 +28,7 @@ import {
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { daysUntil, plural, timeAgo } from '../../../components/format';
 import { SectionTitle } from '../../../components/Page';
+import { billingDateTime } from '../../../components/billingZone';
 import { longDate, money, shortDate } from './format';
 import PlanBenefits from './PlanBenefits';
 
@@ -98,8 +99,15 @@ function NoPlan({ billing, details }: { billing: BillingStatus; details?: PlanDe
       <Typography>
         Free trial: {left < 1 ? 'less than a day' : plural(left, 'day')} left, until{' '}
         {longDate(billing.trialEndsAt)}.{' '}
+        {/* The exception is said here, before a plan is chosen, not only in the help below. */}
         {holds
-          ? 'Choose a plan any time; nothing is charged until the trial ends.'
+          ? `Choose a plan before ${billingDateTime(new Date(holdEnds).toISOString(), {
+              day: 'numeric',
+              month: 'long',
+              hour: 'numeric',
+              minute: '2-digit',
+              timeZoneName: 'short',
+            })} and nothing is charged until the trial ends. In the trial's last two days, a plan chosen starts, and is charged, at once.`
           : 'With the trial this close to its end, a plan chosen now starts, and is charged, today.'}
       </Typography>
     );

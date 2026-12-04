@@ -52,6 +52,9 @@ beforeEach(async () => {
     })) as never);
   vi.spyOn(fake.checkout.sessions, 'expire').mockResolvedValue({} as never);
   vi.spyOn(fake.subscriptions, 'list').mockResolvedValue({ data: [] } as never);
+  vi.spyOn(fake.accounts, 'retrieveCurrent').mockResolvedValue({
+    settings: { dashboard: { timezone: 'America/Los_Angeles' } },
+  } as never);
 });
 afterEach(() => {
   env.BILLING_PROVIDER = 'off';
@@ -181,6 +184,7 @@ describe('with billing switched off', () => {
     const body = await status(owner);
     expect(body.state).toBe('free');
     expect(body.canWrite).toBe(true);
+    expect(body.timeZone).toBeNull();
     const review = await reviewWithDraft(owner.workspaceId);
     const res = await call(
       'PUT',
@@ -191,6 +195,35 @@ describe('with billing switched off', () => {
       },
     );
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("Stripe's time zone", () => {
+  it('is given with the status, and Stripe is asked only once', async () => {
+    const owner = await signup(app);
+    expect((await status(owner)).timeZone).toBe('America/Los_Angeles');
+    expect((await status(owner)).timeZone).toBe('America/Los_Angeles');
+    expect(fake.accounts.retrieveCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't hold the page for a slow Stripe, and pages opened together ask once", async () => {
+    const retrieve = vi
+      .spyOn(fake.accounts, 'retrieveCurrent')
+      .mockReturnValue(new Promise(() => {}) as never);
+    const owner = await signup(app);
+    const started = Date.now();
+    const [a, b] = await Promise.all([status(owner), status(owner)]);
+    expect(Date.now() - started).toBeLessThan(4_000);
+    expect([a.timeZone, b.timeZone]).toEqual([null, null]);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves it empty when Stripe can't say, rather than failing the page", async () => {
+    vi.spyOn(fake.accounts, 'retrieveCurrent').mockRejectedValue(new Error('Stripe is down'));
+    const owner = await signup(app);
+    const res = await call('GET', `/workspaces/${owner.workspaceId}/billing`, owner);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().timeZone).toBeNull();
   });
 });
 
@@ -1499,6 +1532,51 @@ describe('the location count', () => {
       },
     });
   }
+
+  it('tells Stripe as soon as a location is switched off, not at the next check', async () => {
+    const owner = await signup(app);
+    await inLine(owner.workspaceId);
+    const south = await prisma.location.findFirstOrThrow({
+      where: { workspaceId: owner.workspaceId, title: 'South' },
+    });
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription({ quantity: 2 }) as never,
+    );
+    const update = vi
+      .spyOn(fake.subscriptions, 'update')
+      .mockResolvedValue(subscription({ quantity: 1 }) as never);
+
+    const res = await call(
+      'POST',
+      `/workspaces/${owner.workspaceId}/google/locations/${south.id}/deactivate`,
+      owner,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(update).toHaveBeenCalledWith('sub_1', {
+      items: [{ id: 'si_1', quantity: 1 }],
+      proration_behavior: 'create_prorations',
+    });
+    expect((await status(owner)).plan.quantity).toBe(1);
+  });
+
+  it("still switches the location off when Stripe can't be reached", async () => {
+    const owner = await signup(app);
+    await inLine(owner.workspaceId);
+    const south = await prisma.location.findFirstOrThrow({
+      where: { workspaceId: owner.workspaceId, title: 'South' },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(fake.subscriptions, 'retrieve').mockRejectedValue(new Error('Stripe is down'));
+    const res = await call(
+      'POST',
+      `/workspaces/${owner.workspaceId}/google/locations/${south.id}/deactivate`,
+      owner,
+    );
+    expect(res.statusCode).toBe(200);
+    expect((await prisma.location.findUniqueOrThrow({ where: { id: south.id } })).status).toBe(
+      'available',
+    );
+  });
 
   it('puts right a count Stripe reports changed, such as one that reached it late', async () => {
     const owner = await signup(app);

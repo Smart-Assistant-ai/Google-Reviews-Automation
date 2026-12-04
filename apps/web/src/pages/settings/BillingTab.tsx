@@ -29,6 +29,11 @@ import {
   wsPath,
 } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import {
+  billingZoneName,
+  setBillingTimeZone,
+  useBillingTimeZone,
+} from '../../components/billingZone';
 import { plural } from '../../components/format';
 import { SectionTitle } from '../../components/Page';
 import BillingHelp, { HELP_ID } from './billing/BillingHelp';
@@ -46,6 +51,8 @@ export default function BillingTab() {
   const workspaceId = useWorkspaceId();
   const { workspace } = useAuth();
   const { data: billing, isLoading, isError, refetch } = useBilling();
+  // Dates on the tab are drawn again if Stripe's zone arrives after the plan does.
+  useBillingTimeZone();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
@@ -107,6 +114,7 @@ export default function BillingTab() {
       : api.post<BillingStatus>(wsPath(workspaceId, '/billing/refresh'));
     request
       .then((status) => {
+        setBillingTimeZone(status.timeZone);
         queryClient.setQueryData(['billing', workspaceId], status);
         void reloadFromStripe();
         if (sessionId) setNotice('Thanks! Your plan is set up.');
@@ -149,6 +157,7 @@ export default function BillingTab() {
     setError('');
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/refresh'));
+      setBillingTimeZone(status.timeZone);
       queryClient.setQueryData(['billing', workspaceId], status);
       await reloadFromStripe(true);
       setNotice('Billing information is up to date.');
@@ -162,6 +171,7 @@ export default function BillingTab() {
   const cancel = async (why: { reason?: CancelReason; comment?: string }) => {
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/cancel'), why);
+      setBillingTimeZone(status.timeZone);
       queryClient.setQueryData(['billing', workspaceId], status);
       showCancelled(true, status.plan?.renewsAt);
       void reloadFromStripe();
@@ -181,6 +191,7 @@ export default function BillingTab() {
     setError('');
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/resume'));
+      setBillingTimeZone(status.timeZone);
       queryClient.setQueryData(['billing', workspaceId], status);
       showCancelled(false, null);
       void reloadFromStripe();
@@ -340,8 +351,14 @@ export default function BillingTab() {
         <SectionTitle>How the price works</SectionTitle>
         {[
           `$${PRICING.firstLocation} a month for the first location, $${PRICING.upToCutoff} for each location up to ${PRICING.cutoff}, and $${PRICING.afterCutoff} for each one after that.`,
-          `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price within minutes, prorated to the day.`,
+          `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price straight away (within minutes if Stripe can't be reached just then), prorated to the day.`,
           `A year costs ${PRICING.yearlyMonths} months. Cards are handled by Stripe, and you can cancel any time.`,
+          // Said, since an owner far from the Stripe account's zone may see a day before their own.
+          ...(billingZoneName()
+            ? [
+                `Dates on this page are in ${billingZoneName()}, the same as on Stripe's invoices and receipts.`,
+              ]
+            : []),
         ].map((line) => (
           <Stack key={line} direction="row" spacing={1} alignItems="flex-start">
             <CheckRoundedIcon fontSize="small" color="primary" sx={{ mt: 0.25 }} />

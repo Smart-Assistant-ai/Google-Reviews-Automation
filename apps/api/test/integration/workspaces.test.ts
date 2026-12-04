@@ -507,6 +507,63 @@ describe('members', () => {
     expect(res.json().error.code).toBe('not_found');
   });
 
+  describe('telling someone with no workspace left how they lost it', () => {
+    const lost = async (user: TestUser) =>
+      (await api('GET', '/auth/me/lost-workspace', user)).json().lost;
+
+    it('says when they were removed', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect(await lost(member)).toBeNull();
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } }))
+        .name;
+      expect(await lost(member)).toMatchObject({ name, reason: 'removed' });
+    });
+
+    it("doesn't count leaving", async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect((await api('POST', `/workspaces/${owner.workspaceId}/leave`, member)).statusCode).toBe(
+        200,
+      );
+      expect(await lost(member)).toBeNull();
+    });
+
+    it('says when the workspace was deleted, but not to the person who deleted it', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect((await api('DELETE', `/workspaces/${owner.workspaceId}`, owner)).statusCode).toBe(200);
+      expect(await lost(member)).toMatchObject({ reason: 'deleted' });
+      expect(await lost(owner)).toBeNull();
+    });
+
+    it("doesn't date an old removal from a later deletion", async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      await prisma.workspaceMember.update({
+        where: { id: member.memberId },
+        data: { removedAt: new Date(Date.now() - 40 * 24 * 3_600_000) },
+      });
+      await api('DELETE', `/workspaces/${owner.workspaceId}`, owner);
+      expect(await lost(member)).toBeNull();
+    });
+
+    it('forgets once they are back in', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+        email: member.email,
+      });
+      await api('POST', '/invitations/accept', member, {
+        token: tokenFromEmail(member.email, '/invite'),
+      });
+      expect(await lost(member)).toBeNull();
+    });
+  });
+
   it('a removed person can be invited back', async () => {
     const owner = await signup(app);
     const member = await addMember(owner);

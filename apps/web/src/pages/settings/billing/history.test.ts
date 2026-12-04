@@ -1,6 +1,9 @@
 import type { BillingInvoice } from '@replypilot/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setBillingTimeZone } from '../../../components/billingZone';
 import { NO_FILTER, filterInvoices, invoiceCsvRows, rangeBounds, summarize } from './history';
+
+afterEach(() => setBillingTimeZone(null));
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0);
 
@@ -72,7 +75,22 @@ describe('filterInvoices', () => {
   });
 
   it('leaves a range open where no date is given', () => {
-    expect(rangeBounds({ ...NO_FILTER, range: 'all' }, NOW)).toEqual({ from: null, to: null });
+    expect(rangeBounds({ ...NO_FILTER, range: 'all' }, NOW)).toEqual({
+      from: null,
+      to: null,
+      fromDay: null,
+      toDay: null,
+    });
+  });
+
+  it("counts days in Stripe's time zone, as the table shows them", () => {
+    setBillingTimeZone('America/Los_Angeles');
+    // Early on the 4th in India is still the 3rd in California, where the invoice says the 3rd.
+    const late = invoice({ id: 'late', createdAt: '2026-12-04T02:00:00+05:30' });
+    const pick = (from: string, to: string) =>
+      filterInvoices([late], { ...NO_FILTER, range: 'custom', from, to }, NOW).map((r) => r.id);
+    expect(pick('2026-12-03', '2026-12-03')).toEqual(['late']);
+    expect(pick('2026-12-04', '')).toEqual([]);
   });
 });
 
@@ -106,6 +124,24 @@ describe('summarize', () => {
 });
 
 describe('invoiceCsvRows', () => {
+  it("dates rows in Stripe's time zone, like the invoices", () => {
+    setBillingTimeZone('America/Los_Angeles');
+    const [, row] = invoiceCsvRows([
+      invoice({
+        createdAt: '2026-12-04T02:00:00+05:30',
+        paidAt: '2026-12-04T02:00:00+05:30',
+        periodStart: '2026-12-04T02:00:00+05:30',
+        periodEnd: '2026-12-18T02:00:00+05:30',
+      }),
+    ]);
+    expect([row![1], row![5], row![6], row![13]]).toEqual([
+      '2026-12-03',
+      '2026-12-03',
+      '2026-12-17',
+      '2026-12-03',
+    ]);
+  });
+
   it('gives dollars, local dates and plain words, and no links', () => {
     const [header, row] = invoiceCsvRows([invoice({ refunded: 3700 })]);
     expect(header).toContain('Invoice number');

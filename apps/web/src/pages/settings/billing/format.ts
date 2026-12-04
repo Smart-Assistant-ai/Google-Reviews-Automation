@@ -4,6 +4,7 @@ import type {
   InvoiceState,
   SavedPaymentMethod,
 } from '@replypilot/shared';
+import { billingDate } from '../../../components/billingZone';
 import { capitalize, plural } from '../../../components/format';
 
 // Stripe gives amounts in a currency's smallest unit: cents for dollars, whole yen for yen.
@@ -24,11 +25,12 @@ export function money(amount: number, currency: string): string {
   }).format(toUnits(amount, currency));
 }
 
+// In Stripe's time zone, so the days match its invoices (see billingZone.ts).
 export const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  billingDate(iso, { day: 'numeric', month: 'long', year: 'numeric' });
 
 export const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  billingDate(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 
 const BRANDS: Record<string, string> = {
   amex: 'American Express',

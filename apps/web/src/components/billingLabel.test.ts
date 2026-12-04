@@ -8,6 +8,7 @@ const status = (fields: Partial<BillingStatus>): BillingStatus => ({
   canWrite: true,
   trialEndsAt: null,
   locations: 1,
+  timeZone: null,
   plan: null,
   ...fields,
 });

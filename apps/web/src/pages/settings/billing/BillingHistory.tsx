@@ -28,6 +28,7 @@ import {
 } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import { useMemo, useState } from 'react';
+import { useBillingTimeZone } from '../../../components/billingZone';
 import { downloadCsv, slug } from '../../../components/csv';
 import { plural } from '../../../components/format';
 import { SectionTitle } from '../../../components/Page';
@@ -377,7 +378,10 @@ export default function BillingHistory({
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(10);
   const all = useMemo(() => data?.invoices ?? [], [data]);
-  const shown = useMemo(() => filterInvoices(all, filter), [all, filter]);
+  // Not kept between draws: the calendar ranges count days in Stripe's zone, which can arrive
+  // after the invoices, and filtering a few hundred rows is quick.
+  useBillingTimeZone();
+  const shown = filterInvoices(all, filter);
   // The page asked for, or the last one there is when the invoices have changed underneath it.
   const current = Math.min(page, Math.max(0, Math.ceil(shown.length / perPage) - 1));
   const pageRows = shown.slice(current * perPage, current * perPage + perPage);

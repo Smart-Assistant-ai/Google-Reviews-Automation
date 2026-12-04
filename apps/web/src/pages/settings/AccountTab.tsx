@@ -11,7 +11,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import PasswordField from '../../components/PasswordField';
@@ -26,6 +26,10 @@ export default function AccountTab() {
   const [deletePassword, setDeletePassword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // One change at a time. A second click while the first was saving sent the same old password
+  // again, which no longer matched, so both "changed" and "not right" showed together.
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
 
   useEffect(() => setName(session?.user.name ?? ''), [session?.user.name]);
   const hasPassword = session?.user.hasPassword;
@@ -33,6 +37,9 @@ export default function AccountTab() {
   const samePassword = !!hasPassword && !!newPassword && newPassword === currentPassword;
 
   const run = async (action: () => Promise<unknown>, message: string) => {
+    if (running.current) return false;
+    running.current = true;
+    setBusy(true);
     setError('');
     setNotice('');
     try {
@@ -42,6 +49,9 @@ export default function AccountTab() {
     } catch (err) {
       setError((err as Error).message);
       return false;
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
   };
 
@@ -66,7 +76,7 @@ export default function AccountTab() {
             />
             <Button
               variant="contained"
-              disabled={!name.trim()}
+              disabled={!name.trim() || busy}
               onClick={() =>
                 void run(async () => {
                   await api.patch('/auth/me', { name });
@@ -110,7 +120,7 @@ export default function AccountTab() {
             />
             <Button
               variant="contained"
-              disabled={!newPassword || samePassword}
+              disabled={!newPassword || samePassword || busy}
               onClick={() =>
                 void run(async () => {
                   await api.post('/auth/change-password', {
@@ -138,6 +148,7 @@ export default function AccountTab() {
             </Typography>
             <Button
               variant="outlined"
+              disabled={busy}
               onClick={() =>
                 void run(() => api.post('/auth/logout-all'), '').then((ok) => ok && endSession())
               }
@@ -184,6 +195,7 @@ export default function AccountTab() {
           <Button
             color="error"
             variant="contained"
+            disabled={busy}
             onClick={() =>
               void run(
                 () => api.delete('/auth/me', { password: deletePassword || undefined }),

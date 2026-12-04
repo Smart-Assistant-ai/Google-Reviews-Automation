@@ -54,6 +54,7 @@ import ShortcutsDialog, { Kbd } from '../components/ShortcutsDialog';
 import Stars from '../components/Stars';
 import StatusChip from '../components/StatusChip';
 import { plural, timeAgo } from '../components/format';
+import LoadFailed from '../components/LoadFailed';
 import { useAuth } from '../auth/AuthContext';
 import { managedLocations, useShell } from '../layout/ShellContext';
 import { tabOf } from './inboxTabs';
@@ -234,7 +235,15 @@ export default function Inbox() {
     [tab, page, locationId, stars, q],
   );
   // While a new filter loads, the old list stays on screen as a placeholder.
-  const { data, isLoading, isPlaceholderData } = useReviews(filters, poll);
+  const {
+    data,
+    isLoading,
+    isPlaceholderData,
+    isError: listFailed,
+    error: listError,
+    isFetching: listFetching,
+    refetch: retryList,
+  } = useReviews(filters, poll);
   const {
     data: detail,
     isError: detailMissing,
@@ -635,7 +644,14 @@ export default function Inbox() {
         ))}
       </Tabs>
       <Box ref={listRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        {isLoading || !data ? (
+        {listFailed && !data ? (
+          <LoadFailed
+            what="reviews"
+            error={listError}
+            onRetry={() => void retryList()}
+            retrying={listFetching}
+          />
+        ) : isLoading || !data ? (
           <ReviewListSkeleton />
         ) : !desktop && emptyView ? (
           // A phone has no right side, so the list itself says why it's empty.

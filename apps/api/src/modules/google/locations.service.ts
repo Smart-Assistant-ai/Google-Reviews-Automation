@@ -3,6 +3,7 @@ import { recordAudit } from '../../lib/audit';
 import { HttpError, notFound } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { GbpContext, GbpLocation, GbpProvider } from '../../providers/gbp';
+import { locationsChanged } from '../billing/service';
 import { accessibleLocationIds, type MemberContext } from '../workspaces/access';
 import { findConnection, getContext, markNeedsReconnect, usesFakeData } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
@@ -236,6 +237,7 @@ export async function selectLocations(
     ip,
   });
   await syncFirst(newlyActive.map((row) => row.id));
+  await locationsChanged(member.workspaceId);
 }
 
 async function findLocation(workspaceId: string, locationId: string) {
@@ -259,6 +261,7 @@ export async function deactivateLocation(
     meta: { title: location.title },
     ip,
   });
+  await locationsChanged(member.workspaceId);
 }
 
 export async function switchConnection(
@@ -294,7 +297,8 @@ export async function switchConnection(
     actorUserId: member.userId,
     meta: { title: location.title },
     ip,
-  });
+  }); // A location that had lost access counts again once another account reaches it.
+  await locationsChanged(member.workspaceId);
 }
 
 export async function disconnectPreview(member: MemberContext, connectionId: string) {

@@ -77,9 +77,9 @@ const TOPICS: { id: string; title: string; body: ReactNode }[] = [
         By the locations you have connected: ${PRICING.firstLocation} a month for the first, $
         {PRICING.upToCutoff} each for the next ones up to {PRICING.cutoff}, and $
         {PRICING.afterCutoff} each after that. Yearly costs {PRICING.yearlyMonths} months. Connect
-        or remove a location and the price changes within minutes, prorated to the day, so a
-        location added mid-month costs only the rest of that month. That shows as a Plan change on
-        the next invoice.
+        or remove a location and the price changes straight away, or within minutes if Stripe can't
+        be reached just then, prorated to the day, so a location added mid-month costs only the rest
+        of that month. That shows as a Plan change on the next invoice.
       </Body>
     ),
   },

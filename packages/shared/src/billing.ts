@@ -60,10 +60,15 @@ export const billingStatusSchema = z.object({
   trialEndsAt: z.string().nullable(),
   // Locations connected now, which is what the plan charges for.
   locations: z.number().int(),
+  // The Stripe account's time zone, such as America/Los_Angeles. Stripe's invoices, receipts and
+  // billing page date everything in it, so the Billing tab does too. Empty with billing off, or
+  // before Stripe has said, and then dates show in the browser's own zone.
+  timeZone: z.string().nullable(),
   plan: z
     .object({
       interval: billingIntervalSchema.nullable(),
-      // Locations Stripe is charging for. Brought in line with `locations` within minutes.
+      // Locations Stripe is charging for. Brought in line with `locations` as soon as they change, or
+      // at the next regular check if Stripe could not be reached then.
       quantity: z.number().int().nullable(),
       // Stripe's own word, such as active, trialing, past_due or canceled.
       status: z.string(),

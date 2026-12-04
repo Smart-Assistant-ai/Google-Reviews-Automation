@@ -104,6 +104,9 @@ http.interceptors.response.use(undefined, async (error: AxiosError<ApiErrorBody>
   const config = error.config as RetriableConfig | undefined;
   if (
     error.response?.status === 401 &&
+    // A wrong password while logged in, such as when changing it, says so with this code. The
+    // login is fine, so refreshing it and sending the request again would only fail again.
+    error.response.data?.error?.code !== 'invalid_credentials' &&
     config &&
     !config.retried &&
     !NEVER_REFRESH.test(config.url ?? '')

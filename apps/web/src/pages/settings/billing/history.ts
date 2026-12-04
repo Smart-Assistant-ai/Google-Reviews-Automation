@@ -1,4 +1,5 @@
 import type { BillingInvoice, InvoiceKind, InvoiceState } from '@replypilot/shared';
+import { billingDay } from '../../../components/billingZone';
 import type { CsvCell } from '../../../components/csv';
 import { STATE_LABELS, invoiceDescription, invoiceStatus, toUnits } from './format';
 
@@ -33,40 +34,35 @@ export const RANGE_LABELS: Record<DateRange, string> = {
 export const isFiltered = (filter: HistoryFilter) =>
   filter.range !== 'all' || filter.state !== 'all' || filter.kind !== 'all';
 
-// A YYYY-MM-DD day in the owner's own time zone, as the date field means it.
-const localDay = (day: string, end: boolean) => {
-  const [year, month, date] = day.split('-').map(Number);
-  if (!year || !month || !date) return null;
-  return end
-    ? new Date(year, month - 1, date + 1).getTime() - 1
-    : new Date(year, month - 1, date).getTime();
-};
+const asDay = (day: string) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null);
 
-// The span a range covers, in milliseconds; either end may be open.
-export function rangeBounds(
-  filter: HistoryFilter,
-  now = new Date(),
-): { from: number | null; to: number | null } {
+export interface RangeBounds {
+  // Rolling ranges, in milliseconds, counted back from now.
+  from: number | null;
+  to: number | null;
+  // Calendar ones: whole days, YYYY-MM-DD in Stripe's time zone as the table shows them, both
+  // included. Each end may be open.
+  fromDay: string | null;
+  toDay: string | null;
+}
+
+export function rangeBounds(filter: HistoryFilter, now = new Date()): RangeBounds {
+  const open: RangeBounds = { from: null, to: null, fromDay: null, toDay: null };
   const daysAgo = (days: number) => now.getTime() - days * 864e5;
+  const year = Number(billingDay(now).slice(0, 4));
   switch (filter.range) {
     case '30d':
-      return { from: daysAgo(30), to: null };
+      return { ...open, from: daysAgo(30) };
     case '90d':
-      return { from: daysAgo(90), to: null };
+      return { ...open, from: daysAgo(90) };
     case 'this_year':
-      return { from: new Date(now.getFullYear(), 0, 1).getTime(), to: null };
+      return { ...open, fromDay: `${year}-01-01` };
     case 'last_year':
-      return {
-        from: new Date(now.getFullYear() - 1, 0, 1).getTime(),
-        to: new Date(now.getFullYear(), 0, 1).getTime() - 1,
-      };
+      return { ...open, fromDay: `${year - 1}-01-01`, toDay: `${year - 1}-12-31` };
     case 'custom':
-      return {
-        from: filter.from ? localDay(filter.from, false) : null,
-        to: filter.to ? localDay(filter.to, true) : null,
-      };
+      return { ...open, fromDay: asDay(filter.from), toDay: asDay(filter.to) };
     default:
-      return { from: null, to: null };
+      return open;
   }
 }
 
@@ -75,11 +71,14 @@ export function filterInvoices(
   filter: HistoryFilter,
   now = new Date(),
 ): BillingInvoice[] {
-  const { from, to } = rangeBounds(filter, now);
+  const { from, to, fromDay, toDay } = rangeBounds(filter, now);
   return invoices.filter((invoice) => {
     const at = Date.parse(invoice.createdAt);
     if (from !== null && at < from) return false;
     if (to !== null && at > to) return false;
+    const day = billingDay(invoice.createdAt);
+    if (fromDay !== null && day < fromDay) return false;
+    if (toDay !== null && day > toDay) return false;
     if (filter.state !== 'all' && invoice.state !== filter.state) return false;
     if (filter.kind !== 'all' && invoice.kind !== filter.kind) return false;
     return true;
@@ -134,14 +133,9 @@ export function summarize(invoices: BillingInvoice[]): HistorySummary {
   };
 }
 
-// YYYY-MM-DD in the owner's time zone, as the table shows the date, which spreadsheets read as a
-// date in any locale.
-function day(iso: string | null): string | null {
-  if (!iso) return null;
-  const at = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-}
+// YYYY-MM-DD in Stripe's time zone, as the table and the invoices show the date, which
+// spreadsheets read as a date in any locale.
+const day = (iso: string | null): string | null => (iso ? billingDay(iso) : null);
 
 // The rows a spreadsheet gets, amounts in dollars rather than cents. Links to Stripe's invoice
 // pages are left out: anyone holding one can open the invoice, and a file gets passed around.

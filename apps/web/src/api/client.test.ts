@@ -93,6 +93,26 @@ describe('api client', () => {
     expect(lost).not.toHaveBeenCalled();
   });
 
+  it('does not refresh after a wrong current password while logged in', async () => {
+    const lost = vi.fn();
+    setSessionLostHandler(lost);
+    const calls = useServer(() => ({
+      status: 401,
+      data: {
+        error: {
+          code: 'invalid_credentials',
+          message: 'Your current password is not right',
+          requestId: 'r',
+        },
+      },
+    }));
+    await expect(api.post('/auth/change-password', {})).rejects.toMatchObject({
+      code: 'invalid_credentials',
+    });
+    expect(calls.map((c) => c.url)).toEqual(['/auth/change-password']);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it('gives friendly errors with the code and the failed fields', async () => {
     useServer(() => ({
       status: 400,
