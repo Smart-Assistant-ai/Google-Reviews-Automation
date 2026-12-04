@@ -216,7 +216,7 @@ export default function AppShell() {
   const { session, workspace, logout } = useAuth();
   const { mode, toggle } = useColorMode();
   const location = useLocation();
-  const { data: status, isLoading } = useGoogleStatus();
+  const { data: status, isLoading, refetch: refetchStatus } = useGoogleStatus();
   const [locationId, setLocationId] = useState<string | undefined>();
   const managed = useMemo(() => managedLocations(status), [status]);
   const { data: todo = 0 } = useTodoCount(locationId);
@@ -281,6 +281,8 @@ export default function AppShell() {
           label="Location"
           value={locationId ?? 'all'}
           onChange={(e) => setLocationId(e.target.value === 'all' ? undefined : e.target.value)}
+          // Read again on opening, so a location an admin has just taken away isn't offered.
+          SelectProps={{ onOpen: () => void refetchStatus() }}
         >
           <MenuItem value="all">All locations ({managed.length})</MenuItem>
           {managed.map((l) => (
