@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
-import { sentEmails } from '../../src/providers/email/mock';
+import { mockEmailProvider, sentEmails } from '../../src/providers/email/mock';
 import {
   PASSWORD,
   bearer,
@@ -405,6 +405,25 @@ describe('email verification', () => {
     expect(capped.json().error.details.retryAfter).toBeGreaterThan(9 * 60);
     expect(capped.json().error.details.retryAfter).toBeLessThanOrEqual(10 * 60);
     expect(sentEmails).toHaveLength(0);
+  });
+
+  it("doesn't count an email that failed to go out, and keeps the link sent before", async () => {
+    const user = await signup(app);
+    await sentAgo(user.id, 61_000);
+    sentEmails.length = 0;
+    vi.spyOn(mockEmailProvider, 'send').mockRejectedValueOnce(new Error('provider is down'));
+    const failed = await post('/resend-verification', undefined, user.headers);
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json().error.code).toBe('email_not_sent');
+    const links = await prisma.oneTimeToken.findMany({
+      where: { userId: user.id, purpose: 'verify_email' },
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.usedAt).toBeNull();
+    // Trying again isn't held back by the failed one.
+    const retry = await post('/resend-verification', undefined, user.headers);
+    expect(retry.statusCode).toBe(200);
+    expect(sentEmails).toHaveLength(1);
   });
 
   it('two clicks at once send one email', async () => {

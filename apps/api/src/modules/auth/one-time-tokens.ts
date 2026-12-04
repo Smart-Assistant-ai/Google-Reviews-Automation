@@ -1,4 +1,4 @@
-import type { OneTimeTokenPurpose } from '@prisma/client';
+import type { OneTimeTokenPurpose, Prisma } from '@prisma/client';
 import { hashToken, randomToken } from '../../lib/crypto';
 import { HttpError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
@@ -8,23 +8,34 @@ const TTL_MS: Record<OneTimeTokenPurpose, number> = {
   reset_password: 3_600_000,
 };
 
-// Issuing a new link cancels older ones of the same kind.
-export async function issueToken(userId: string, purpose: OneTimeTokenPurpose): Promise<string> {
+// Issuing a new link cancels older ones of the same kind. Given `tx`, it does so inside that
+// transaction, such as a lock's, so it lands or is undone together with the rest of it.
+export async function issueToken(
+  userId: string,
+  purpose: OneTimeTokenPurpose,
+  tx?: Prisma.TransactionClient,
+): Promise<string> {
   const token = randomToken();
-  await prisma.$transaction([
-    prisma.oneTimeToken.updateMany({
+  const write = async (db: Prisma.TransactionClient) => {
+    await db.oneTimeToken.updateMany({
       where: { userId, purpose, usedAt: null },
       data: { usedAt: new Date() },
-    }),
-    prisma.oneTimeToken.create({
+    });
+    const now = Date.now();
+    await db.oneTimeToken.create({
       data: {
         userId,
         purpose,
         tokenHash: hashToken(token),
-        expiresAt: new Date(Date.now() + TTL_MS[purpose]),
+        // Postgres would date it from when the transaction began, which can be a while earlier
+        // inside a lock. The resend limits count from when the link was made.
+        createdAt: new Date(now),
+        expiresAt: new Date(now + TTL_MS[purpose]),
       },
-    }),
-  ]);
+    });
+  };
+  if (tx) await write(tx);
+  else await prisma.$transaction(write);
   return token;
 }
 

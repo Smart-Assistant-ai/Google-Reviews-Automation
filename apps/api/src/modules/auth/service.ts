@@ -4,6 +4,7 @@ import {
   normalizeEmail,
   type Me,
 } from '@replypilot/shared';
+import type { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
@@ -186,9 +187,9 @@ const HOUR_MS = 3_600_000;
 // Seconds until another confirmation email may go out: a minute after the last one, and no more
 // than five in an hour. Read from the links already sent, the one from signing up included, so it
 // holds across tabs, devices and restarts.
-async function verificationWait(userId: string): Promise<number> {
+async function verificationWait(db: Prisma.TransactionClient, userId: string): Promise<number> {
   const now = Date.now();
-  const recent = await prisma.oneTimeToken.findMany({
+  const recent = await db.oneTimeToken.findMany({
     where: { userId, purpose: 'verify_email', createdAt: { gt: new Date(now - HOUR_MS) } },
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true },
@@ -205,11 +206,13 @@ async function verificationWait(userId: string): Promise<number> {
 // too soon is refused with the seconds left, so a button held down or a script can't flood the
 // inbox, or the email provider's sending limits.
 export async function resendVerification(userId: string, log: Logger): Promise<number> {
-  // One at a time for each person, so two quick clicks can't both find the minute has passed.
-  return withLock(`verify-resend:${userId}`, async () => {
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  // One at a time for each person, so two quick clicks can't both find the minute has passed. It
+  // all happens in the lock's transaction, so an email that fails to go out undoes its new link:
+  // the link sent before keeps working, and the failed try doesn't count towards the limits.
+  return withLock(`verify-resend:${userId}`, async (tx) => {
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     if (user.emailVerifiedAt) return 0;
-    const wait = await verificationWait(userId);
+    const wait = await verificationWait(tx, userId);
     if (wait > 0) {
       throw new HttpError(
         429,
@@ -220,11 +223,19 @@ export async function resendVerification(userId: string, log: Logger): Promise<n
         { retryAfter: wait },
       );
     }
-    await sendEmailSafely(
-      verifyEmailMessage(user.email, await issueToken(userId, 'verify_email')),
+    const sent = await sendEmailSafely(
+      verifyEmailMessage(user.email, await issueToken(userId, 'verify_email', tx)),
       log,
     );
-    return verificationWait(userId);
+    // It can be tried again straight away. The route's limit of five a minute still holds.
+    if (!sent) {
+      throw new HttpError(
+        502,
+        "We couldn't send the email just now. Please try again in a minute.",
+        'email_not_sent',
+      );
+    }
+    return verificationWait(tx, userId);
   });
 }
 
