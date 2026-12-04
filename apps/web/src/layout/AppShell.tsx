@@ -303,6 +303,17 @@ export default function AppShell() {
           ))}
         </TextField>
       )}
+      {/* With one location there is nothing to choose, but it still says which one this is. */}
+      {managed.length === 1 && (
+        <TextField
+          size="small"
+          label="Location"
+          value={managed[0]!.title}
+          title={managed[0]!.title}
+          InputProps={{ readOnly: true }}
+          sx={{ '& .MuiInputBase-input': { textOverflow: 'ellipsis', cursor: 'default' } }}
+        />
+      )}
       <List sx={{ flex: 1 }} disablePadding>
         {items.map((item) => (
           <ListItemButton
