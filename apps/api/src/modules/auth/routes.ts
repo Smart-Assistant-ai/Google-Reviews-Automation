@@ -1,6 +1,7 @@
 import {
   authConfigResponse,
   changePasswordBody,
+  checkResetLinkBody,
   deleteAccountBody,
   forgotPasswordBody,
   loginBody,
@@ -251,6 +252,19 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
       void auth
         .forgotPassword(request.body.email, request.log)
         .catch((err) => request.log.error({ err }, 'forgot password failed'));
+      return { ok: true as const };
+    },
+  );
+
+  // A POST, so the link's secret stays out of addresses that servers write to their logs.
+  app.post(
+    '/reset-password/check',
+    {
+      config: { access: 'public', rateLimit: strict(20) },
+      schema: { body: checkResetLinkBody, response: { 200: okResponse } },
+    },
+    async (request) => {
+      await auth.checkResetLink(request.body.token);
       return { ok: true as const };
     },
   );

@@ -43,6 +43,8 @@ const EXPECTED_PUBLIC = [
   'POST /api/v1/auth/verify-email',
   'POST /api/v1/auth/forgot-password',
   'POST /api/v1/auth/reset-password',
+  // Only says whether a reset link still works, which needs the link itself.
+  'POST /api/v1/auth/reset-password/check',
   'GET /api/v1/auth/google/start',
   'GET /api/v1/invitations/preview',
   // Needs only the invitation's link, so someone without an account can turn it down.

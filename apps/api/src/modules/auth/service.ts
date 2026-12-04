@@ -260,6 +260,13 @@ async function setPassword(userId: string, password: string): Promise<void> {
 
 // The link proves the person owns the inbox, so this also verifies the email and removes any
 // access left by someone who signed up with this address first.
+// Whether a reset link can still be used. It stays usable: only choosing a password uses it up.
+export async function checkResetLink(token: string): Promise<void> {
+  if (!(await tokenOwner(token, 'reset_password'))) {
+    throw new HttpError(400, 'This link has expired or was already used', 'invalid_token');
+  }
+}
+
 export async function resetPassword(token: string, password: string, ip?: string): Promise<void> {
   // Checked before the link is used up, so they can choose another password with the same link.
   const owner = await tokenOwner(token, 'reset_password');

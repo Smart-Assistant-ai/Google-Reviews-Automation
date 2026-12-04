@@ -465,6 +465,23 @@ describe('forgot and reset password', () => {
     expect(login.json().user.emailVerified).toBe(true);
   });
 
+  it('says whether a reset link still works, without using it up', async () => {
+    const user = await signup(app);
+    await post('/forgot-password', { email: user.email });
+    const token = await vi.waitFor(() => tokenFromEmail(user.email, '/reset-password'));
+    expect((await post('/reset-password/check', { token })).statusCode).toBe(200);
+    // Checking twice is fine, and the link still changes the password.
+    expect((await post('/reset-password/check', { token })).statusCode).toBe(200);
+    expect(
+      (await post('/reset-password', { token, password: 'a-brand-new-password' })).statusCode,
+    ).toBe(200);
+    // Used now, so it says so before anyone types a password.
+    const used = await post('/reset-password/check', { token });
+    expect(used.statusCode).toBe(400);
+    expect(used.json().error.code).toBe('invalid_token');
+    expect((await post('/reset-password/check', { token: 'made-up' })).statusCode).toBe(400);
+  });
+
   it('refuses the previous password, and the link still works for a new one', async () => {
     const user = await signup(app);
     await post('/forgot-password', { email: user.email });

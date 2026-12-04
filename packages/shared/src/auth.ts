@@ -31,6 +31,8 @@ export const resendVerificationResponse = z.object({
 });
 export const forgotPasswordBody = z.object({ email: emailSchema });
 export const resetPasswordBody = z.object({ token: z.string().min(1), password: passwordSchema });
+// Asks whether a reset link still works, without using it up, so the page can say so on opening.
+export const checkResetLinkBody = z.object({ token: z.string().min(1) });
 export const changePasswordBody = z.object({
   currentPassword: z.string().max(1000).optional(),
   newPassword: passwordSchema,
