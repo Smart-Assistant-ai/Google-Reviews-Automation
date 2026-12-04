@@ -102,12 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // Browsers only. Node has BroadcastChannel too, and an open one would keep the build, which
-  // renders the public pages in Node, from ever finishing.
-  const [channel] = useState(() =>
-    typeof window === 'undefined' || typeof BroadcastChannel === 'undefined'
-      ? null
-      : new BroadcastChannel(LOGOUT_CHANNEL),
-  );
+  // renders the public pages in Node, from ever finishing. A browser blocking site storage, as
+  // Firefox can, refuses to open one; other tabs then hear of a logout on their next request.
+  const [channel] = useState(() => {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+    try {
+      return new BroadcastChannel(LOGOUT_CHANNEL);
+    } catch {
+      return null;
+    }
+  });
   useEffect(() => {
     if (!channel) return;
     channel.onmessage = () => clearLocal();

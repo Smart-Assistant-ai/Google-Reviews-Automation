@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import App from './App';
 import AccessWatcher from './auth/AccessWatcher';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -9,17 +9,24 @@ import { ColorModeProvider } from './theme/ColorModeContext';
 // The app with everything it sits in, apart from the router. The browser runs it inside a
 // BrowserRouter, and the build renders the public pages with it inside a StaticRouter, so the
 // pages built ahead of time are the same ones the app shows.
+//
+// The error boundary sits around the sign-in state as well as the pages, so a failure in either
+// shows a way back. The note for an app that never draws (see index.html) goes only once the app
+// has drawn, so a failure before that still leaves it to show.
 export default function AppRoot({ queryClient }: { queryClient: QueryClient }) {
+  useEffect(() => {
+    document.getElementById('boot-fallback')?.remove();
+  }, []);
   return (
     <StrictMode>
       <ColorModeProvider>
         <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            <ErrorBoundary>
+          <ErrorBoundary>
+            <AuthProvider>
               <App />
-            </ErrorBoundary>
-            <AccessWatcher />
-          </AuthProvider>
+              <AccessWatcher />
+            </AuthProvider>
+          </ErrorBoundary>
         </QueryClientProvider>
       </ColorModeProvider>
     </StrictMode>
