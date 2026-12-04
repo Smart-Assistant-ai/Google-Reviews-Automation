@@ -1,25 +1,44 @@
+import { useSyncExternalStore } from 'react';
+
 // The time zone of the Stripe account behind billing, which the server reports with the plan.
 // Stripe's invoices, receipts and billing page date everything in that zone, so ReplyPilot's
 // billing dates use it too. Shown in the owner's own zone, a trial starting late on the 3rd in
 // California read as the 4th in India, a day off from the invoice. Until the server says, and with
 // billing off, dates show in the browser's own zone.
 let zone: string | undefined;
+// Pages showing billing dates, told when the zone changes so they draw them again.
+const listeners = new Set<() => void>();
 
-export function setBillingTimeZone(next: string | null | undefined): void {
-  if (!next) {
-    zone = undefined;
-    return;
-  }
+function known(next: string | null | undefined): string | undefined {
+  if (!next) return undefined;
   try {
     // Refuses a zone this browser doesn't know, rather than failing every date later.
     new Intl.DateTimeFormat(undefined, { timeZone: next });
-    zone = next;
+    return next;
   } catch {
-    zone = undefined;
+    return undefined;
   }
 }
 
+export function setBillingTimeZone(next: string | null | undefined): void {
+  const value = known(next);
+  if (value === zone) return;
+  zone = value;
+  listeners.forEach((listener) => listener());
+}
+
 export const billingTimeZone = () => zone;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+// For a component showing billing dates: it draws again when the zone arrives or changes.
+export const useBillingTimeZone = () =>
+  useSyncExternalStore(subscribe, billingTimeZone, billingTimeZone);
 
 export const billingDate = (iso: string, options: Intl.DateTimeFormatOptions) =>
   new Date(iso).toLocaleDateString(undefined, { ...options, timeZone: zone });
