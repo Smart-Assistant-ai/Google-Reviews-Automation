@@ -415,7 +415,25 @@ describe('members', () => {
       (await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner))
         .statusCode,
     ).toBe(200);
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    // They knew the workspace, so they're told why it no longer opens.
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toMatchObject({
+      code: 'access_removed',
+      message: "You're no longer a member of this workspace.",
+    });
+    // Leaving again, from a page left open, says the same rather than "Not found".
+    const leave = await api('POST', `/workspaces/${owner.workspaceId}/leave`, member);
+    expect(leave.statusCode).toBe(403);
+    expect(leave.json().error.code).toBe('access_removed');
+  });
+
+  it('someone who was never a member still gets 404, so no workspace is given away', async () => {
+    const owner = await signup(app);
+    const stranger = await signup(app);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, stranger);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('not_found');
   });
 
   it('a removed person can be invited back', async () => {
@@ -486,7 +504,9 @@ describe('members', () => {
     expect((await api('POST', `/workspaces/${owner.workspaceId}/leave`, member)).statusCode).toBe(
       200,
     );
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('access_removed');
   });
 
   it('transferring ownership swaps the roles, and then the old owner can leave', async () => {

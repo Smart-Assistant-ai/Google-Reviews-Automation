@@ -5,7 +5,12 @@ import fp from 'fastify-plugin';
 import { HttpError, notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';
 import { emailEnabled } from '../providers/email';
-import { resolveMember, type MemberContext } from '../modules/workspaces/access';
+import {
+  accessRemoved,
+  resolveMember,
+  wasRemoved,
+  type MemberContext,
+} from '../modules/workspaces/access';
 
 export type AccessLevel =
   | 'public'
@@ -77,7 +82,10 @@ async function loadMember(
   if (!uuidSchema.safeParse(workspaceId).success || !workspaceId) throw notFound();
 
   const member = await resolveMember(workspaceId, request.auth!.user);
-  if (!member) throw notFound();
+  if (!member) {
+    // Someone removed from this workspace is told so; anyone else gets the same as a wrong address.
+    throw (await wasRemoved(workspaceId, request.auth!.user.id)) ? accessRemoved() : notFound();
+  }
   if (!hasAtLeast(member.role, minimum)) {
     throw new HttpError(403, 'You do not have permission to do that', 'forbidden');
   }

@@ -588,9 +588,9 @@ describe('what team members see', () => {
       scopeAllLocations: false,
       locationIds: [locations[0]!.id],
     });
-    expect((await api('POST', member, '/sync', { locationId: locations[1]!.id })).statusCode).toBe(
-      404,
-    );
+    const refused = await api('POST', member, '/sync', { locationId: locations[1]!.id });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error.code).toBe('location_access_removed');
     const res = await api('POST', member, '/sync', { locationId: locations[0]!.id });
     expect(res.statusCode).toBe(200);
     expect(res.json().synced).toBe(1);
