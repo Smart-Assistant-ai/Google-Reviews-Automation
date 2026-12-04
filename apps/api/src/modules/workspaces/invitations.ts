@@ -30,8 +30,11 @@ const dto = (row: WorkspaceInvitation) => ({
   locationIds: row.locationIds,
   expiresAt: row.expiresAt.toISOString(),
   createdAt: row.createdAt.toISOString(),
+  declinedAt: row.declinedAt?.toISOString() ?? null,
 });
 
+// Invitations still waiting, and ones turned down, so the owner can see who said no. A declined
+// one stays until it is removed, the person is invited again, or it would have expired anyway.
 export async function listInvitations(member: MemberContext) {
   const rows = await prisma.workspaceInvitation.findMany({
     where: {
@@ -96,6 +99,7 @@ export async function createInvitation(
         email: input.email,
         acceptedAt: null,
         revokedAt: null,
+        declinedAt: null,
         expiresAt: { gt: new Date() },
       },
     });
@@ -106,6 +110,12 @@ export async function createInvitation(
         'invitation_pending',
       );
     }
+    // Someone who turned down an earlier invitation can be asked again. The new one replaces the
+    // declined one in the list.
+    await tx.workspaceInvitation.updateMany({
+      where: { workspaceId, email: input.email, declinedAt: { not: null }, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
     return tx.workspaceInvitation.create({
       data: {
         workspaceId,
@@ -150,12 +160,13 @@ export async function resendInvitation(
         workspaceId,
         acceptedAt: null,
         revokedAt: null,
+        declinedAt: null,
         expiresAt: { gt: new Date() },
       },
       data: { tokenHash: hashToken(token), expiresAt: expiresFromNow() },
     });
     if (renewed.count === 0) {
-      throw notFound('This invitation was already accepted, revoked or has expired');
+      throw notFound('This invitation was already accepted, declined, revoked or has expired');
     }
     return tx.workspaceInvitation.findUniqueOrThrow({ where: { id: invitationId } });
   });
@@ -173,6 +184,7 @@ export async function resendInvitation(
   return { ...dto(invitation), emailSent };
 }
 
+// Withdraws a waiting invitation, or clears a declined one from the list.
 export async function revokeInvitation(
   member: MemberContext,
   invitationId: string,
@@ -189,6 +201,28 @@ export async function revokeInvitation(
     actorUserId: member.userId,
     targetType: 'invitation',
     targetId: invitationId,
+    ip,
+  });
+}
+
+// The invited person turns the invitation down from its link, logged in or not: the link reached
+// their inbox, as for accepting. The owner sees it as declined in the Team tab and in Activity.
+export async function declineInvitation(token: string, ip?: string): Promise<void> {
+  const invitation = await findUsableInvitation(token);
+  if (!invitation) throw notFound('This invitation has expired or was already used');
+  const declined = await prisma.workspaceInvitation.updateMany({
+    where: { id: invitation.id, acceptedAt: null, revokedAt: null, declinedAt: null },
+    data: { declinedAt: new Date() },
+  });
+  if (declined.count === 0) {
+    throw new HttpError(410, 'This invitation has already been used', 'invitation_used');
+  }
+  await recordAudit({
+    action: 'invitation.declined',
+    workspaceId: invitation.workspaceId,
+    targetType: 'invitation',
+    targetId: invitation.id,
+    meta: { email: invitation.email },
     ip,
   });
 }

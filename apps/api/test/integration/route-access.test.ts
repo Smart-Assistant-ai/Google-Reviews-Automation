@@ -45,6 +45,8 @@ const EXPECTED_PUBLIC = [
   'POST /api/v1/auth/reset-password',
   'GET /api/v1/auth/google/start',
   'GET /api/v1/invitations/preview',
+  // Needs only the invitation's link, so someone without an account can turn it down.
+  'POST /api/v1/invitations/decline',
   'GET /api/v1/google/callback',
   // Stripe calls it without a login. Every event must carry Stripe's signature.
   'POST /api/v1/billing/webhook',
