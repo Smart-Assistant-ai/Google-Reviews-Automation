@@ -1,4 +1,10 @@
-import { reviewTabSchema, uuidSchema, type ReviewStatus, type ReviewTab } from '@replypilot/shared';
+import {
+  reviewTabSchema,
+  uuidSchema,
+  type Review,
+  type ReviewStatus,
+  type ReviewTab,
+} from '@replypilot/shared';
 import AddCommentRoundedIcon from '@mui/icons-material/AddCommentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
@@ -50,6 +56,7 @@ import StatusChip from '../components/StatusChip';
 import { plural, timeAgo } from '../components/format';
 import { useAuth } from '../auth/AuthContext';
 import { managedLocations, useShell } from '../layout/ShellContext';
+import { tabOf } from './inboxTabs';
 import { hasAtLeast } from '@replypilot/shared';
 
 const TABS: { key: ReviewTab; label: string }[] = [
@@ -65,6 +72,7 @@ const STAR_FILTERS = [
   { key: '4,5', label: '4–5★' },
 ];
 const IN_MOTION: ReviewStatus[] = ['drafting', 'pending', 'posting'];
+
 const PAGE_SIZE = 25;
 
 // The URL holds the view, so a refresh or a shared link opens the same tab, filters and review.
@@ -349,7 +357,21 @@ export default function Inbox() {
       ?.scrollIntoView({ block: 'nearest' });
   }, [selectedId]);
 
-  const onUpdated = useCallback(() => void refresh(), [refresh]);
+  // Posting a reply moves the review to Posted, and deleting it moves it back. The tab follows the
+  // open review there, so the highlighted tab, the list and the review agree. Its filter key is
+  // marked as seen, so the change of tab keeps the review open rather than starting afresh.
+  const onUpdated = useCallback(
+    (updated: Review) => {
+      const home = tabOf(updated.status);
+      if (tab !== 'all' && home !== tab && updated.id === selectedId) {
+        setTab(home);
+        setPage(1);
+        setSeenFilterKey([workspaceId, locationId, home, stars, q].join('|'));
+      }
+      void refresh();
+    },
+    [refresh, tab, selectedId, workspaceId, locationId, stars, q],
+  );
 
   const simulate = async (body: SimulatedReview) => {
     setSimMenu(null);
