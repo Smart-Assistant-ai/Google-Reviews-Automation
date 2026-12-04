@@ -2,6 +2,7 @@ import {
   VERIFY_RESEND_SECONDS,
   VERIFY_RESENDS_PER_HOUR,
   normalizeEmail,
+  type LostWorkspace,
   type Me,
 } from '@replypilot/shared';
 import type { Prisma } from '@prisma/client';
@@ -316,6 +317,50 @@ export async function changePassword(
   await setPassword(userId, newPassword);
   await revokeAllSessions(userId, sessionId);
   await recordAudit({ action: 'auth.password_changed', actorUserId: userId, ip });
+}
+
+// Only recent losses are told, so a removal from long ago doesn't greet someone for good.
+const LOST_SHOWN_MS = 30 * 24 * 3_600_000;
+
+export async function lostWorkspace(userId: string): Promise<LostWorkspace | null> {
+  const since = new Date(Date.now() - LOST_SHOWN_MS);
+  const rows = await prisma.workspaceMember.findMany({
+    where: {
+      userId,
+      OR: [{ removedAt: { gt: since } }, { workspace: { deletedAt: { gt: since } } }],
+    },
+    include: { workspace: { select: { id: true, name: true, deletedAt: true } } },
+  });
+  const losses = rows
+    .map((row) => ({ row, at: row.removedAt ?? row.workspace.deletedAt! }))
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  for (const { row, at } of losses) {
+    if (row.removedAt) {
+      // Removed and left are both marked as removed. The audit log says which this was.
+      const last = await prisma.auditLog.findFirst({
+        where: {
+          workspaceId: row.workspaceId,
+          OR: [
+            { action: 'member.removed', targetId: row.id },
+            { action: 'member.left', actorUserId: userId },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (last?.action === 'member.removed') {
+        return { name: row.workspace.name, at: at.toISOString(), reason: 'removed' };
+      }
+    } else {
+      const deleted = await prisma.auditLog.findFirst({
+        where: { workspaceId: row.workspaceId, action: 'workspace.deleted' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (deleted && deleted.actorUserId !== userId) {
+        return { name: row.workspace.name, at: at.toISOString(), reason: 'deleted' };
+      }
+    }
+  }
+  return null;
 }
 
 export async function updateProfile(userId: string, name: string): Promise<void> {

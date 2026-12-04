@@ -66,6 +66,20 @@ export const meResponse = z.object({
 });
 export type Me = z.infer<typeof meResponse>;
 
+// The workspace someone most recently lost through someone else, for the page they land on with
+// none left: removed by its owner or an admin, or the whole workspace deleted. Leaving, or deleting
+// it yourself, isn't news, so it isn't counted.
+export const lostWorkspaceResponse = z.object({
+  lost: z
+    .object({
+      name: z.string(),
+      at: z.string(),
+      reason: z.enum(['removed', 'deleted']),
+    })
+    .nullable(),
+});
+export type LostWorkspace = NonNullable<z.infer<typeof lostWorkspaceResponse>['lost']>;
+
 export const sessionResponse = meResponse.extend({ accessToken: z.string() });
 export type SessionResponse = z.infer<typeof sessionResponse>;
 

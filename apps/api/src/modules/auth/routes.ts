@@ -5,6 +5,7 @@ import {
   deleteAccountBody,
   forgotPasswordBody,
   loginBody,
+  lostWorkspaceResponse,
   meResponse,
   okResponse,
   resetPasswordBody,
@@ -168,6 +169,12 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
     '/me',
     { config: { access: 'authenticated' }, schema: { response: { 200: meResponse } } },
     async (request) => auth.me(currentAuth(request).userId),
+  );
+
+  app.get(
+    '/me/lost-workspace',
+    { config: { access: 'authenticated' }, schema: { response: { 200: lostWorkspaceResponse } } },
+    async (request) => ({ lost: await auth.lostWorkspace(currentAuth(request).userId) }),
   );
 
   app.patch(
