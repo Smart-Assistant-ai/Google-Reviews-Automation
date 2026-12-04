@@ -360,17 +360,24 @@ export default function Inbox() {
   // Posting a reply moves the review to Posted, and deleting it moves it back. The tab follows the
   // open review there, so the highlighted tab, the list and the review agree. Its filter key is
   // marked as seen, so the change of tab keeps the review open rather than starting afresh.
+  //
+  // The answer can arrive after another review was opened, so the tab and the open review are read
+  // as they are then, not as they were when the button was pressed. Only the review still open
+  // moves the tab.
+  const current = useRef({ tab, selectedId, workspaceId, locationId, stars, q });
+  current.current = { tab, selectedId, workspaceId, locationId, stars, q };
   const onUpdated = useCallback(
     (updated: Review) => {
+      const now = current.current;
       const home = tabOf(updated.status);
-      if (tab !== 'all' && home !== tab && updated.id === selectedId) {
+      if (now.tab !== 'all' && home !== now.tab && updated.id === now.selectedId) {
         setTab(home);
         setPage(1);
-        setSeenFilterKey([workspaceId, locationId, home, stars, q].join('|'));
+        setSeenFilterKey([now.workspaceId, now.locationId, home, now.stars, now.q].join('|'));
       }
       void refresh();
     },
-    [refresh, tab, selectedId, workspaceId, locationId, stars, q],
+    [refresh],
   );
 
   const simulate = async (body: SimulatedReview) => {
