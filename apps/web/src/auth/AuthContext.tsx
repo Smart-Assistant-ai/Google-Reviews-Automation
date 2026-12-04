@@ -30,6 +30,9 @@ interface AuthValue {
   signup: (body: object) => Promise<SessionResponse>;
   logout: () => Promise<void>;
   reload: () => Promise<Me | null>;
+  // Lets go of a workspace the API says this person was removed from, before the session is read
+  // again, so it can't stay open if that read fails.
+  forgetWorkspace: (id: string) => void;
   restore: () => Promise<Me | null>;
   clearLocal: () => void;
   // Ends the session here and in every other tab of the app open on this device.
@@ -154,6 +157,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, []);
 
+  const forgetWorkspace = useCallback((id: string) => {
+    setSession(
+      (current) =>
+        current && { ...current, workspaces: current.workspaces.filter((w) => w.id !== id) },
+    );
+  }, []);
+
   const workspace = useMemo<CurrentWorkspace | null>(() => {
     if (!session) return null;
     const own = session.workspaces.find((w) => w.id === workspaceId);
@@ -206,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openWorkspace,
       leaveSupport,
       reload,
+      forgetWorkspace,
       restore,
       clearLocal,
       endSession,
@@ -232,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openWorkspace,
       leaveSupport,
       reload,
+      forgetWorkspace,
       restore,
       clearLocal,
       endSession,
