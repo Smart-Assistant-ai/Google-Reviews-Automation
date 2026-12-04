@@ -236,8 +236,8 @@ export async function selectLocations(
     meta: { locations: newlyActive.map((row) => row.title) },
     ip,
   });
-  await locationsChanged(member.workspaceId);
   await syncFirst(newlyActive.map((row) => row.id));
+  await locationsChanged(member.workspaceId);
 }
 
 async function findLocation(workspaceId: string, locationId: string) {

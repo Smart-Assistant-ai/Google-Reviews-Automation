@@ -206,6 +206,18 @@ describe("Stripe's time zone", () => {
     expect(fake.accounts.retrieveCurrent).toHaveBeenCalledTimes(1);
   });
 
+  it("doesn't hold the page for a slow Stripe, and pages opened together ask once", async () => {
+    const retrieve = vi
+      .spyOn(fake.accounts, 'retrieveCurrent')
+      .mockReturnValue(new Promise(() => {}) as never);
+    const owner = await signup(app);
+    const started = Date.now();
+    const [a, b] = await Promise.all([status(owner), status(owner)]);
+    expect(Date.now() - started).toBeLessThan(4_000);
+    expect([a.timeZone, b.timeZone]).toEqual([null, null]);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves it empty when Stripe can't say, rather than failing the page", async () => {
     vi.spyOn(fake.accounts, 'retrieveCurrent').mockRejectedValue(new Error('Stripe is down'));
     const owner = await signup(app);

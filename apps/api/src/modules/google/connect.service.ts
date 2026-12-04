@@ -65,8 +65,9 @@ export async function completeConnect(
     ip,
   });
   const { activated } = await scanConnection(connectionId);
-  await locationsChanged(workspaceId);
+  // Reviews first: they are what the owner is waiting to see.
   await syncFirst(activated);
+  await locationsChanged(workspaceId);
   return connectionId;
 }
 
@@ -137,12 +138,12 @@ onWorkspaceDeleted(async (workspaceId) => {
 export async function rescan(member: MemberContext, connectionId: string): Promise<void> {
   await findConnection(member.workspaceId, connectionId);
   const { activated } = await scanConnection(connectionId);
-  await locationsChanged(member.workspaceId);
   const managed = await prisma.location.findMany({
     where: { connectionId, status: 'active' },
     select: { id: true },
   });
   await syncFirst([...new Set([...activated, ...managed.map((location) => location.id)])]);
+  await locationsChanged(member.workspaceId);
 }
 
 export async function useSampleData(
@@ -168,8 +169,8 @@ export async function useSampleData(
     data: { dataSource: 'sample', apiError: null },
   });
   const { activated } = await scanConnection(connectionId);
-  await locationsChanged(member.workspaceId);
   await syncFirst(activated);
+  await locationsChanged(member.workspaceId);
   await recordAudit({
     action: 'google.sample_enabled',
     workspaceId: member.workspaceId,
@@ -198,8 +199,8 @@ export async function stopSampleData(
     ip,
   });
   const { activated } = await scanConnection(connectionId);
-  await locationsChanged(member.workspaceId);
   await syncFirst(activated);
+  await locationsChanged(member.workspaceId);
 }
 
 export const callbackUrl = () => `${env.APP_URL}/onboarding`;

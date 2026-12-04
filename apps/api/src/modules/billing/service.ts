@@ -15,6 +15,7 @@ import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
 import { HttpError, notFound } from '../../lib/errors';
 import { withLock } from '../../lib/lock';
+import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
@@ -621,16 +622,18 @@ export async function syncQuantity(workspaceId: string): Promise<void> {
   if (!billingOn()) return;
   const known = await prisma.subscription.findUnique({ where: { workspaceId } });
   if (!known?.stripeSubscriptionId || !LIVE_STATUSES.includes(known.status ?? '')) return;
-  // Our copy is trusted for a day at most. Stripe reports each change back by webhook, but one
-  // that never arrives, or a change that reached Stripe late, such as from a holder of the lock
-  // that ran out of time, is put right by asking Stripe again.
-  const fresh = Date.now() - known.updatedAt.getTime() < DAY;
-  if (fresh && known.quantity === Math.max(1, await locationCount(workspaceId))) return;
   await customerLock(known.stripeCustomerId, async (tx) => {
     const row = await tx.subscription.findUnique({ where: { workspaceId } });
     if (!row?.stripeSubscriptionId) return;
-    // Counted again under the lock, in case a location was switched off while waiting for it.
+    // Counted under the lock, in case a location was switched off while waiting for it, and
+    // compared with the copy the last holder saved. Compared before the lock, a change could be
+    // passed over as already in line while an update for the old count was still on its way.
     const want = Math.max(1, await locationCount(workspaceId, tx));
+    // Our copy is trusted for a day at most. Stripe reports each change back by webhook, but one
+    // that never arrives, or a change that reached Stripe late, such as from a holder of the lock
+    // that ran out of time, is put right by asking Stripe again.
+    const fresh = Date.now() - row.updatedAt.getTime() < DAY;
+    if (fresh && row.quantity === want) return;
     const sub = await stripe().subscriptions.retrieve(row.stripeSubscriptionId);
     const item = ourItem(sub);
     if (!item || !LIVE_STATUSES.includes(sub.status) || item.quantity === want) {
@@ -655,14 +658,14 @@ export async function syncQuantity(workspaceId: string): Promise<void> {
 
 // Called when someone switches locations on or off, so the plan, and the Billing page, show the
 // new count at once rather than at the next regular check, up to 10 minutes later. Stripe being
-// slow or down never stops the change of locations itself: that check puts the count right later.
+// slow or down never stops the change of locations: it waits five seconds for Stripe at most, and
+// a failure is put right by that check.
 export async function locationsChanged(workspaceId: string): Promise<void> {
-  try {
-    await syncQuantity(workspaceId);
-  } catch (err) {
+  const work = syncQuantity(workspaceId).catch((err) => {
     console.warn('[billing] could not update the location count:', (err as Error).message);
     Sentry.captureException(err, { extra: { workspaceId } });
-  }
+  });
+  await waitAtMost(work, 5_000);
 }
 
 const cancelFailed = () =>
