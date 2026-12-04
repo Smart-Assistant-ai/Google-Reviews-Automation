@@ -538,6 +538,18 @@ describe('members', () => {
       expect(await lost(owner)).toBeNull();
     });
 
+    it("doesn't date an old removal from a later deletion", async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      await prisma.workspaceMember.update({
+        where: { id: member.memberId },
+        data: { removedAt: new Date(Date.now() - 40 * 24 * 3_600_000) },
+      });
+      await api('DELETE', `/workspaces/${owner.workspaceId}`, owner);
+      expect(await lost(member)).toBeNull();
+    });
+
     it('forgets once they are back in', async () => {
       const owner = await signup(app);
       const member = await addMember(owner);

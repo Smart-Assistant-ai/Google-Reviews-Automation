@@ -331,8 +331,10 @@ export async function lostWorkspace(userId: string): Promise<LostWorkspace | nul
     },
     include: { workspace: { select: { id: true, name: true, deletedAt: true } } },
   });
+  // Someone removed long ago from a workspace deleted lately lost it when they were removed.
   const losses = rows
     .map((row) => ({ row, at: row.removedAt ?? row.workspace.deletedAt! }))
+    .filter(({ at }) => at > since)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
   for (const { row, at } of losses) {
     if (row.removedAt) {
