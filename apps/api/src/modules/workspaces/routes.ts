@@ -2,6 +2,7 @@ import {
   activityQuery,
   activityResponse,
   acceptInvitationBody,
+  declineInvitationBody,
   createInvitationBody,
   createWorkspaceBody,
   createdInvitationResponse,
@@ -245,6 +246,19 @@ export async function invitationRoutes(instance: FastifyInstance): Promise<void>
       },
     },
     async (request) => invitations.previewInvitation(request.query.token),
+  );
+
+  // Turning an invitation down needs only its link, so someone without an account can say no too.
+  app.post(
+    '/decline',
+    {
+      config: { access: 'public', rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { body: declineInvitationBody, response: { 200: okResponse } },
+    },
+    async (request) => {
+      await invitations.declineInvitation(request.body.token, request.ip);
+      return { ok: true as const };
+    },
   );
 
   app.post(

@@ -5,6 +5,11 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Stack,
   Typography,
 } from '@mui/material';
@@ -22,6 +27,8 @@ export default function AcceptInvite() {
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [declining, setDeclining] = useState(false);
+  const [declined, setDeclined] = useState(false);
 
   useEffect(() => {
     api
@@ -43,8 +50,46 @@ export default function AcceptInvite() {
     }
   };
 
+  // Says no from the link, with or without an account. The owner sees it in their Team tab.
+  const decline = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.post('/invitations/decline', { token });
+      setDeclined(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setDeclining(false);
+      setBusy(false);
+    }
+  };
+
   const query = `?invite=${encodeURIComponent(token)}`;
   const rightPerson = session && preview && session.user.email === preview.email;
+  // Someone logged in as another person logs out first, as for accepting.
+  const canDecline = !session || rightPerson;
+
+  if (declined && preview) {
+    return (
+      <AuthLayout>
+        <Card>
+          <CardContent sx={{ p: { xs: 3, md: 5 } }}>
+            <Stack spacing={2} alignItems="flex-start">
+              <Typography variant="h5">Invitation declined</Typography>
+              <Typography color="text.secondary">
+                You won&apos;t join {preview.workspaceName}, and the link no longer works. If you
+                change your mind, ask them to invite you again.
+              </Typography>
+              <Button component={RouterLink} to="/" variant="outlined">
+                Go to ReplyPilot
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -101,10 +146,30 @@ export default function AcceptInvite() {
                   Create your account
                 </Button>
               )}
+              {canDecline && (
+                <Button color="inherit" disabled={busy} onClick={() => setDeclining(true)}>
+                  Decline invitation
+                </Button>
+              )}
             </Stack>
           )}
         </CardContent>
       </Card>
+      <Dialog open={declining} onClose={() => setDeclining(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Decline this invitation?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            You won&apos;t join {preview?.workspaceName}. They&apos;ll see that you declined, and
+            this link will stop working.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeclining(false)}>Keep it</Button>
+          <Button color="error" disabled={busy} onClick={() => void decline()}>
+            Decline
+          </Button>
+        </DialogActions>
+      </Dialog>
     </AuthLayout>
   );
 }

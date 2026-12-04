@@ -33,12 +33,12 @@ import { useTheme } from '@mui/material/styles';
 import FullPageLoader from '../components/FullPageLoader';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
 import { useAuthConfig, useBilling, useGoogleStatus, useTodoCount } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import Logo from '../components/Logo';
 import OutboxLink from '../components/OutboxLink';
 import PlanStatus from '../components/PlanStatus';
+import ResendVerificationButton from '../components/ResendVerificationButton';
 import { daysUntil, plural } from '../components/format';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 import { useColorMode } from '../theme/ColorModeContext';
@@ -150,26 +150,13 @@ function SupportBanner() {
 function EmailBanner() {
   const { session } = useAuth();
   const { data: config } = useAuthConfig();
-  const [sent, setSent] = useState(false);
   // With email off there is nothing to confirm, and nothing waits on it.
   if (!session || session.user.emailVerified || !config?.emails) return null;
   return (
     <Alert
       severity="warning"
       sx={{ borderRadius: 0 }}
-      action={
-        <Button
-          color="inherit"
-          size="small"
-          disabled={sent}
-          onClick={async () => {
-            await api.post('/auth/resend-verification');
-            setSent(true);
-          }}
-        >
-          {sent ? 'Sent' : 'Send again'}
-        </Button>
-      }
+      action={<ResendVerificationButton color="inherit" />}
     >
       Confirm your email to connect Google and post replies. We sent a link to {session.user.email}.
       <OutboxLink />
@@ -302,6 +289,17 @@ export default function AppShell() {
             </MenuItem>
           ))}
         </TextField>
+      )}
+      {/* With one location there is nothing to choose, but it still says which one this is. */}
+      {managed.length === 1 && (
+        <TextField
+          size="small"
+          label="Location"
+          value={managed[0]!.title}
+          title={managed[0]!.title}
+          InputProps={{ readOnly: true }}
+          sx={{ '& .MuiInputBase-input': { textOverflow: 'ellipsis', cursor: 'default' } }}
+        />
       )}
       <List sx={{ flex: 1 }} disablePadding>
         {items.map((item) => (

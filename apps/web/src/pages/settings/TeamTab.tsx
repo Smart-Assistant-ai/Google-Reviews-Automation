@@ -29,6 +29,7 @@ import {
   wsPath,
 } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import { timeAgo } from '../../components/format';
 import OutboxLink from '../../components/OutboxLink';
 import { managedLocations, useShell } from '../../layout/ShellContext';
 import { SectionTitle } from '../../components/Page';
@@ -310,7 +311,7 @@ export default function TeamTab() {
 
       {isAdmin && !!invitations?.length && (
         <Box>
-          <SectionTitle sx={{ mb: 1.5 }}>Pending invitations</SectionTitle>
+          <SectionTitle sx={{ mb: 1.5 }}>Invitations</SectionTitle>
           <Stack spacing={1.5}>
             {invitations.map((invitation) => (
               <Card key={invitation.id}>
@@ -325,12 +326,21 @@ export default function TeamTab() {
                         {describeAccess(invitation)}
                       </Typography>
                     </Box>
-                    <Button
-                      disabled={busyInvitation === invitation.id}
-                      onClick={() => void sendAgain(invitation)}
-                    >
-                      Send again
-                    </Button>
+                    {/* Turned down from the link. Inviting them again replaces it. */}
+                    {invitation.declinedAt ? (
+                      <Chip
+                        size="small"
+                        label={`Declined ${timeAgo(invitation.declinedAt)}`}
+                        title="They turned this invitation down. You can invite them again."
+                      />
+                    ) : (
+                      <Button
+                        disabled={busyInvitation === invitation.id}
+                        onClick={() => void sendAgain(invitation)}
+                      >
+                        Send again
+                      </Button>
+                    )}
                     <Button
                       color="error"
                       disabled={busyInvitation === invitation.id}
@@ -340,7 +350,7 @@ export default function TeamTab() {
                         )
                       }
                     >
-                      Revoke
+                      {invitation.declinedAt ? 'Remove' : 'Revoke'}
                     </Button>
                   </Stack>
                 </CardContent>

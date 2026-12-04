@@ -20,6 +20,15 @@ export const loginBody = z.object({
 });
 
 export const verifyEmailBody = z.object({ token: z.string().min(1) });
+
+// A confirmation email can be sent again a minute after the last one, and five times an hour.
+export const VERIFY_RESEND_SECONDS = 60;
+export const VERIFY_RESENDS_PER_HOUR = 5;
+// Sent, and how many seconds until another may be asked for.
+export const resendVerificationResponse = z.object({
+  ok: z.literal(true),
+  retryAfter: z.number().int().nonnegative(),
+});
 export const forgotPasswordBody = z.object({ email: emailSchema });
 export const resetPasswordBody = z.object({ token: z.string().min(1), password: passwordSchema });
 export const changePasswordBody = z.object({

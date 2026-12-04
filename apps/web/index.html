@@ -28,9 +28,66 @@
       rel="stylesheet"
     />
     <title>ReplyPilot</title>
+    <!-- The note below shows only if the app still hasn't drawn anything 12 seconds after the page
+         opened, such as when its code failed to download on a dropped connection. That left a blank
+         white page before, with nothing to do but guess to reload. It is plain HTML and CSS, as
+         there's no app to show it, and the app removes it once it has drawn. Pages built ahead of time
+         already fill the root, so it never covers them. -->
+    <style>
+      #boot-fallback {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        font:
+          15px/1.5 Inter,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        background: #f6f6f3;
+        color: #1b1d21;
+        visibility: hidden;
+      }
+      #root:empty + #boot-fallback {
+        animation: boot-fallback 0s 12s forwards;
+      }
+      @keyframes boot-fallback {
+        to {
+          visibility: visible;
+        }
+      }
+      #boot-fallback p {
+        margin: 0;
+      }
+      #boot-fallback a {
+        justify-self: center;
+        padding: 8px 16px;
+        border-radius: 8px;
+        background: #0f8b6f;
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        #boot-fallback {
+          background: #0e1014;
+          color: #e9eaec;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-fallback" role="alert">
+      <p><strong>ReplyPilot is taking longer than usual to load.</strong></p>
+      <p>This is usually a brief connection problem. Reloading normally fixes it.</p>
+      <!-- An empty link opens this same address again, so it works without any script. -->
+      <a href="">Reload the page</a>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

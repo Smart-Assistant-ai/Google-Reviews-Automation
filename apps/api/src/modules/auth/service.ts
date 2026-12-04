@@ -1,9 +1,16 @@
-import { normalizeEmail, type Me } from '@replypilot/shared';
+import {
+  VERIFY_RESEND_SECONDS,
+  VERIFY_RESENDS_PER_HOUR,
+  normalizeEmail,
+  type Me,
+} from '@replypilot/shared';
+import type { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
 import { AttemptLimiter } from '../../lib/attempt-limiter';
 import { HttpError } from '../../lib/errors';
+import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
 import { emailEnabled, sendEmailSafely } from '../../providers/email';
 import { createWorkspaceWithOwner } from '../workspaces/create';
@@ -175,13 +182,61 @@ export async function verifyEmail(token: string): Promise<void> {
   await recordAudit({ action: 'auth.email_verified', actorUserId: userId });
 }
 
-export async function resendVerification(userId: string, log: Logger): Promise<void> {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  if (user.emailVerifiedAt) return;
-  await sendEmailSafely(
-    verifyEmailMessage(user.email, await issueToken(userId, 'verify_email')),
-    log,
-  );
+const HOUR_MS = 3_600_000;
+
+// Seconds until another confirmation email may go out: a minute after the last one, and no more
+// than five in an hour. Read from the links already sent, the one from signing up included, so it
+// holds across tabs, devices and restarts.
+async function verificationWait(db: Prisma.TransactionClient, userId: string): Promise<number> {
+  const now = Date.now();
+  const recent = await db.oneTimeToken.findMany({
+    where: { userId, purpose: 'verify_email', createdAt: { gt: new Date(now - HOUR_MS) } },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  const last = recent[0]?.createdAt.getTime();
+  const nextByMinute = last ? last + VERIFY_RESEND_SECONDS * 1000 : 0;
+  // With five sent in the hour, the next waits until the oldest of them is an hour old.
+  const fifth = recent[VERIFY_RESENDS_PER_HOUR - 1]?.createdAt.getTime();
+  const nextByHour = fifth ? fifth + HOUR_MS : 0;
+  return Math.max(0, Math.ceil((Math.max(nextByMinute, nextByHour) - now) / 1000));
+}
+
+// Sends the confirmation email again, and says how long until the next may be asked for. Asking
+// too soon is refused with the seconds left, so a button held down or a script can't flood the
+// inbox, or the email provider's sending limits.
+export async function resendVerification(userId: string, log: Logger): Promise<number> {
+  // One at a time for each person, so two quick clicks can't both find the minute has passed. It
+  // all happens in the lock's transaction, so an email that fails to go out undoes its new link:
+  // the link sent before keeps working, and the failed try doesn't count towards the limits.
+  return withLock(`verify-resend:${userId}`, async (tx) => {
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.emailVerifiedAt) return 0;
+    const wait = await verificationWait(tx, userId);
+    if (wait > 0) {
+      throw new HttpError(
+        429,
+        wait > VERIFY_RESEND_SECONDS
+          ? `That's a lot of emails. You can ask for another in ${Math.ceil(wait / 60)} minutes.`
+          : `We just sent one. You can ask for another in ${wait} seconds.`,
+        'resend_too_soon',
+        { retryAfter: wait },
+      );
+    }
+    const sent = await sendEmailSafely(
+      verifyEmailMessage(user.email, await issueToken(userId, 'verify_email', tx)),
+      log,
+    );
+    // It can be tried again straight away. The route's limit of five a minute still holds.
+    if (!sent) {
+      throw new HttpError(
+        502,
+        "We couldn't send the email just now. Please try again in a minute.",
+        'email_not_sent',
+      );
+    }
+    return verificationWait(tx, userId);
+  });
 }
 
 // Answers the same either way, so this can't be used to find out who has an account.

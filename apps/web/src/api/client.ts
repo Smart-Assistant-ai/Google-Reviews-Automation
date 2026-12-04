@@ -7,6 +7,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly fields?: { path: string; message: string }[],
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -18,7 +19,9 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 
 function toApiError(error: AxiosError<ApiErrorBody>): ApiError {
   const body = error.response?.data?.error;
-  if (body) return new ApiError(body.message, error.response!.status, body.code, body.fields);
+  if (body) {
+    return new ApiError(body.message, error.response!.status, body.code, body.fields, body.details);
+  }
   if (!error.response && isOffline()) {
     return new ApiError(
       "You're offline. Please check your internet connection and try again.",
@@ -50,6 +53,22 @@ export const setAccessToken = (token: string | null) => {
 export const setSessionLostHandler = (handler: () => void) => {
   onSessionLost = handler;
 };
+
+// Access taken away while a page was open: the person was removed from the workspace, or a
+// location was taken off their list. Every request that hits it reports it to one handler (see
+// AccessWatcher), so each screen reacts the same way.
+export interface AccessLoss {
+  code: 'access_removed' | 'location_access_removed';
+  message: string;
+  // The workspace the request was for, read from its address.
+  workspaceId: string | null;
+}
+let onAccessLost: (loss: AccessLoss) => void = () => {};
+export const setAccessLostHandler = (handler: (loss: AccessLoss) => void) => {
+  onAccessLost = handler;
+};
+const workspaceOf = (url: string | undefined) =>
+  /\/workspaces\/([0-9a-f-]{36})(?:\/|$)/i.exec(url ?? '')?.[1] ?? null;
 
 http.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
@@ -103,8 +122,15 @@ http.interceptors.response.use(undefined, async (error: AxiosError<ApiErrorBody>
     return http.request(config);
   }
   // A refresh failure reaches here too, already converted on the way out of the retry above.
-  if (error instanceof ApiError) throw error;
-  throw toApiError(error);
+  const failure = error instanceof ApiError ? error : toApiError(error);
+  if (failure.code === 'access_removed' || failure.code === 'location_access_removed') {
+    onAccessLost({
+      code: failure.code,
+      message: failure.message,
+      workspaceId: workspaceOf(config?.url),
+    });
+  }
+  throw failure;
 });
 
 export const api = {

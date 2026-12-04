@@ -295,6 +295,77 @@ describe('invitations', () => {
     expect(sentEmails.filter((message) => message.to === email)).toHaveLength(1);
   });
 
+  it('lets the invited person decline from the link, without an account', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const id = invited.json().id;
+    const token = tokenFromEmail(email, '/invite');
+
+    const declined = await api('POST', '/invitations/decline', null, { token });
+    expect(declined.statusCode).toBe(200);
+    // The link is spent: it can't be declined again, previewed or accepted.
+    expect((await api('POST', '/invitations/decline', null, { token })).statusCode).toBe(404);
+    expect(
+      (await app.inject({ method: 'GET', url: `/api/v1/invitations/preview?token=${token}` }))
+        .statusCode,
+    ).toBe(404);
+    const someone = await signup(app, { email });
+    expect((await api('POST', '/invitations/accept', someone, { token })).statusCode).toBe(404);
+
+    // The owner sees who said no, in the list and in Activity, and can't send it again.
+    const { invitations } = (
+      await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)
+    ).json();
+    expect(invitations).toEqual([
+      expect.objectContaining({ id, email, declinedAt: expect.any(String) }),
+    ]);
+    const activity = (await api('GET', `/workspaces/${owner.workspaceId}/activity`, owner)).json();
+    expect(activity.items[0]).toMatchObject({ action: 'invitation.declined', meta: { email } });
+    expect(
+      (await api('POST', `/workspaces/${owner.workspaceId}/invitations/${id}/resend`, owner))
+        .statusCode,
+    ).toBe(404);
+  });
+
+  it('invites someone again after they declined, replacing the declined one', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
+    await api('POST', '/invitations/decline', null, { token: tokenFromEmail(email, '/invite') });
+
+    const again = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(again.statusCode).toBe(200);
+    const { invitations } = (
+      await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)
+    ).json();
+    expect(invitations).toEqual([
+      expect.objectContaining({ id: again.json().id, declinedAt: null }),
+    ]);
+  });
+
+  it('clears a declined invitation from the list', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    await api('POST', '/invitations/decline', null, { token: tokenFromEmail(email, '/invite') });
+    const removed = await api(
+      'DELETE',
+      `/workspaces/${owner.workspaceId}/invitations/${invited.json().id}`,
+      owner,
+    );
+    expect(removed.statusCode).toBe(200);
+    expect(
+      (await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)).json().invitations,
+    ).toEqual([]);
+  });
+
   it('refuses inviting someone already in the workspace', async () => {
     const owner = await signup(app);
     const member = await addMember(owner);
@@ -415,7 +486,25 @@ describe('members', () => {
       (await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner))
         .statusCode,
     ).toBe(200);
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    // They knew the workspace, so they're told why it no longer opens.
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toMatchObject({
+      code: 'access_removed',
+      message: "You're no longer a member of this workspace.",
+    });
+    // Leaving again, from a page left open, says the same rather than "Not found".
+    const leave = await api('POST', `/workspaces/${owner.workspaceId}/leave`, member);
+    expect(leave.statusCode).toBe(403);
+    expect(leave.json().error.code).toBe('access_removed');
+  });
+
+  it('someone who was never a member still gets 404, so no workspace is given away', async () => {
+    const owner = await signup(app);
+    const stranger = await signup(app);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, stranger);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('not_found');
   });
 
   it('a removed person can be invited back', async () => {
@@ -486,7 +575,9 @@ describe('members', () => {
     expect((await api('POST', `/workspaces/${owner.workspaceId}/leave`, member)).statusCode).toBe(
       200,
     );
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('access_removed');
   });
 
   it('transferring ownership swaps the roles, and then the old owner can leave', async () => {

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 const req = (
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   user: TestUser,
   path: string,
   payload?: object,
@@ -162,14 +162,18 @@ describe('who can see what', () => {
     );
     expect(counts.all).toBe(reviews.length);
 
+    // A location of their own workspace that isn't on their list says so, everywhere.
     const blocked = await prisma.review.findFirstOrThrow({ where: { locationId: other!.id } });
-    expect((await req('GET', member, `/reviews/${blocked.id}`)).statusCode).toBe(404);
-    expect(
-      (await req('PUT', member, `/reviews/${blocked.id}/reply`, { text: 'x' })).statusCode,
-    ).toBe(404);
-    expect((await req('GET', member, `/reviews?locationId=${other!.id}`)).statusCode).toBe(404);
-    expect((await req('GET', member, `/stats?locationId=${other!.id}`)).statusCode).toBe(404);
-    expect((await req('GET', member, `/voice?locationId=${other!.id}`)).statusCode).toBe(404);
+    for (const res of [
+      await req('GET', member, `/reviews/${blocked.id}`),
+      await req('PUT', member, `/reviews/${blocked.id}/reply`, { text: 'x' }),
+      await req('GET', member, `/reviews?locationId=${other!.id}`),
+      await req('GET', member, `/stats?locationId=${other!.id}`),
+      await req('GET', member, `/voice?locationId=${other!.id}`),
+    ]) {
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe('location_access_removed');
+    }
 
     const stats = (await req('GET', member, '/stats?days=365')).json();
     expect(stats.kpis.totalReviews).toBe(reviews.length);
@@ -182,7 +186,40 @@ describe('who can see what', () => {
     expect((await req('GET', member, `/reviews/${review.id}`)).statusCode).toBe(200);
     const row = await prisma.workspaceMember.findFirstOrThrow({ where: { userId: member.id } });
     await req('DELETE', owner, `/members/${row.id}`);
-    expect((await req('GET', member, `/reviews/${review.id}`)).statusCode).toBe(404);
+    // Posting from a page left open is told why, not "Review not found".
+    const res = await req('PUT', member, `/reviews/${review.id}/reply`, { text: 'Thanks!' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toMatchObject({
+      code: 'access_removed',
+      message: "You're no longer a member of this workspace.",
+    });
+  });
+
+  it('a member whose location is taken away is told so when they act on it', async () => {
+    const owner = await ownerWithReviews('multi');
+    const { locations } = await googleStatus(app, owner);
+    const [first, second] = locations;
+    const member = await inviteMember(owner, {
+      scopeAllLocations: false,
+      locationIds: [first!.id, second!.id],
+    });
+    const review = await prisma.review.findFirstOrThrow({ where: { locationId: second!.id } });
+    expect((await req('GET', member, `/reviews/${review.id}`)).statusCode).toBe(200);
+    const row = await prisma.workspaceMember.findFirstOrThrow({ where: { userId: member.id } });
+    expect(
+      (
+        await req('PATCH', owner, `/members/${row.id}`, {
+          scopeAllLocations: false,
+          locationIds: [first!.id],
+        })
+      ).statusCode,
+    ).toBe(200);
+    const res = await req('PUT', member, `/reviews/${review.id}/reply`, { text: 'Thanks!' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toMatchObject({
+      code: 'location_access_removed',
+      message: 'You no longer have access to this location.',
+    });
   });
 });
 
@@ -661,9 +698,9 @@ describe('voice', () => {
     expect(
       (await req('PUT', member, `/voice/locations/${mine!.id}`, { tone: 'warm' })).statusCode,
     ).toBe(200);
-    expect(
-      (await req('PUT', member, `/voice/locations/${other!.id}`, { tone: 'warm' })).statusCode,
-    ).toBe(404);
+    const res = await req('PUT', member, `/voice/locations/${other!.id}`, { tone: 'warm' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('location_access_removed');
   });
 
   it('the database allows only one default per workspace', async () => {

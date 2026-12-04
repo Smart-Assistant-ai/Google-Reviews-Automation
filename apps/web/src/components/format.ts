@@ -29,3 +29,7 @@ export const daysUntil = (iso: string, now = Date.now()) =>
 
 // Topics come back from the AI in lowercase, such as "price & billing". Labels start with a capital.
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Seconds left, as a clock: 45 is "0:45", 600 is "10:00".
+export const countdown = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

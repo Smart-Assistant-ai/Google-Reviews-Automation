@@ -1,4 +1,9 @@
-import { PRICING, planTotal, type BillingInterval } from '@replypilot/shared';
+import {
+  CHECKOUT_OPEN_MINUTES,
+  PRICING,
+  planTotal,
+  type BillingInterval,
+} from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from '@mui/material';
 import { plural } from '../../../components/format';
@@ -101,6 +106,10 @@ export default function PlanChoice({
           ))}
         </Grid>
       </Box>
+      <Typography variant="caption" color="text.secondary">
+        You pay on Stripe&apos;s secure page, which stays open for {CHECKOUT_OPEN_MINUTES} minutes.
+        If it times out, come back and choose a plan again.
+      </Typography>
       <Card>
         <CardContent>
           <PlanBenefits />

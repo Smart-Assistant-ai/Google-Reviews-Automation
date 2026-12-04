@@ -10,6 +10,7 @@ import {
   sessionResponse,
   signupBody,
   updateProfileBody,
+  resendVerificationResponse,
   verifyEmailBody,
 } from '@replypilot/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -229,12 +230,12 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
     '/resend-verification',
     {
       config: { access: 'authenticated', rateLimit: strict(5) },
-      schema: { response: { 200: okResponse } },
+      schema: { response: { 200: resendVerificationResponse } },
     },
     async (request) => {
       if (!emailEnabled()) throw new HttpError(404, 'Not found', 'not_found');
-      await auth.resendVerification(currentAuth(request).userId, request.log);
-      return { ok: true as const };
+      const retryAfter = await auth.resendVerification(currentAuth(request).userId, request.log);
+      return { ok: true as const, retryAfter };
     },
   );
 

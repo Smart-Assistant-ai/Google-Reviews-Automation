@@ -15,9 +15,14 @@ export const PRICING = {
   yearlyMonths: 10,
 } as const;
 
+// How long Stripe's payment page stays open. Stripe's own default is a day, which let a page left
+// open overnight be paid the next morning, on a price and trial worked out the day before. After
+// this the page says it has timed out, and the owner chooses a plan again here.
+export const CHECKOUT_OPEN_MINUTES = 60;
+
 // Stripe only holds the first charge for a trial end at least two days away. A plan chosen with
 // less of the trial left starts, and is charged, at once. The hour over two days covers the time
-// the owner spends on Stripe's page.
+// the owner can spend on Stripe's page, which closes after CHECKOUT_OPEN_MINUTES.
 export const TRIAL_HOLD_MIN_HOURS = 49;
 
 export const billingIntervalSchema = z.enum(['month', 'year']);

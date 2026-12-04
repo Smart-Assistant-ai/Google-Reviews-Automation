@@ -30,6 +30,9 @@ interface AuthValue {
   signup: (body: object) => Promise<SessionResponse>;
   logout: () => Promise<void>;
   reload: () => Promise<Me | null>;
+  // Lets go of a workspace the API says this person was removed from, before the session is read
+  // again, so it can't stay open if that read fails.
+  forgetWorkspace: (id: string) => void;
   restore: () => Promise<Me | null>;
   clearLocal: () => void;
   // Ends the session here and in every other tab of the app open on this device.
@@ -99,12 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // Browsers only. Node has BroadcastChannel too, and an open one would keep the build, which
-  // renders the public pages in Node, from ever finishing.
-  const [channel] = useState(() =>
-    typeof window === 'undefined' || typeof BroadcastChannel === 'undefined'
-      ? null
-      : new BroadcastChannel(LOGOUT_CHANNEL),
-  );
+  // renders the public pages in Node, from ever finishing. A browser blocking site storage, as
+  // Firefox can, refuses to open one; other tabs then hear of a logout on their next request.
+  const [channel] = useState(() => {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+    try {
+      return new BroadcastChannel(LOGOUT_CHANNEL);
+    } catch {
+      return null;
+    }
+  });
   useEffect(() => {
     if (!channel) return;
     channel.onmessage = () => clearLocal();
@@ -152,6 +159,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const me = await api.get<Me>('/auth/me');
     if (sessionEnds.current === endsBefore) setSession(me);
     return me;
+  }, []);
+
+  const forgetWorkspace = useCallback((id: string) => {
+    setSession(
+      (current) =>
+        current && { ...current, workspaces: current.workspaces.filter((w) => w.id !== id) },
+    );
   }, []);
 
   const workspace = useMemo<CurrentWorkspace | null>(() => {
@@ -206,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openWorkspace,
       leaveSupport,
       reload,
+      forgetWorkspace,
       restore,
       clearLocal,
       endSession,
@@ -232,6 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openWorkspace,
       leaveSupport,
       reload,
+      forgetWorkspace,
       restore,
       clearLocal,
       endSession,
