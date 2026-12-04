@@ -1,5 +1,5 @@
 import { VERIFY_RESEND_SECONDS } from '@replypilot/shared';
-import { Button, type ButtonProps } from '@mui/material';
+import { Box, Button, Typography, type ButtonProps } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -83,16 +83,36 @@ export default function ResendVerificationButton(props: Omit<ButtonProps, 'onCli
           ? 'Try again'
           : 'Send again';
 
+  // Why it failed shows under the button, where touch and keyboard users can read it too.
   return (
-    <Button
-      size="small"
-      {...props}
-      disabled={busy || sent || left > 0 || props.disabled}
-      title={failed || undefined}
-      onClick={() => void send()}
-      sx={[{ whiteSpace: 'nowrap' }, ...(Array.isArray(props.sx) ? props.sx : [props.sx])]}
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        verticalAlign: 'middle',
+      }}
     >
-      {label}
-    </Button>
+      <Button
+        size="small"
+        {...props}
+        disabled={busy || sent || left > 0 || props.disabled}
+        onClick={() => void send()}
+        sx={[{ whiteSpace: 'nowrap' }, ...(Array.isArray(props.sx) ? props.sx : [props.sx])]}
+      >
+        {label}
+      </Button>
+      {failed && !busy && (
+        <Typography
+          component="span"
+          role="alert"
+          variant="caption"
+          sx={{ maxWidth: 240, textAlign: 'center', fontWeight: 500 }}
+        >
+          {failed}
+        </Typography>
+      )}
+    </Box>
   );
 }
