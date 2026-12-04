@@ -27,6 +27,7 @@ import GoogleEmptyState from '../components/GoogleEmptyState';
 import LocationPicker from '../components/LocationPicker';
 import Logo from '../components/Logo';
 import OutboxLink from '../components/OutboxLink';
+import ResendVerificationButton from '../components/ResendVerificationButton';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 
 const CONNECT_ERRORS: Record<string, string> = {
@@ -159,13 +160,7 @@ export default function Onboarding() {
                   <Alert severity="warning" sx={{ alignSelf: 'stretch' }}>
                     Confirm your email first. We sent a link to {session?.user.email}.
                     <OutboxLink />
-                    <Button
-                      size="small"
-                      sx={{ ml: 1 }}
-                      onClick={() => void api.post('/auth/resend-verification')}
-                    >
-                      Send again
-                    </Button>
+                    <ResendVerificationButton sx={{ ml: 1 }} />
                   </Alert>
                 )}
                 <Typography color="text.secondary">

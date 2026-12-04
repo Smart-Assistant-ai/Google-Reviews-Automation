@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capitalize, daysUntil, plural } from './format';
+import { capitalize, countdown, daysUntil, plural } from './format';
 
 describe('plural', () => {
   it('uses the single word only for exactly one', () => {
@@ -35,5 +35,14 @@ describe('daysUntil', () => {
 
   it('never goes below zero once the moment has passed', () => {
     expect(daysUntil('2026-11-30T12:00:00Z', now)).toBe(0);
+  });
+});
+
+describe('countdown', () => {
+  it('shows the seconds left as a clock', () => {
+    expect(countdown(45)).toBe('0:45');
+    expect(countdown(60)).toBe('1:00');
+    expect(countdown(9)).toBe('0:09');
+    expect(countdown(600)).toBe('10:00');
   });
 });

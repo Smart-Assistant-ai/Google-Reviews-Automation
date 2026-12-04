@@ -7,6 +7,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly fields?: { path: string; message: string }[],
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -18,7 +19,9 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 
 function toApiError(error: AxiosError<ApiErrorBody>): ApiError {
   const body = error.response?.data?.error;
-  if (body) return new ApiError(body.message, error.response!.status, body.code, body.fields);
+  if (body) {
+    return new ApiError(body.message, error.response!.status, body.code, body.fields, body.details);
+  }
   if (!error.response && isOffline()) {
     return new ApiError(
       "You're offline. Please check your internet connection and try again.",
