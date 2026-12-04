@@ -1,4 +1,5 @@
 import {
+  CHECKOUT_OPEN_MINUTES,
   PRICING,
   TRIAL_HOLD_MIN_HOURS,
   type BillingInterval,
@@ -268,6 +269,9 @@ export async function startCheckout(
       },
       success_url: `${env.APP_URL}/settings?tab=billing&checkout={CHECKOUT_SESSION_ID}`,
       cancel_url: `${env.APP_URL}/settings?tab=billing`,
+      // Closes after an hour rather than Stripe's day, so the price, the location count and the
+      // trial it was opened with are still right when it is paid.
+      expires_at: Math.floor((Date.now() + CHECKOUT_OPEN_MINUTES * 60_000) / 1000),
     });
     if (!session.url) throw new Error('Stripe returned no checkout page');
     await tx.subscription.update({

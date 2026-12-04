@@ -385,6 +385,7 @@ describe('choosing a plan', () => {
       .spyOn(fake.checkout.sessions, 'create')
       .mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' } as never);
 
+    const opened = Date.now();
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
       interval: 'year',
     });
@@ -413,6 +414,10 @@ describe('choosing a plan', () => {
         trial_end: Math.floor(workspace.trialEndsAt!.getTime() / 1000),
       },
     });
+    // Stripe's page closes after an hour, not the day Stripe allows by default.
+    const hour = Math.floor(opened / 1000) + 60 * 60;
+    expect(session.expires_at).toBeGreaterThanOrEqual(hour - 1);
+    expect(session.expires_at).toBeLessThanOrEqual(hour + 5);
 
     // A second visit reuses the same customer.
     await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {

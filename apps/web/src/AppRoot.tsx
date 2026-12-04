@@ -2,6 +2,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import App from './App';
 import AccessWatcher from './auth/AccessWatcher';
+import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './auth/AuthContext';
 import { ColorModeProvider } from './theme/ColorModeContext';
 
@@ -14,7 +15,9 @@ export default function AppRoot({ queryClient }: { queryClient: QueryClient }) {
       <ColorModeProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <App />
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
             <AccessWatcher />
           </AuthProvider>
         </QueryClientProvider>
