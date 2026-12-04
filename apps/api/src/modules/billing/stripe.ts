@@ -20,6 +20,8 @@ const priceIds = new Map<BillingInterval, string>();
 // The lookup itself is kept, so invoices read together ask Stripe about each price only once.
 const priceIntervals = new Map<string, Promise<BillingInterval | null>>();
 let portalConfigId: string | undefined;
+// The account's time zone and when Stripe was last asked, or when asking last failed.
+let zone: { value: string | null; at: number; ok: boolean } | undefined;
 
 // The SDK pins the Stripe API version it was built for, so its types match what Stripe sends.
 export function stripe(): Stripe {
@@ -44,6 +46,24 @@ export function setStripeClient(next: Stripe | null): void {
   priceIds.clear();
   priceIntervals.clear();
   portalConfigId = undefined;
+  zone = undefined;
+}
+
+// The time zone set on the Stripe account. Its invoices, receipts and billing page date everything
+// in it, so ReplyPilot's Billing tab shows the same days rather than ones a day apart. It hardly
+// ever changes, so Stripe is asked once a day, or again after five minutes if asking failed.
+export async function accountTimeZone(): Promise<string | null> {
+  const keep = zone?.ok ? 24 * 3_600_000 : 5 * 60_000;
+  if (zone && Date.now() - zone.at < keep) return zone.value;
+  try {
+    const account = await stripe().accounts.retrieveCurrent();
+    zone = { value: account.settings?.dashboard?.timezone ?? null, at: Date.now(), ok: true };
+  } catch (err) {
+    // Dates then show in the owner's own zone, as before, which is better than no page.
+    Sentry.captureException(err);
+    zone = { value: zone?.value ?? null, at: Date.now(), ok: false };
+  }
+  return zone.value;
 }
 
 export async function priceId(interval: BillingInterval): Promise<string> {

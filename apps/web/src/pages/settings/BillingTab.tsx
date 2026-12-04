@@ -29,6 +29,7 @@ import {
   wsPath,
 } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import { billingZoneName } from '../../components/billingZone';
 import { plural } from '../../components/format';
 import { SectionTitle } from '../../components/Page';
 import BillingHelp, { HELP_ID } from './billing/BillingHelp';
@@ -342,6 +343,12 @@ export default function BillingTab() {
           `$${PRICING.firstLocation} a month for the first location, $${PRICING.upToCutoff} for each location up to ${PRICING.cutoff}, and $${PRICING.afterCutoff} for each one after that.`,
           `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price within minutes, prorated to the day.`,
           `A year costs ${PRICING.yearlyMonths} months. Cards are handled by Stripe, and you can cancel any time.`,
+          // Said, since an owner far from the Stripe account's zone may see a day before their own.
+          ...(billingZoneName()
+            ? [
+                `Dates on this page are in ${billingZoneName()}, the same as on Stripe's invoices and receipts.`,
+              ]
+            : []),
         ].map((line) => (
           <Stack key={line} direction="row" spacing={1} alignItems="flex-start">
             <CheckRoundedIcon fontSize="small" color="primary" sx={{ mt: 0.25 }} />

@@ -1,4 +1,5 @@
 import type { BillingStatus } from '@replypilot/shared';
+import { billingDate } from './billingZone';
 import { daysUntil, plural } from './format';
 
 export interface BillingLabel {
@@ -8,8 +9,8 @@ export interface BillingLabel {
   hint: string;
 }
 
-const date = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+// In Stripe's time zone, as on the Billing tab and the invoices.
+const date = (iso: string) => billingDate(iso, { day: 'numeric', month: 'long' });
 
 // What the sidebar says about the workspace's plan, so everyone can see whether it's on its free
 // trial and for how long. Nothing is said with a paid plan in good standing or with billing off.

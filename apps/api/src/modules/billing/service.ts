@@ -21,6 +21,7 @@ import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
 import {
   APP_TAG,
   PRICE_LOOKUP_KEYS,
+  accountTimeZone,
   idOf,
   isStripeError,
   portalConfiguration,
@@ -142,6 +143,7 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
     canWrite: canWrite(state),
     trialEndsAt: workspace.trialEndsAt?.toISOString() ?? null,
     locations: await locationCount(workspaceId),
+    timeZone: billingOn() && stripeAvailable() ? await accountTimeZone() : null,
     plan: sub?.status
       ? {
           interval: sub.interval === 'month' || sub.interval === 'year' ? sub.interval : null,

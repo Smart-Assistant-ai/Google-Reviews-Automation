@@ -16,6 +16,7 @@ import type {
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { setBillingTimeZone } from '../components/billingZone';
 import { api } from './client';
 
 export function useWorkspaceId(): string {
@@ -38,7 +39,12 @@ export function useBilling() {
   const id = useWorkspaceId();
   return useQuery({
     queryKey: ['billing', id],
-    queryFn: () => api.get<BillingStatus>(wsPath(id, '/billing')),
+    queryFn: async () => {
+      const status = await api.get<BillingStatus>(wsPath(id, '/billing'));
+      // Before anything shows a billing date. The same for every workspace on this server.
+      setBillingTimeZone(status.timeZone);
+      return status;
+    },
     enabled: !!id,
     staleTime: 60_000,
     // During the trial, asks again just after it ends, so the banner and the buttons change with

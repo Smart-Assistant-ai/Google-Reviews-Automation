@@ -52,6 +52,9 @@ beforeEach(async () => {
     })) as never);
   vi.spyOn(fake.checkout.sessions, 'expire').mockResolvedValue({} as never);
   vi.spyOn(fake.subscriptions, 'list').mockResolvedValue({ data: [] } as never);
+  vi.spyOn(fake.accounts, 'retrieveCurrent').mockResolvedValue({
+    settings: { dashboard: { timezone: 'America/Los_Angeles' } },
+  } as never);
 });
 afterEach(() => {
   env.BILLING_PROVIDER = 'off';
@@ -181,6 +184,7 @@ describe('with billing switched off', () => {
     const body = await status(owner);
     expect(body.state).toBe('free');
     expect(body.canWrite).toBe(true);
+    expect(body.timeZone).toBeNull();
     const review = await reviewWithDraft(owner.workspaceId);
     const res = await call(
       'PUT',
@@ -191,6 +195,23 @@ describe('with billing switched off', () => {
       },
     );
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("Stripe's time zone", () => {
+  it('is given with the status, and Stripe is asked only once', async () => {
+    const owner = await signup(app);
+    expect((await status(owner)).timeZone).toBe('America/Los_Angeles');
+    expect((await status(owner)).timeZone).toBe('America/Los_Angeles');
+    expect(fake.accounts.retrieveCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves it empty when Stripe can't say, rather than failing the page", async () => {
+    vi.spyOn(fake.accounts, 'retrieveCurrent').mockRejectedValue(new Error('Stripe is down'));
+    const owner = await signup(app);
+    const res = await call('GET', `/workspaces/${owner.workspaceId}/billing`, owner);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().timeZone).toBeNull();
   });
 });
 
