@@ -1,4 +1,4 @@
-import { hasAtLeast, type Member } from '@replypilot/shared';
+import { hasAtLeast, type Invitation, type Member } from '@replypilot/shared';
 import {
   Alert,
   Box,
@@ -29,8 +29,10 @@ import {
   wsPath,
 } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import { timeAgo } from '../../components/format';
 import OutboxLink from '../../components/OutboxLink';
 import { managedLocations, useShell } from '../../layout/ShellContext';
+import { SectionTitle } from '../../components/Page';
 
 function LocationChooser({
   value,
@@ -139,6 +141,11 @@ export default function TeamTab() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [transferTo, setTransferTo] = useState<Member | null>(null);
   const [notice, setNotice] = useState('');
+  // Shown inside the invite box, which would otherwise cover the page's own error.
+  const [inviteError, setInviteError] = useState('');
+  const [sending, setSending] = useState(false);
+  // The pending invitation being sent again or revoked, so its buttons can't be clicked twice.
+  const [busyInvitation, setBusyInvitation] = useState<string | null>(null);
 
   if (!members) return <CircularProgress />;
 
@@ -155,26 +162,64 @@ export default function TeamTab() {
     }
   };
 
+  const openInvite = () => {
+    setInviteError('');
+    setInviting(true);
+  };
+
   const invite = async () => {
-    const ok = await run(async () => {
+    setSending(true);
+    setInviteError('');
+    try {
       const res = await api.post<{ emailSent: boolean }>(wsPath(workspaceId, '/invitations'), {
         email,
         role: inviteRole,
         scopeAllLocations: inviteAll,
         locationIds: inviteLocations,
       });
-      setNotice(
+      setError(
         res.emailSent
-          ? `Invitation sent to ${email}.`
-          : `Invitation created, but the email failed to send. Try inviting ${email} again.`,
+          ? ''
+          : `Invitation created, but the email to ${email} didn't send. Use Send again under Pending invitations.`,
       );
-    });
-    if (ok) {
+      setNotice(res.emailSent ? `Invitation sent to ${email}.` : '');
       setInviting(false);
       setEmail('');
       setInviteLocations([]);
+      await refresh();
+    } catch (err) {
+      // Such as an invitation already waiting for this person, which says what to do instead.
+      setInviteError((err as Error).message);
+    } finally {
+      setSending(false);
     }
   };
+
+  const onInvitation = async (id: string, action: () => Promise<unknown>) => {
+    setBusyInvitation(id);
+    try {
+      await run(action);
+    } finally {
+      setBusyInvitation(null);
+    }
+  };
+
+  // A new link goes out and the earlier one stops working, since only a hash of it is kept.
+  const sendAgain = (invitation: Invitation) =>
+    onInvitation(invitation.id, async () => {
+      const res = await api.post<{ emailSent: boolean }>(
+        wsPath(workspaceId, `/invitations/${invitation.id}/resend`),
+      );
+      if (res.emailSent) {
+        setNotice(
+          `Invitation sent to ${invitation.email} again. The earlier link no longer works.`,
+        );
+      } else {
+        setError(
+          `The email to ${invitation.email} didn't send, and the earlier link no longer works. Try Send again in a minute.`,
+        );
+      }
+    });
 
   const saveEdit = async () => {
     if (!editing) return;
@@ -209,11 +254,9 @@ export default function TeamTab() {
 
       <Box>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" sx={{ flex: 1 }}>
-            Team
-          </Typography>
+          <SectionTitle sx={{ flex: 1 }}>Team</SectionTitle>
           {isAdmin && (
-            <Button size="small" variant="contained" onClick={() => setInviting(true)}>
+            <Button size="small" variant="contained" onClick={openInvite}>
               Invite someone
             </Button>
           )}
@@ -245,7 +288,8 @@ export default function TeamTab() {
                   {isAdmin && member.role !== 'owner' && (
                     <Button onClick={() => setEditing(member)}>Change access</Button>
                   )}
-                  {isOwner && !member.isYou && (
+                  {/* Handing over ownership needs a real membership, which support access lacks. */}
+                  {isOwner && !member.isYou && !workspace?.support && (
                     <Button onClick={() => setTransferTo(member)}>Make owner</Button>
                   )}
                   {isAdmin && member.role !== 'owner' && !member.isYou && (
@@ -267,9 +311,7 @@ export default function TeamTab() {
 
       {isAdmin && !!invitations?.length && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
-            Pending invitations
-          </Typography>
+          <SectionTitle sx={{ mb: 1.5 }}>Invitations</SectionTitle>
           <Stack spacing={1.5}>
             {invitations.map((invitation) => (
               <Card key={invitation.id}>
@@ -284,15 +326,31 @@ export default function TeamTab() {
                         {describeAccess(invitation)}
                       </Typography>
                     </Box>
+                    {/* Turned down from the link. Inviting them again replaces it. */}
+                    {invitation.declinedAt ? (
+                      <Chip
+                        size="small"
+                        label={`Declined ${timeAgo(invitation.declinedAt)}`}
+                        title="They turned this invitation down. You can invite them again."
+                      />
+                    ) : (
+                      <Button
+                        disabled={busyInvitation === invitation.id}
+                        onClick={() => void sendAgain(invitation)}
+                      >
+                        Send again
+                      </Button>
+                    )}
                     <Button
                       color="error"
+                      disabled={busyInvitation === invitation.id}
                       onClick={() =>
-                        void run(() =>
+                        void onInvitation(invitation.id, () =>
                           api.delete(wsPath(workspaceId, `/invitations/${invitation.id}`)),
                         )
                       }
                     >
-                      Revoke
+                      {invitation.declinedAt ? 'Remove' : 'Revoke'}
                     </Button>
                   </Stack>
                 </CardContent>
@@ -321,6 +379,7 @@ export default function TeamTab() {
         <DialogTitle>Invite someone</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
+            {inviteError && <Alert severity="error">{inviteError}</Alert>}
             <TextField
               label="Email"
               type="email"
@@ -344,7 +403,9 @@ export default function TeamTab() {
           <Button
             variant="contained"
             disabled={
-              !email.trim() || (inviteRole === 'member' && !inviteAll && !inviteLocations.length)
+              sending ||
+              !email.trim() ||
+              (inviteRole === 'member' && !inviteAll && !inviteLocations.length)
             }
             onClick={() => void invite()}
           >

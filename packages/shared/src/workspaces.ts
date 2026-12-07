@@ -54,6 +54,8 @@ export const invitationSchema = z.object({
   locationIds: z.array(z.string()),
   expiresAt: z.string(),
   createdAt: z.string(),
+  // Set once the person turned it down. It stays listed so the owner sees it, until removed.
+  declinedAt: z.string().nullable(),
 });
 export type Invitation = z.infer<typeof invitationSchema>;
 
@@ -66,6 +68,7 @@ export const invitationPreviewResponse = z.object({
 export type InvitationPreview = z.infer<typeof invitationPreviewResponse>;
 
 export const acceptInvitationBody = z.object({ token: z.string().min(1) });
+export const declineInvitationBody = acceptInvitationBody;
 
 export const activityItemSchema = z.object({
   id: z.string(),

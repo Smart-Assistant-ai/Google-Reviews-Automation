@@ -12,8 +12,6 @@ import {
   Typography,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
-import TrendingDownRoundedIcon from '@mui/icons-material/TrendingDownRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import {
   Bar,
@@ -29,7 +27,10 @@ import {
 import { chartColors } from '../theme/chartColors';
 import { brand } from '../theme';
 import { useStats } from '../api/hooks';
+import LoadFailed from '../components/LoadFailed';
 import { useShell } from '../layout/ShellContext';
+import Kpi from '../components/Kpi';
+import Page, { SectionTitle } from '../components/Page';
 import SentimentCard from '../components/SentimentCard';
 import { downloadCsv, slug } from '../components/csv';
 import { capitalize, plural } from '../components/format';
@@ -42,48 +43,6 @@ const RANGES = [
 
 const weekLabel = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-
-interface KpiProps {
-  label: string;
-  value: number | null;
-  suffix?: string;
-  delta?: number | null;
-  hint?: string;
-}
-
-function Kpi({ label, value, suffix, delta, hint }: KpiProps) {
-  const up = (delta ?? 0) > 0;
-  return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Typography variant="body2" color="text.secondary">
-          {label}
-        </Typography>
-        <Stack direction="row" alignItems="baseline" spacing={0.5} sx={{ mt: 1 }}>
-          <Typography variant="h4">{value ?? '—'}</Typography>
-          {suffix && value !== null && <Typography color="text.secondary">{suffix}</Typography>}
-        </Stack>
-        {delta !== undefined && delta !== null && delta !== 0 ? (
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
-            {up ? (
-              <TrendingUpRoundedIcon fontSize="small" color="success" />
-            ) : (
-              <TrendingDownRoundedIcon fontSize="small" color="error" />
-            )}
-            <Typography variant="caption" color={up ? 'success.main' : 'error.main'}>
-              {up ? '+' : ''}
-              {delta} vs previous period
-            </Typography>
-          </Stack>
-        ) : (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-            {hint || ' '}
-          </Typography>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 interface ChartCardProps {
   title: string;
@@ -104,7 +63,7 @@ function ChartCard({ title, subtitle, legend, children, height = 260 }: ChartCar
           sx={{ mb: 2 }}
         >
           <Box>
-            <Typography variant="subtitle2">{title}</Typography>
+            <SectionTitle>{title}</SectionTitle>
             {subtitle && (
               <Typography variant="caption" color="text.secondary">
                 {subtitle}
@@ -186,7 +145,7 @@ export default function Dashboard() {
   const c = chartColors(theme.palette.mode);
   const [days, setDays] = useState(90);
   const { locationId, status } = useShell();
-  const { data } = useStats(days, locationId);
+  const { data, error, isError, isFetching, refetch } = useStats(days, locationId);
 
   // The weekly numbers behind the charts, for a spreadsheet or a report.
   const exportCsv = () => {
@@ -234,20 +193,11 @@ export default function Dashboard() {
   const maxStar = Math.max(1, ...(data?.starDistribution ?? []).map((s) => s.count));
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1280, mx: 'auto' }}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        spacing={{ xs: 1.5, sm: 0 }}
-        sx={{ mb: 3 }}
-      >
-        <Box sx={{ flex: 1 }}>
-          <Typography variant="h5">Dashboard</Typography>
-          <Typography variant="body2" color="text.secondary">
-            How customers feel, and how fast you respond.
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1} alignItems="center">
+    <Page
+      title="Dashboard"
+      subtitle="How customers feel, and how fast you respond."
+      actions={
+        <>
           <Button
             size="small"
             variant="outlined"
@@ -269,10 +219,17 @@ export default function Dashboard() {
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
-        </Stack>
-      </Stack>
-
-      {!data ? (
+        </>
+      }
+    >
+      {!data && isError ? (
+        <LoadFailed
+          what="the dashboard"
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : !data ? (
         <Box sx={{ p: 8, textAlign: 'center' }}>
           <CircularProgress />
         </Box>
@@ -545,6 +502,6 @@ export default function Dashboard() {
           </Grid>
         </Grid>
       )}
-    </Box>
+    </Page>
   );
 }

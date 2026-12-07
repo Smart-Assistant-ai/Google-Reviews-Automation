@@ -5,7 +5,7 @@ import { HttpError, notFound } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from './access';
 import { createWorkspaceWithOwner } from './create';
-import { runWorkspaceCleanups } from './lifecycle';
+import { closeWorkspace } from './lifecycle';
 
 type MemberRow = WorkspaceMember & {
   user: { email: string; name: string | null };
@@ -99,11 +99,7 @@ export async function renameWorkspace(member: MemberContext, name: string, ip?: 
 }
 
 export async function deleteWorkspace(member: MemberContext, ip?: string): Promise<void> {
-  await runWorkspaceCleanups(member.workspaceId, member.userId);
-  await prisma.workspace.update({
-    where: { id: member.workspaceId },
-    data: { deletedAt: new Date() },
-  });
+  await closeWorkspace(member.workspaceId, member.userId);
   await recordAudit({
     action: 'workspace.deleted',
     workspaceId: member.workspaceId,
@@ -215,11 +211,24 @@ export async function removeMember(
   });
 }
 
+// Leaving and handing over ownership move a membership, which support access doesn't have.
+function membershipId(member: MemberContext): string {
+  if (member.id === null) {
+    throw new HttpError(
+      409,
+      'You are here through support access, not as a member of this workspace',
+      'support_access',
+    );
+  }
+  return member.id;
+}
+
 export async function leaveWorkspace(member: MemberContext, ip?: string): Promise<void> {
+  const id = membershipId(member);
   if (member.role === 'owner') {
     throw new HttpError(409, 'Transfer ownership to someone else before you leave', 'last_owner');
   }
-  await markRemoved(member.id);
+  await markRemoved(id);
   await recordAudit({
     action: 'member.left',
     workspaceId: member.workspaceId,
@@ -233,13 +242,14 @@ export async function transferOwnership(
   memberId: string,
   ip?: string,
 ): Promise<void> {
+  const ownId = membershipId(member);
   const target = await findTarget(member, memberId);
-  if (target.id === member.id)
+  if (target.id === ownId)
     throw new HttpError(400, 'You already own this workspace', 'already_owner');
   // Both are conditional, so two transfers racing, or a removal racing this, can't leave two owners.
   await prisma.$transaction(async (tx) => {
     const stepDown = await tx.workspaceMember.updateMany({
-      where: { id: member.id, role: 'owner', removedAt: null },
+      where: { id: ownId, role: 'owner', removedAt: null },
       data: { role: 'admin', scopeAllLocations: true },
     });
     if (stepDown.count === 0) {
@@ -263,6 +273,17 @@ export async function transferOwnership(
   });
 }
 
+// How an action through support access reads to the customer. Staff names and emails never show.
+const SUPPORT_ACTOR = 'ReplyPilot support';
+
+// What a support action records about itself, minus anything that names the staff member. The only
+// such detail is the Google account they signed in with to connect one. Admin reads the audit log
+// directly, so it still sees it.
+function supportMeta(action: string, meta: Record<string, unknown>): Record<string, unknown> {
+  if (action !== 'google.connected') return meta;
+  return Object.fromEntries(Object.entries(meta).filter(([key]) => key !== 'email'));
+}
+
 export async function listActivity(member: MemberContext, limit: number) {
   const rows = await prisma.auditLog.findMany({
     where: { workspaceId: member.workspaceId },
@@ -270,15 +291,29 @@ export async function listActivity(member: MemberContext, limit: number) {
     orderBy: { createdAt: 'desc' },
     take: limit,
   });
-  return rows.map((row) => ({
-    id: row.id,
-    action: row.action,
-    actorName: row.actor?.name ?? row.actor?.email ?? null,
-    targetType: row.targetType,
-    targetId: row.targetId,
-    meta: row.meta as Record<string, unknown>,
-    createdAt: row.createdAt.toISOString(),
-  }));
+  // Everyone who has ever been a member, removed ones included, since membership rows are kept. An
+  // actor outside that list worked here through support access.
+  const members = new Set(
+    (
+      await prisma.workspaceMember.findMany({
+        where: { workspaceId: member.workspaceId },
+        select: { userId: true },
+      })
+    ).map((row) => row.userId),
+  );
+  return rows.map((row) => {
+    const support = !!row.actorUserId && !members.has(row.actorUserId);
+    const meta = row.meta as Record<string, unknown>;
+    return {
+      id: row.id,
+      action: row.action,
+      actorName: support ? SUPPORT_ACTOR : (row.actor?.name ?? row.actor?.email ?? null),
+      targetType: row.targetType,
+      targetId: row.targetId,
+      meta: support ? supportMeta(row.action, meta) : meta,
+      createdAt: row.createdAt.toISOString(),
+    };
+  });
 }
 
 // People to tell when something needs attention, such as a Google connection dying.

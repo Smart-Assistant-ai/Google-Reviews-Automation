@@ -1,15 +1,18 @@
 import {
   authConfigResponse,
   changePasswordBody,
+  checkResetLinkBody,
   deleteAccountBody,
   forgotPasswordBody,
   loginBody,
+  lostWorkspaceResponse,
   meResponse,
   okResponse,
   resetPasswordBody,
   sessionResponse,
   signupBody,
   updateProfileBody,
+  resendVerificationResponse,
   verifyEmailBody,
 } from '@replypilot/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -168,6 +171,12 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
     async (request) => auth.me(currentAuth(request).userId),
   );
 
+  app.get(
+    '/me/lost-workspace',
+    { config: { access: 'authenticated' }, schema: { response: { 200: lostWorkspaceResponse } } },
+    async (request) => ({ lost: await auth.lostWorkspace(currentAuth(request).userId) }),
+  );
+
   app.patch(
     '/me',
     {
@@ -229,12 +238,12 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
     '/resend-verification',
     {
       config: { access: 'authenticated', rateLimit: strict(5) },
-      schema: { response: { 200: okResponse } },
+      schema: { response: { 200: resendVerificationResponse } },
     },
     async (request) => {
       if (!emailEnabled()) throw new HttpError(404, 'Not found', 'not_found');
-      await auth.resendVerification(currentAuth(request).userId, request.log);
-      return { ok: true as const };
+      const retryAfter = await auth.resendVerification(currentAuth(request).userId, request.log);
+      return { ok: true as const, retryAfter };
     },
   );
 
@@ -250,6 +259,19 @@ export async function authRoutes(instance: FastifyInstance): Promise<void> {
       void auth
         .forgotPassword(request.body.email, request.log)
         .catch((err) => request.log.error({ err }, 'forgot password failed'));
+      return { ok: true as const };
+    },
+  );
+
+  // A POST, so the link's secret stays out of addresses that servers write to their logs.
+  app.post(
+    '/reset-password/check',
+    {
+      config: { access: 'public', rateLimit: strict(20) },
+      schema: { body: checkResetLinkBody, response: { 200: okResponse } },
+    },
+    async (request) => {
+      await auth.checkResetLink(request.body.token);
       return { ok: true as const };
     },
   );

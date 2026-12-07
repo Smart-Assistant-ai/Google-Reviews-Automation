@@ -1,9 +1,12 @@
 import type {
   ActivityItem,
   AuthConfig,
+  BillingStatus,
   GoogleStatus,
   Invitation,
+  InvoiceList,
   Member,
+  PlanDetails,
   ReviewList,
   ReviewTab,
   Review,
@@ -13,6 +16,7 @@ import type {
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { setBillingTimeZone } from '../components/billingZone';
 import { api } from './client';
 
 export function useWorkspaceId(): string {
@@ -26,6 +30,52 @@ export function useAuthConfig() {
   return useQuery({
     queryKey: ['auth-config'],
     queryFn: () => api.get<AuthConfig>('/auth/config'),
+    staleTime: 60_000,
+  });
+}
+
+// The workspace's plan. Every member sees it, so the app can say why drafting has stopped.
+export function useBilling() {
+  const id = useWorkspaceId();
+  return useQuery({
+    queryKey: ['billing', id],
+    queryFn: async () => {
+      const status = await api.get<BillingStatus>(wsPath(id, '/billing'));
+      // Before anything shows a billing date. The same for every workspace on this server.
+      setBillingTimeZone(status.timeZone);
+      return status;
+    },
+    enabled: !!id,
+    staleTime: 60_000,
+    // During the trial, asks again just after it ends, so the banner and the buttons change with
+    // it rather than at the next page load. At most hourly, since timers that long are unreliable.
+    refetchInterval: (query) => {
+      const { data } = query.state;
+      if (data?.state !== 'trial' || !data.trialEndsAt) return false;
+      const untilEnd = Date.parse(data.trialEndsAt) - Date.now() + 1000;
+      return Math.min(Math.max(untilEnd, 30_000), 60 * 60_000);
+    },
+  });
+}
+
+// The card, the next charge and the invoices, read from Stripe for the owner's Billing tab. They
+// sit under the plan's key, so anything that asks for the plan again asks for these too.
+export function useBillingDetails(enabled: boolean) {
+  const id = useWorkspaceId();
+  return useQuery({
+    queryKey: ['billing', id, 'details'],
+    queryFn: () => api.get<PlanDetails>(wsPath(id, '/billing/details')),
+    enabled: enabled && !!id,
+    staleTime: 60_000,
+  });
+}
+
+export function useInvoices(enabled: boolean) {
+  const id = useWorkspaceId();
+  return useQuery({
+    queryKey: ['billing', id, 'invoices'],
+    queryFn: () => api.get<InvoiceList>(wsPath(id, '/billing/invoices')),
+    enabled: enabled && !!id,
     staleTime: 60_000,
   });
 }

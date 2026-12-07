@@ -71,6 +71,10 @@ RESEND_API_KEY=from-resend
 EMAIL_FROM=ReplyPilot <hello@your-domain.com>
 OPENAI_API_KEY=from-openai
 OPENAI_MODEL=confirm-this-with-your-team
+# off keeps ReplyPilot free. stripe needs the steps in "Billing" below first.
+BILLING_PROVIDER=off
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
 SENTRY_DSN=optional
 ```
 
@@ -135,6 +139,30 @@ After approval, each API's Quotas tab shows 300 requests a minute instead of 0. 
 
 **Testing mode:** until Google verifies the OAuth consent screen, only listed test users can connect, up to 100, and their tokens expire every 7 days. The app emails the owner when a token dies, and they reconnect from Settings.
 
+## Billing (Stripe)
+
+Billing stays off until `BILLING_PROVIDER=stripe`. With it on, every workspace gets a 14-day trial with no card, then needs a plan to draft and post replies. Reading stays open and nothing is deleted. The trial starts when billing is switched on, not at sign-up: every workspace that hasn't had a trial yet, old or new, gets 14 days from that moment. A trial that already started keeps its end date, so if billing is switched off and on again, a workspace whose trial has run out needs a plan straight away.
+
+Try it with a test key first, then repeat with the live key at launch:
+
+1. In the Stripe dashboard, copy the secret key (Developers, API keys) into `apps/api/.env` as `STRIPE_SECRET_KEY`.
+2. Create the ReplyPilot product, its monthly and yearly prices, and the customer portal settings. Running it again changes nothing that already exists:
+
+   ```bash
+   pnpm --filter @replypilot/api stripe:setup --webhook-url https://app.your-domain.com/api/v1/billing/webhook
+   ```
+
+   It prints the webhook's signing secret once. Put it in `.env` as `STRIPE_WEBHOOK_SECRET`.
+
+3. Set `BILLING_PROVIDER=stripe`, then release as usual (`bash deploy/deploy.sh` applies the migration).
+4. In Stripe's billing settings, turn on Smart Retries and the emails for failed payments, so a failed card is retried and the customer is told.
+
+Switching between monthly and yearly on Stripe's page during the trial keeps the trial: the new plan is first charged when the trial ends. Stripe's own default would end the trial and charge at once, so the app sets this on ReplyPilot's portal settings the first time someone opens Manage billing. Settings made by an older `stripe:setup` are fixed that way too, with nothing to run.
+
+The Billing tab reads the plan's dates, the card, the next charge and the invoice history from Stripe each time it opens, so there is nothing extra to set up or keep in sync. Owners cancel and undo a cancellation on the tab itself; the card and the monthly-yearly switch open Stripe's page straight on that task. Only invoices for the workspace's own plan are listed (or ones made by hand in the dashboard with the metadata `app=replypilot`), since the Stripe account is shared. The CSV export leaves out the invoice links, which open an invoice for anyone who has them.
+
+Prices come from `PRICING` in `packages/shared/src/billing.ts`. To change a price, change it there, give the price a new lookup key in `apps/api/src/modules/billing/stripe.ts`, and run `stripe:setup` again. Existing subscribers stay on the old price until moved. Discount codes, such as a founding-customer rate, are coupons and promotion codes made in the Stripe dashboard; checkout accepts them.
+
 ## 6. First deploy
 
 Take a database snapshot before any release that includes a migration. Migrations only move forward.
@@ -173,14 +201,33 @@ Signup is limited to an allowlist. For each business:
 
 To see or remove entries, use `pnpm allow-signup --list` and `pnpm allow-signup --remove owner@business.com`.
 
+## Super admins
+
+Super admins are ReplyPilot's own staff. They get an **Admin** item in the sidebar, which opens `/admin`: every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
+
+What a super admin can do, as in AI Apps:
+
+- **Open any workspace.** In Admin, Workspaces, click a workspace, then **Open workspace**. In a workspace they aren't a member of, they work with the owner's access without joining it, and a banner stays on screen until they click Leave. In one they're a member of, they keep their own role. Replies they post go live on the customer's Google profile.
+- **Show as ReplyPilot support.** In the customer's Activity, work by a super admin who has never been a member of that workspace shows as "ReplyPilot support", without their name or email. Someone who was a member before, even if removed since, shows by name, like any member. A Google account they connect there is listed in the customer's Google settings, since the workspace then runs on it.
+- **Never pay.** Billing never stops a super admin, and a workspace a super admin owns is a staff workspace: it never needs a plan, and the sidebar says "Staff workspace".
+
+The flag is set only in the database, never in the app. The person must have signed up first. Run this on the server, from the repo folder, after the release that adds it (`db:deploy` creates the column):
+
+```bash
+pnpm super-admin you@company.com
+```
+
+They see Admin after reloading the app. `pnpm super-admin --list` shows who has it, and `pnpm super-admin --remove you@company.com` takes it away on their next request, including any customer's workspace they have open. Both are recorded in the audit log, with no workspace, so customers never see them. Plain SQL works too: `UPDATE users SET is_super_admin = true WHERE email = 'you@company.com';`
+
 ## Day-to-day
 
-| Task                                       | Command                                                                                                                    |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Release                                    | `bash deploy/deploy.sh`                                                                                                    |
-| See logs                                   | `pm2 logs replypilot-api`                                                                                                  |
-| See job health                             | `psql "$(grep ^DATABASE_URL= apps/api/.env \| cut -d= -f2-)" -c "select name, last_finished_at, last_error from job_runs"` |
-| Stop all posting to Google in an emergency | Set `GOOGLE_POSTING_ENABLED=false` in `.env`, then `pm2 restart replypilot-api`                                            |
+| Task                                       | Command                                                                                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release                                    | `bash deploy/deploy.sh`                                                                                                                                     |
+| See logs                                   | `pm2 logs replypilot-api`                                                                                                                                   |
+| See job health                             | `psql "$(grep ^DATABASE_URL= apps/api/.env \| cut -d= -f2-)" -c "select name, last_finished_at, last_error from job_runs"`                                  |
+| Stop all posting to Google in an emergency | Set `GOOGLE_POSTING_ENABLED=false` in `.env`, then `pm2 restart replypilot-api`                                                                             |
+| Make everything free again                 | Set `BILLING_PROVIDER=off` in `.env`, then `pm2 restart replypilot-api`. Subscriptions keep running in Stripe, and the webhook keeps their state up to date |
 
 ## Limits to know about
 

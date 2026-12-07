@@ -14,6 +14,7 @@ export async function findUsableInvitation(token: string): Promise<UsableInvitat
     invitation &&
     !invitation.acceptedAt &&
     !invitation.revokedAt &&
+    !invitation.declinedAt &&
     invitation.expiresAt > new Date() &&
     !invitation.workspace.deletedAt;
   return usable ? invitation : null;
@@ -26,7 +27,7 @@ export async function joinFromInvitation(
   userId: string,
 ): Promise<void> {
   const claimed = await tx.workspaceInvitation.updateMany({
-    where: { id: invitation.id, acceptedAt: null, revokedAt: null },
+    where: { id: invitation.id, acceptedAt: null, revokedAt: null, declinedAt: null },
     data: { acceptedAt: new Date() },
   });
   if (claimed.count === 0)

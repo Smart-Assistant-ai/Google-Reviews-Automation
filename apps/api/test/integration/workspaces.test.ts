@@ -192,16 +192,178 @@ describe('invitations', () => {
     expect((await api('GET', `/invitations/preview?token=${token}`, null)).statusCode).toBe(404);
   });
 
-  it('inviting the same email again cancels the older link', async () => {
+  it('refuses a second invitation to someone already invited, and keeps the first link', async () => {
     const owner = await signup(app);
     const email = uniqueEmail();
     await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
     const first = tokenFromEmail(email, '/invite');
-    await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
-    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(404);
+    const again = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email: email.toUpperCase(),
+    });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error).toMatchObject({ code: 'invitation_pending' });
+    expect(again.json().error.message).toContain('Send again');
+    expect(sentEmails.filter((message) => message.to === email)).toHaveLength(1);
+    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(200);
+  });
+
+  it('makes one invitation when the same person is invited twice at once', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email }),
+      ),
+    );
+    expect(results.map((res) => res.statusCode).sort()).toEqual([200, 409]);
     const pending = (await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)).json()
       .invitations;
     expect(pending).toHaveLength(1);
+  });
+
+  it('invites someone again once their last invitation has expired or been revoked', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const first = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    await prisma.workspaceInvitation.update({
+      where: { id: first.json().id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const second = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(second.statusCode).toBe(200);
+    await api('DELETE', `/workspaces/${owner.workspaceId}/invitations/${second.json().id}`, owner);
+    const third = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(third.statusCode).toBe(200);
+  });
+
+  it('sends a waiting invitation again with a new link, good for another 7 days', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const first = tokenFromEmail(email, '/invite');
+    await prisma.workspaceInvitation.update({
+      where: { id: invited.json().id },
+      data: { expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+
+    const res = await api(
+      'POST',
+      `/workspaces/${owner.workspaceId}/invitations/${invited.json().id}/resend`,
+      owner,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ id: invited.json().id, email, emailSent: true });
+    expect(Date.parse(res.json().expiresAt)).toBeGreaterThan(Date.now() + 6.9 * 86_400_000);
+    const second = tokenFromEmail(email, '/invite');
+    expect(second).not.toBe(first);
+    // Only a hash of the link is kept, so the old one can't be sent again: it stops working.
+    expect((await api('GET', `/invitations/preview?token=${first}`, null)).statusCode).toBe(404);
+    expect((await api('GET', `/invitations/preview?token=${second}`, null)).statusCode).toBe(200);
+    const activity = (await api('GET', `/workspaces/${owner.workspaceId}/activity`, owner)).json();
+    expect(activity.items[0]).toMatchObject({ action: 'invitation.resent', meta: { email } });
+  });
+
+  it('only sends again an invitation that is still waiting, in this workspace', async () => {
+    const owner = await signup(app);
+    const other = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const id = invited.json().id;
+    const elsewhere = await api(
+      'POST',
+      `/workspaces/${other.workspaceId}/invitations/${id}/resend`,
+      other,
+    );
+    expect(elsewhere.statusCode).toBe(404);
+    await api('DELETE', `/workspaces/${owner.workspaceId}/invitations/${id}`, owner);
+    const revoked = await api(
+      'POST',
+      `/workspaces/${owner.workspaceId}/invitations/${id}/resend`,
+      owner,
+    );
+    expect(revoked.statusCode).toBe(404);
+    expect(sentEmails.filter((message) => message.to === email)).toHaveLength(1);
+  });
+
+  it('lets the invited person decline from the link, without an account', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    const id = invited.json().id;
+    const token = tokenFromEmail(email, '/invite');
+
+    const declined = await api('POST', '/invitations/decline', null, { token });
+    expect(declined.statusCode).toBe(200);
+    // The link is spent: it can't be declined again, previewed or accepted.
+    expect((await api('POST', '/invitations/decline', null, { token })).statusCode).toBe(404);
+    expect(
+      (await app.inject({ method: 'GET', url: `/api/v1/invitations/preview?token=${token}` }))
+        .statusCode,
+    ).toBe(404);
+    const someone = await signup(app, { email });
+    expect((await api('POST', '/invitations/accept', someone, { token })).statusCode).toBe(404);
+
+    // The owner sees who said no, in the list and in Activity, and can't send it again.
+    const { invitations } = (
+      await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)
+    ).json();
+    expect(invitations).toEqual([
+      expect.objectContaining({ id, email, declinedAt: expect.any(String) }),
+    ]);
+    const activity = (await api('GET', `/workspaces/${owner.workspaceId}/activity`, owner)).json();
+    expect(activity.items[0]).toMatchObject({ action: 'invitation.declined', meta: { email } });
+    expect(
+      (await api('POST', `/workspaces/${owner.workspaceId}/invitations/${id}/resend`, owner))
+        .statusCode,
+    ).toBe(404);
+  });
+
+  it('invites someone again after they declined, replacing the declined one', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email });
+    await api('POST', '/invitations/decline', null, { token: tokenFromEmail(email, '/invite') });
+
+    const again = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    expect(again.statusCode).toBe(200);
+    const { invitations } = (
+      await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)
+    ).json();
+    expect(invitations).toEqual([
+      expect.objectContaining({ id: again.json().id, declinedAt: null }),
+    ]);
+  });
+
+  it('clears a declined invitation from the list', async () => {
+    const owner = await signup(app);
+    const email = uniqueEmail();
+    const invited = await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+    });
+    await api('POST', '/invitations/decline', null, { token: tokenFromEmail(email, '/invite') });
+    const removed = await api(
+      'DELETE',
+      `/workspaces/${owner.workspaceId}/invitations/${invited.json().id}`,
+      owner,
+    );
+    expect(removed.statusCode).toBe(200);
+    expect(
+      (await api('GET', `/workspaces/${owner.workspaceId}/invitations`, owner)).json().invitations,
+    ).toEqual([]);
   });
 
   it('refuses inviting someone already in the workspace', async () => {
@@ -324,7 +486,82 @@ describe('members', () => {
       (await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner))
         .statusCode,
     ).toBe(200);
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    // They knew the workspace, so they're told why it no longer opens.
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toMatchObject({
+      code: 'access_removed',
+      message: "You're no longer a member of this workspace.",
+    });
+    // Leaving again, from a page left open, says the same rather than "Not found".
+    const leave = await api('POST', `/workspaces/${owner.workspaceId}/leave`, member);
+    expect(leave.statusCode).toBe(403);
+    expect(leave.json().error.code).toBe('access_removed');
+  });
+
+  it('someone who was never a member still gets 404, so no workspace is given away', async () => {
+    const owner = await signup(app);
+    const stranger = await signup(app);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, stranger);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('not_found');
+  });
+
+  describe('telling someone with no workspace left how they lost it', () => {
+    const lost = async (user: TestUser) =>
+      (await api('GET', '/auth/me/lost-workspace', user)).json().lost;
+
+    it('says when they were removed', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect(await lost(member)).toBeNull();
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } }))
+        .name;
+      expect(await lost(member)).toMatchObject({ name, reason: 'removed' });
+    });
+
+    it("doesn't count leaving", async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect((await api('POST', `/workspaces/${owner.workspaceId}/leave`, member)).statusCode).toBe(
+        200,
+      );
+      expect(await lost(member)).toBeNull();
+    });
+
+    it('says when the workspace was deleted, but not to the person who deleted it', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      expect((await api('DELETE', `/workspaces/${owner.workspaceId}`, owner)).statusCode).toBe(200);
+      expect(await lost(member)).toMatchObject({ reason: 'deleted' });
+      expect(await lost(owner)).toBeNull();
+    });
+
+    it("doesn't date an old removal from a later deletion", async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      await prisma.workspaceMember.update({
+        where: { id: member.memberId },
+        data: { removedAt: new Date(Date.now() - 40 * 24 * 3_600_000) },
+      });
+      await api('DELETE', `/workspaces/${owner.workspaceId}`, owner);
+      expect(await lost(member)).toBeNull();
+    });
+
+    it('forgets once they are back in', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner);
+      await api('DELETE', `/workspaces/${owner.workspaceId}/members/${member.memberId}`, owner);
+      await api('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+        email: member.email,
+      });
+      await api('POST', '/invitations/accept', member, {
+        token: tokenFromEmail(member.email, '/invite'),
+      });
+      expect(await lost(member)).toBeNull();
+    });
   });
 
   it('a removed person can be invited back', async () => {
@@ -395,7 +632,9 @@ describe('members', () => {
     expect((await api('POST', `/workspaces/${owner.workspaceId}/leave`, member)).statusCode).toBe(
       200,
     );
-    expect((await api('GET', `/workspaces/${owner.workspaceId}`, member)).statusCode).toBe(404);
+    const res = await api('GET', `/workspaces/${owner.workspaceId}`, member);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('access_removed');
   });
 
   it('transferring ownership swaps the roles, and then the old owner can leave', async () => {

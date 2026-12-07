@@ -1,4 +1,10 @@
-import { reviewTabSchema, uuidSchema, type ReviewStatus, type ReviewTab } from '@replypilot/shared';
+import {
+  reviewTabSchema,
+  uuidSchema,
+  type Review,
+  type ReviewStatus,
+  type ReviewTab,
+} from '@replypilot/shared';
 import AddCommentRoundedIcon from '@mui/icons-material/AddCommentRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
@@ -48,8 +54,10 @@ import ShortcutsDialog, { Kbd } from '../components/ShortcutsDialog';
 import Stars from '../components/Stars';
 import StatusChip from '../components/StatusChip';
 import { plural, timeAgo } from '../components/format';
+import LoadFailed from '../components/LoadFailed';
 import { useAuth } from '../auth/AuthContext';
 import { managedLocations, useShell } from '../layout/ShellContext';
+import { tabOf } from './inboxTabs';
 import { hasAtLeast } from '@replypilot/shared';
 
 const TABS: { key: ReviewTab; label: string }[] = [
@@ -65,6 +73,7 @@ const STAR_FILTERS = [
   { key: '4,5', label: '4–5★' },
 ];
 const IN_MOTION: ReviewStatus[] = ['drafting', 'pending', 'posting'];
+
 const PAGE_SIZE = 25;
 
 // The URL holds the view, so a refresh or a shared link opens the same tab, filters and review.
@@ -226,7 +235,15 @@ export default function Inbox() {
     [tab, page, locationId, stars, q],
   );
   // While a new filter loads, the old list stays on screen as a placeholder.
-  const { data, isLoading, isPlaceholderData } = useReviews(filters, poll);
+  const {
+    data,
+    isLoading,
+    isPlaceholderData,
+    isError: listFailed,
+    error: listError,
+    isFetching: listFetching,
+    refetch: retryList,
+  } = useReviews(filters, poll);
   const {
     data: detail,
     isError: detailMissing,
@@ -349,7 +366,28 @@ export default function Inbox() {
       ?.scrollIntoView({ block: 'nearest' });
   }, [selectedId]);
 
-  const onUpdated = useCallback(() => void refresh(), [refresh]);
+  // Posting a reply moves the review to Posted, and deleting it moves it back. The tab follows the
+  // open review there, so the highlighted tab, the list and the review agree. Its filter key is
+  // marked as seen, so the change of tab keeps the review open rather than starting afresh.
+  //
+  // The answer can arrive after another review was opened, so the tab and the open review are read
+  // as they are then, not as they were when the button was pressed. Only the review still open
+  // moves the tab.
+  const current = useRef({ tab, selectedId, workspaceId, locationId, stars, q });
+  current.current = { tab, selectedId, workspaceId, locationId, stars, q };
+  const onUpdated = useCallback(
+    (updated: Review) => {
+      const now = current.current;
+      const home = tabOf(updated.status);
+      if (now.tab !== 'all' && home !== now.tab && updated.id === now.selectedId) {
+        setTab(home);
+        setPage(1);
+        setSeenFilterKey([now.workspaceId, now.locationId, home, now.stars, now.q].join('|'));
+      }
+      void refresh();
+    },
+    [refresh],
+  );
 
   const simulate = async (body: SimulatedReview) => {
     setSimMenu(null);
@@ -467,9 +505,9 @@ export default function Inbox() {
         bgcolor: 'background.paper',
       }}
     >
-      <Box sx={{ p: 2, pb: 1 }}>
-        <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
-          <Typography variant="h5" sx={{ flex: 1 }}>
+      <Box sx={{ px: 2, pt: { xs: 2, md: 3 }, pb: 1.5 }}>
+        <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="h5" component="h1" sx={{ flex: 1 }}>
             Inbox
           </Typography>
           {syncable.length > 0 && (
@@ -572,13 +610,14 @@ export default function Inbox() {
         value={tab}
         onChange={(_, v: ReviewTab) => setTab(v)}
         variant="fullWidth"
-        sx={{ px: 1, borderBottom: 1, borderColor: 'divider', minHeight: 40 }}
+        sx={{ px: 1, borderBottom: 1, borderColor: 'divider' }}
       >
         {TABS.map((t) => (
           <Tab
             key={t.key}
             value={t.key}
-            sx={{ minHeight: 40, minWidth: 0, px: 0.5, fontSize: 13, whiteSpace: 'nowrap' }}
+            // The list is narrow, so these four tabs are a little tighter than elsewhere.
+            sx={{ px: 0.5, fontSize: 13, whiteSpace: 'nowrap' }}
             label={
               <Stack direction="row" spacing={0.5} alignItems="center">
                 <span>{t.label}</span>
@@ -605,7 +644,14 @@ export default function Inbox() {
         ))}
       </Tabs>
       <Box ref={listRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        {isLoading || !data ? (
+        {listFailed && !data ? (
+          <LoadFailed
+            what="reviews"
+            error={listError}
+            onRetry={() => void retryList()}
+            retrying={listFetching}
+          />
+        ) : isLoading || !data ? (
           <ReviewListSkeleton />
         ) : !desktop && emptyView ? (
           // A phone has no right side, so the list itself says why it's empty.

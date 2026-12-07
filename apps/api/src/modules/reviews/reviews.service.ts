@@ -6,6 +6,7 @@ import { prisma } from '../../lib/prisma';
 import {
   accessibleLocationIds,
   assertLocationAccess,
+  refuseLocation,
   type MemberContext,
 } from '../workspaces/access';
 import { needsReconnect, usesFakeData } from '../google/connection.service';
@@ -163,7 +164,8 @@ export async function listReviews(
   };
 }
 
-// Goes through the access rule, so another workspace or an out-of-scope location answers 404.
+// Goes through the access rule, so another workspace answers 404, and a location taken off this
+// member's list says so.
 export async function loadReview(member: MemberContext, reviewId: string) {
   const review = await prisma.review.findFirst({
     where: { id: reviewId, workspaceId: member.workspaceId },
@@ -171,7 +173,9 @@ export async function loadReview(member: MemberContext, reviewId: string) {
   });
   if (!review) throw notFound('Review not found');
   const allowed = await accessibleLocationIds(member);
-  if (!allowed.includes(review.locationId)) throw notFound('Review not found');
+  if (!allowed.includes(review.locationId)) {
+    throw await refuseLocation(member, review.locationId, 'Review not found');
+  }
   return review;
 }
 

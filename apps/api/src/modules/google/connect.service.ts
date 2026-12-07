@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config';
 import { getProvider, type GoogleTokens } from '../../providers/gbp';
+import { locationsChanged } from '../billing/service';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted } from '../workspaces/lifecycle';
 import { findConnection } from './connection.service';
@@ -64,7 +65,9 @@ export async function completeConnect(
     ip,
   });
   const { activated } = await scanConnection(connectionId);
+  // Reviews first: they are what the owner is waiting to see.
   await syncFirst(activated);
+  await locationsChanged(workspaceId);
   return connectionId;
 }
 
@@ -121,6 +124,7 @@ export async function disconnect(
     meta: { email: connection.googleEmail },
     ip,
   });
+  await locationsChanged(member.workspaceId);
 }
 
 onWorkspaceDeleted(async (workspaceId) => {
@@ -139,6 +143,7 @@ export async function rescan(member: MemberContext, connectionId: string): Promi
     select: { id: true },
   });
   await syncFirst([...new Set([...activated, ...managed.map((location) => location.id)])]);
+  await locationsChanged(member.workspaceId);
 }
 
 export async function useSampleData(
@@ -165,6 +170,7 @@ export async function useSampleData(
   });
   const { activated } = await scanConnection(connectionId);
   await syncFirst(activated);
+  await locationsChanged(member.workspaceId);
   await recordAudit({
     action: 'google.sample_enabled',
     workspaceId: member.workspaceId,
@@ -194,6 +200,7 @@ export async function stopSampleData(
   });
   const { activated } = await scanConnection(connectionId);
   await syncFirst(activated);
+  await locationsChanged(member.workspaceId);
 }
 
 export const callbackUrl = () => `${env.APP_URL}/onboarding`;

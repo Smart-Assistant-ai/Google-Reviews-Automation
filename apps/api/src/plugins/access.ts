@@ -5,11 +5,24 @@ import fp from 'fastify-plugin';
 import { HttpError, notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';
 import { emailEnabled } from '../providers/email';
-import type { MemberContext } from '../modules/workspaces/access';
+import {
+  accessRemoved,
+  resolveMember,
+  wasRemoved,
+  type MemberContext,
+} from '../modules/workspaces/access';
 
-export type AccessLevel = 'public' | 'authenticated' | 'member' | 'admin' | 'owner';
+export type AccessLevel =
+  | 'public'
+  | 'authenticated'
+  | 'member'
+  | 'admin'
+  | 'owner'
+  // ReplyPilot's own staff (users.is_super_admin). Everyone else is told the route doesn't exist.
+  | 'super_admin';
 
 const WORKSPACE_LEVELS: AccessLevel[] = ['member', 'admin', 'owner'];
+const ADMIN_PREFIX = '/api/v1/admin';
 
 export interface AuthContext {
   userId: string;
@@ -68,29 +81,23 @@ async function loadMember(
   const { workspaceId } = request.params as { workspaceId?: string };
   if (!uuidSchema.safeParse(workspaceId).success || !workspaceId) throw notFound();
 
-  const member = await prisma.workspaceMember.findUnique({
-    where: { workspaceId_userId: { workspaceId, userId: request.auth!.userId } },
-    include: { workspace: true, locations: { select: { locationId: true } } },
-  });
-  if (
-    !member ||
-    member.removedAt ||
-    member.workspace.deletedAt ||
-    member.workspace.status !== 'active'
-  ) {
-    throw notFound();
+  const member = await resolveMember(workspaceId, request.auth!.user);
+  if (!member) {
+    // Someone removed from this workspace is told so; anyone else gets the same as a wrong address.
+    throw (await wasRemoved(workspaceId, request.auth!.user.id)) ? accessRemoved() : notFound();
   }
   if (!hasAtLeast(member.role, minimum)) {
     throw new HttpError(403, 'You do not have permission to do that', 'forbidden');
   }
-  request.member = {
-    id: member.id,
-    workspaceId,
-    userId: member.userId,
-    role: member.role,
-    scopeAllLocations: member.scopeAllLocations,
-    locationIds: member.locations.map((location) => location.locationId),
-  };
+  request.member = member;
+}
+
+// Someone logged in who isn't staff gets the same answer as an address that doesn't exist, so the
+// admin pages can't be found by trying. Without a login it stays 401 like every other route,
+// because the web app refreshes an expired token only on a 401. The flag comes from the user row
+// authenticate just read, so removing it takes effect on the next request.
+function requireSuperAdmin(request: FastifyRequest): void {
+  if (!request.auth?.user.isSuperAdmin) throw notFound();
 }
 
 export const accessPlugin = fp(async (app: FastifyInstance) => {
@@ -106,6 +113,12 @@ export const accessPlugin = fp(async (app: FastifyInstance) => {
     if (WORKSPACE_LEVELS.includes(access) && !route.url.includes(':workspaceId')) {
       throw new Error(`${label} uses a workspace rule, so its URL needs :workspaceId`);
     }
+    // The admin pages and the super admin rule go together, so neither can be used without the other.
+    if ((access === 'super_admin') !== route.url.startsWith(ADMIN_PREFIX)) {
+      throw new Error(
+        `${label}: only routes under ${ADMIN_PREFIX} use super_admin, and all of them must`,
+      );
+    }
     app.routeAccess.push({ method: [route.method].flat().join(','), url: route.url, access });
   });
 
@@ -113,6 +126,7 @@ export const accessPlugin = fp(async (app: FastifyInstance) => {
     const access = request.routeOptions.config.access;
     if (!access || access === 'public') return;
     await authenticate(request);
+    if (access === 'super_admin') return requireSuperAdmin(request);
     if (access !== 'authenticated') await loadMember(request, access);
   });
 });

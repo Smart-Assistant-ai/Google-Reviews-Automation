@@ -20,8 +20,19 @@ export const loginBody = z.object({
 });
 
 export const verifyEmailBody = z.object({ token: z.string().min(1) });
+
+// A confirmation email can be sent again a minute after the last one, and five times an hour.
+export const VERIFY_RESEND_SECONDS = 60;
+export const VERIFY_RESENDS_PER_HOUR = 5;
+// Sent, and how many seconds until another may be asked for.
+export const resendVerificationResponse = z.object({
+  ok: z.literal(true),
+  retryAfter: z.number().int().nonnegative(),
+});
 export const forgotPasswordBody = z.object({ email: emailSchema });
 export const resetPasswordBody = z.object({ token: z.string().min(1), password: passwordSchema });
+// Asks whether a reset link still works, without using it up, so the page can say so on opening.
+export const checkResetLinkBody = z.object({ token: z.string().min(1) });
 export const changePasswordBody = z.object({
   currentPassword: z.string().max(1000).optional(),
   newPassword: passwordSchema,
@@ -36,6 +47,8 @@ export const userSchema = z.object({
   emailVerified: z.boolean(),
   hasPassword: z.boolean(),
   hasGoogle: z.boolean(),
+  // Present only for ReplyPilot's own staff. Everyone else's answer doesn't mention it at all.
+  superAdmin: z.literal(true).optional(),
 });
 export type User = z.infer<typeof userSchema>;
 
@@ -52,6 +65,20 @@ export const meResponse = z.object({
   workspaces: z.array(workspaceSummarySchema),
 });
 export type Me = z.infer<typeof meResponse>;
+
+// The workspace someone most recently lost through someone else, for the page they land on with
+// none left: removed by its owner or an admin, or the whole workspace deleted. Leaving, or deleting
+// it yourself, isn't news, so it isn't counted.
+export const lostWorkspaceResponse = z.object({
+  lost: z
+    .object({
+      name: z.string(),
+      at: z.string(),
+      reason: z.enum(['removed', 'deleted']),
+    })
+    .nullable(),
+});
+export type LostWorkspace = NonNullable<z.infer<typeof lostWorkspaceResponse>['lost']>;
 
 export const sessionResponse = meResponse.extend({ accessToken: z.string() });
 export type SessionResponse = z.infer<typeof sessionResponse>;

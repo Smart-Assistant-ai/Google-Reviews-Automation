@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
-import { sentEmails } from '../../src/providers/email/mock';
+import { mockEmailProvider, sentEmails } from '../../src/providers/email/mock';
 import {
   PASSWORD,
   bearer,
@@ -350,10 +350,91 @@ describe('email verification', () => {
     expect((await post('/verify-email', { token })).statusCode).toBe(400);
   });
 
-  it('can send the link again', async () => {
+  // Moves the links already sent back in time, as if they went out that long ago.
+  const sentAgo = (userId: string, ms: number) =>
+    prisma.oneTimeToken.updateMany({
+      where: { userId, purpose: 'verify_email' },
+      data: { createdAt: new Date(Date.now() - ms) },
+    });
+
+  it('can send the link again once a minute has passed', async () => {
     const user = await signup(app);
     sentEmails.length = 0;
-    expect((await post('/resend-verification', undefined, user.headers)).statusCode).toBe(200);
+    // The link from signing up went out just now.
+    const early = await post('/resend-verification', undefined, user.headers);
+    expect(early.statusCode).toBe(429);
+    expect(early.json().error.code).toBe('resend_too_soon');
+    expect(early.json().error.details.retryAfter).toBeGreaterThan(55);
+    expect(sentEmails).toHaveLength(0);
+
+    await sentAgo(user.id, 61_000);
+    const res = await post('/resend-verification', undefined, user.headers);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, retryAfter: 60 });
+    expect(sentEmails).toHaveLength(1);
+    // Straight away again is refused, with the seconds left.
+    const again = await post('/resend-verification', undefined, user.headers);
+    expect(again.statusCode).toBe(429);
+    expect(again.json().error.details.retryAfter).toBeLessThanOrEqual(60);
+    expect(sentEmails).toHaveLength(1);
+  });
+
+  it('sends at most five in an hour', async () => {
+    const user = await signup(app);
+    for (let i = 0; i < 4; i += 1) {
+      await sentAgo(user.id, 2 * 60_000);
+      expect((await post('/resend-verification', undefined, user.headers)).statusCode).toBe(200);
+    }
+    // The five went out 50, 40, 30, 20 and 10 minutes ago.
+    const links = await prisma.oneTimeToken.findMany({
+      where: { userId: user.id, purpose: 'verify_email' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(links).toHaveLength(5);
+    for (const [i, link] of links.entries()) {
+      await prisma.oneTimeToken.update({
+        where: { id: link.id },
+        data: { createdAt: new Date(Date.now() - (50 - i * 10) * 60_000) },
+      });
+    }
+    sentEmails.length = 0;
+    const capped = await post('/resend-verification', undefined, user.headers);
+    expect(capped.statusCode).toBe(429);
+    expect(capped.json().error.message).toMatch(/minutes/);
+    // Until the oldest of the five is an hour old: about 10 minutes.
+    expect(capped.json().error.details.retryAfter).toBeGreaterThan(9 * 60);
+    expect(capped.json().error.details.retryAfter).toBeLessThanOrEqual(10 * 60);
+    expect(sentEmails).toHaveLength(0);
+  });
+
+  it("doesn't count an email that failed to go out, and keeps the link sent before", async () => {
+    const user = await signup(app);
+    await sentAgo(user.id, 61_000);
+    sentEmails.length = 0;
+    vi.spyOn(mockEmailProvider, 'send').mockRejectedValueOnce(new Error('provider is down'));
+    const failed = await post('/resend-verification', undefined, user.headers);
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json().error.code).toBe('email_not_sent');
+    const links = await prisma.oneTimeToken.findMany({
+      where: { userId: user.id, purpose: 'verify_email' },
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.usedAt).toBeNull();
+    // Trying again isn't held back by the failed one.
+    const retry = await post('/resend-verification', undefined, user.headers);
+    expect(retry.statusCode).toBe(200);
+    expect(sentEmails).toHaveLength(1);
+  });
+
+  it('two clicks at once send one email', async () => {
+    const user = await signup(app);
+    await sentAgo(user.id, 61_000);
+    sentEmails.length = 0;
+    const results = await Promise.all([
+      post('/resend-verification', undefined, user.headers),
+      post('/resend-verification', undefined, user.headers),
+    ]);
+    expect(results.map((res) => res.statusCode).sort()).toEqual([200, 429]);
     expect(sentEmails).toHaveLength(1);
   });
 });
@@ -382,6 +463,23 @@ describe('forgot and reset password', () => {
     const login = await post('/login', { email: user.email, password: 'a-brand-new-password' });
     expect(login.statusCode).toBe(200);
     expect(login.json().user.emailVerified).toBe(true);
+  });
+
+  it('says whether a reset link still works, without using it up', async () => {
+    const user = await signup(app);
+    await post('/forgot-password', { email: user.email });
+    const token = await vi.waitFor(() => tokenFromEmail(user.email, '/reset-password'));
+    expect((await post('/reset-password/check', { token })).statusCode).toBe(200);
+    // Checking twice is fine, and the link still changes the password.
+    expect((await post('/reset-password/check', { token })).statusCode).toBe(200);
+    expect(
+      (await post('/reset-password', { token, password: 'a-brand-new-password' })).statusCode,
+    ).toBe(200);
+    // Used now, so it says so before anyone types a password.
+    const used = await post('/reset-password/check', { token });
+    expect(used.statusCode).toBe(400);
+    expect(used.json().error.code).toBe('invalid_token');
+    expect((await post('/reset-password/check', { token: 'made-up' })).statusCode).toBe(400);
   });
 
   it('refuses the previous password, and the link still works for a new one', async () => {
