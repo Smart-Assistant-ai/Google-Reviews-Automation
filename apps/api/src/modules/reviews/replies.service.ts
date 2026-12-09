@@ -267,7 +267,9 @@ export async function deleteReply(
       }
     }
   }
-  await prisma.reply.delete({ where: { id: reply.id } });
+  // A request that got here at the same time may have deleted it first. Only one of them logs it.
+  const { count } = await prisma.reply.deleteMany({ where: { id: reply.id } });
+  if (count === 0) return;
   await recordAudit({
     action: 'reply.deleted',
     workspaceId: member.workspaceId,
