@@ -1,7 +1,7 @@
 import { WORKSPACE_NAME_MAX, type LostWorkspace } from '@replypilot/shared';
 import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link as RouterLink, Navigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuthConfig } from '../api/hooks';
@@ -28,18 +28,28 @@ export default function NoWorkspace() {
   }).data?.lost;
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  // Several quick clicks on Create made several workspaces, so it sends one request at a time.
+  const [saving, setSaving] = useState(false);
+  const running = useRef(false);
   // Joining someone else's workspace takes an emailed invitation.
   const emails = useAuthConfig().data?.emails === true;
 
   if (workspace) return <Navigate to="/" replace />;
 
   const create = async () => {
+    if (running.current) return;
+    running.current = true;
+    setSaving(true);
+    setError('');
     try {
       const created = await api.post<{ id: string }>('/workspaces', { name });
       switchWorkspace(created.id);
       await reload();
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      running.current = false;
+      setSaving(false);
     }
   };
 
@@ -64,7 +74,7 @@ export default function NoWorkspace() {
             <Button
               variant="contained"
               size="large"
-              disabled={!name.trim()}
+              disabled={!name.trim() || saving}
               onClick={() => void create()}
             >
               Create workspace
