@@ -495,6 +495,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           <Button
             color="error"
             variant="contained"
+            disabled={!!busy}
             onClick={() => {
               setConfirmDelete(false);
               void remove();
