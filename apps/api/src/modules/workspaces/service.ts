@@ -88,20 +88,25 @@ export async function getWorkspace(member: MemberContext) {
 
 export async function renameWorkspace(member: MemberContext, name: string, ip?: string) {
   // Saving the name it already has changes nothing, so a repeat click isn't logged again. Checked in
-  // the same statement as the write, so two saves at once can't both count as the change.
-  const { count } = await prisma.workspace.updateMany({
-    where: { id: member.workspaceId, name: { not: name } },
-    data: { name },
-  });
-  if (count > 0) {
-    await recordAudit({
-      action: 'workspace.renamed',
-      workspaceId: member.workspaceId,
-      actorUserId: member.userId,
-      meta: { name },
-      ip,
+  // the same statement as the write, so two saves at once can't both count as the change. The new
+  // name and its log entry land together, so if the log fails the old name stays for a retry.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.workspace.updateMany({
+      where: { id: member.workspaceId, name: { not: name } },
+      data: { name },
     });
-  }
+    if (count === 0) return;
+    await recordAudit(
+      {
+        action: 'workspace.renamed',
+        workspaceId: member.workspaceId,
+        actorUserId: member.userId,
+        meta: { name },
+        ip,
+      },
+      tx,
+    );
+  });
   return getWorkspace(member);
 }
 
