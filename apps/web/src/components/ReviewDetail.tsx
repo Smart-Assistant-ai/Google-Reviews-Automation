@@ -4,7 +4,7 @@ import {
   hasAtLeast,
   type Review,
 } from '@replypilot/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
@@ -83,6 +83,9 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const path = wsPath(workspaceId, `/reviews/${review.id}/reply`);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
+  // One action at a time. A second click on Delete reply, while its box was closing, sent a second
+  // delete for a reply the first had already removed.
+  const running = useRef(false);
   const [error, setError] = useState('');
   // "Write my own" opens an empty box, so its hint shows until the owner starts typing.
   const [writing, setWriting] = useState(false);
@@ -112,6 +115,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     fn: () => Promise<Review>,
     done?: (updated: Review) => string | null,
   ) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(key);
     setError('');
     try {
@@ -124,6 +129,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
       if (err instanceof ApiError && err.code === 'google_reconnect_needed') setRefused(true);
       else setError((err as Error).message);
     } finally {
+      running.current = false;
       setBusy('');
     }
   };
@@ -489,6 +495,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           <Button
             color="error"
             variant="contained"
+            disabled={!!busy}
             onClick={() => {
               setConfirmDelete(false);
               void remove();

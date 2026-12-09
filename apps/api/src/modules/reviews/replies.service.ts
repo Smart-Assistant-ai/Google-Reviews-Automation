@@ -236,8 +236,10 @@ export async function deleteReply(
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
   const { reply, location } = review;
-  if (reply?.state === 'posting') throw inProgress();
-  if (reply && mayBeOnGoogle(reply)) {
+  // Already gone, say by a second click on Delete, is what was asked for.
+  if (!reply) return;
+  if (reply.state === 'posting') throw inProgress();
+  if (mayBeOnGoogle(reply)) {
     assertRealActionAllowed(location.connection);
     if (!replyEdits.tryTake(location.id)) {
       throw new HttpError(
@@ -265,15 +267,23 @@ export async function deleteReply(
       }
     }
   }
-  if (reply) await prisma.reply.delete({ where: { id: reply.id } });
-  await recordAudit({
-    action: 'reply.deleted',
-    workspaceId: member.workspaceId,
-    locationId: location.id,
-    actorUserId: member.userId,
-    targetType: 'review',
-    targetId: reviewId,
-    meta: { title: location.title },
-    ip,
+  // A request that got here at the same time may have deleted it first. Only one of them logs it.
+  // The delete and its log entry land together, so if the log fails the reply stays for a retry.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.reply.deleteMany({ where: { id: reply.id } });
+    if (count === 0) return;
+    await recordAudit(
+      {
+        action: 'reply.deleted',
+        workspaceId: member.workspaceId,
+        locationId: location.id,
+        actorUserId: member.userId,
+        targetType: 'review',
+        targetId: reviewId,
+        meta: { title: location.title },
+        ip,
+      },
+      tx,
+    );
   });
 }
