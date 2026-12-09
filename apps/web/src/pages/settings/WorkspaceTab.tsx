@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useBilling, useWorkspaceId, wsPath } from '../../api/hooks';
@@ -40,17 +40,29 @@ export default function WorkspaceTab() {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
+  // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
+  const [saving, setSaving] = useState(false);
+  const running = useRef(false);
+  // The name is saved trimmed, so a trailing space is no change.
+  const unchanged = name.trim() === workspace?.name;
 
   useEffect(() => setName(workspace?.name ?? ''), [workspace?.name]);
 
   const rename = async () => {
+    if (running.current) return;
+    running.current = true;
+    setSaving(true);
     setError('');
     try {
       await api.patch(wsPath(workspaceId, ''), { name });
       await reload();
+      setName((current) => current.trim());
       setSaved(true);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      running.current = false;
+      setSaving(false);
     }
   };
 
@@ -82,7 +94,7 @@ export default function WorkspaceTab() {
             />
             <Button
               variant="contained"
-              disabled={!name.trim() || name === workspace?.name}
+              disabled={!name.trim() || unchanged || saving}
               onClick={() => void rename()}
             >
               Save

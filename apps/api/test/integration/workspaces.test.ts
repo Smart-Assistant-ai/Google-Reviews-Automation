@@ -12,7 +12,7 @@ import {
   uniqueEmail,
   type TestUser,
 } from '../helpers/app';
-import { resetDb } from '../helpers/db';
+import { failActivityInTransactions, resetDb } from '../helpers/db';
 import { addLocation } from '../helpers/seed-location';
 
 let app: FastifyInstance;
@@ -88,6 +88,40 @@ describe('workspaces', () => {
       (await api('PATCH', `/workspaces/${owner.workspaceId}`, owner, { name: 'New Name' })).json()
         .name,
     ).toBe('New Name');
+  });
+
+  it('logs a rename once, however many times the same name is saved', async () => {
+    const owner = await signup(app);
+    const rename = (name: string) =>
+      api('PATCH', `/workspaces/${owner.workspaceId}`, owner, { name });
+    const both = await Promise.all([rename('Corner Shop'), rename('Corner Shop')]);
+    expect(both.map((res) => res.statusCode)).toEqual([200, 200]);
+    // The name is trimmed before saving, so a trailing space is the same name.
+    expect((await rename('Corner Shop ')).json().name).toBe('Corner Shop');
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: owner.workspaceId, action: 'workspace.renamed' },
+      }),
+    ).toBe(1);
+  });
+
+  it('keeps the old name when its activity entry fails, so trying again renames and logs it', async () => {
+    const owner = await signup(app);
+    const before = await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } });
+    const rename = () =>
+      api('PATCH', `/workspaces/${owner.workspaceId}`, owner, { name: 'Corner Shop' });
+    const restoreActivity = failActivityInTransactions();
+    expect((await rename()).statusCode).toBe(500);
+    expect(
+      (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } })).name,
+    ).toBe(before.name);
+    restoreActivity();
+    expect((await rename()).json().name).toBe('Corner Shop');
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: owner.workspaceId, action: 'workspace.renamed' },
+      }),
+    ).toBe(1);
   });
 
   it('refuses a workspace name with no letter or number', async () => {
