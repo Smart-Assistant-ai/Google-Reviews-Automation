@@ -9,7 +9,7 @@ import { purgeExpiredContent } from '../../src/modules/reviews/purge.service';
 import { sentEmails } from '../../src/providers/email/mock';
 import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp, tokenFromEmail, uniqueEmail, type TestUser } from '../helpers/app';
-import { resetDb } from '../helpers/db';
+import { failActivityInTransactions, resetDb } from '../helpers/db';
 import { connectGoogle, googleStatus, selectLocations, verifyEmail } from '../helpers/google';
 
 let app: FastifyInstance;
@@ -607,6 +607,23 @@ describe('replies', () => {
     expect(both.map((res) => res.json().reply)).toEqual([null, null]);
     // Deleting a reply that is already gone changes nothing, so the activity log shows it once.
     expect((await req('DELETE', user, `/reviews/${review.id}/reply`)).statusCode).toBe(200);
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: user.workspaceId, action: 'reply.deleted' },
+      }),
+    ).toBe(1);
+  });
+
+  it('keeps the reply when its activity entry fails, so trying again deletes and logs it', async () => {
+    const user = await ownerWithReviews();
+    const review = await firstReview(user);
+    await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    const restoreActivity = failActivityInTransactions();
+    expect((await req('DELETE', user, `/reviews/${review.id}/reply`)).statusCode).toBe(500);
+    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).not.toBeNull();
+    restoreActivity();
+    expect((await req('DELETE', user, `/reviews/${review.id}/reply`)).statusCode).toBe(200);
+    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toBeNull();
     expect(
       await prisma.auditLog.count({
         where: { workspaceId: user.workspaceId, action: 'reply.deleted' },
