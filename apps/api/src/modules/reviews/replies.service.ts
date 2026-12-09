@@ -268,16 +268,22 @@ export async function deleteReply(
     }
   }
   // A request that got here at the same time may have deleted it first. Only one of them logs it.
-  const { count } = await prisma.reply.deleteMany({ where: { id: reply.id } });
-  if (count === 0) return;
-  await recordAudit({
-    action: 'reply.deleted',
-    workspaceId: member.workspaceId,
-    locationId: location.id,
-    actorUserId: member.userId,
-    targetType: 'review',
-    targetId: reviewId,
-    meta: { title: location.title },
-    ip,
+  // The delete and its log entry land together, so if the log fails the reply stays for a retry.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.reply.deleteMany({ where: { id: reply.id } });
+    if (count === 0) return;
+    await recordAudit(
+      {
+        action: 'reply.deleted',
+        workspaceId: member.workspaceId,
+        locationId: location.id,
+        actorUserId: member.userId,
+        targetType: 'review',
+        targetId: reviewId,
+        meta: { title: location.title },
+        ip,
+      },
+      tx,
+    );
   });
 }
