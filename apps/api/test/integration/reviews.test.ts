@@ -585,6 +585,35 @@ describe('replies', () => {
     expect((await req('GET', user, `/reviews/${review.id}`)).json().reply).toBeNull();
   });
 
+  it('a double click on delete takes the reply off once, without an error', async () => {
+    const user = await ownerWithReviews();
+    const review = await firstReview(user);
+    await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    // Holds the first call to Google until the second arrives, so both requests have read the reply.
+    const deleteOnGoogle = mockGbpProvider.deleteReply.bind(mockGbpProvider);
+    let secondArrived = () => {};
+    const bothArrived = new Promise<void>((resolve) => (secondArrived = resolve));
+    let calls = 0;
+    vi.spyOn(mockGbpProvider, 'deleteReply').mockImplementation(async (...args) => {
+      if (++calls === 2) secondArrived();
+      await Promise.race([bothArrived, new Promise((resolve) => setTimeout(resolve, 1000))]);
+      return deleteOnGoogle(...args);
+    });
+    const both = await Promise.all([
+      req('DELETE', user, `/reviews/${review.id}/reply`),
+      req('DELETE', user, `/reviews/${review.id}/reply`),
+    ]);
+    expect(both.map((res) => res.statusCode)).toEqual([200, 200]);
+    expect(both.map((res) => res.json().reply)).toEqual([null, null]);
+    // Deleting a reply that is already gone changes nothing, so the activity log shows it once.
+    expect((await req('DELETE', user, `/reviews/${review.id}/reply`)).statusCode).toBe(200);
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: user.workspaceId, action: 'reply.deleted' },
+      }),
+    ).toBe(1);
+  });
+
   it('regenerates a draft', async () => {
     const user = await ownerWithReviews();
     const review = await firstReview(user);
