@@ -17,7 +17,7 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 
@@ -27,8 +27,15 @@ export default function WorkspaceSwitcher() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  // Several quick clicks on Create made several workspaces, so it sends one request at a time.
+  const [saving, setSaving] = useState(false);
+  const running = useRef(false);
 
   const create = async () => {
+    if (running.current) return;
+    running.current = true;
+    setSaving(true);
+    setError('');
     try {
       const created = await api.post<{ id: string }>('/workspaces', { name });
       await reload();
@@ -37,6 +44,9 @@ export default function WorkspaceSwitcher() {
       setName('');
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      running.current = false;
+      setSaving(false);
     }
   };
 
@@ -131,7 +141,11 @@ export default function WorkspaceSwitcher() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreating(false)}>Cancel</Button>
-          <Button variant="contained" disabled={!name.trim()} onClick={create}>
+          <Button
+            variant="contained"
+            disabled={!name.trim() || saving}
+            onClick={() => void create()}
+          >
             Create
           </Button>
         </DialogActions>
