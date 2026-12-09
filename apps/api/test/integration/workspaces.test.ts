@@ -90,6 +90,21 @@ describe('workspaces', () => {
     ).toBe('New Name');
   });
 
+  it('logs a rename once, however many times the same name is saved', async () => {
+    const owner = await signup(app);
+    const rename = (name: string) =>
+      api('PATCH', `/workspaces/${owner.workspaceId}`, owner, { name });
+    const both = await Promise.all([rename('Corner Shop'), rename('Corner Shop')]);
+    expect(both.map((res) => res.statusCode)).toEqual([200, 200]);
+    // The name is trimmed before saving, so a trailing space is the same name.
+    expect((await rename('Corner Shop ')).json().name).toBe('Corner Shop');
+    expect(
+      await prisma.auditLog.count({
+        where: { workspaceId: owner.workspaceId, action: 'workspace.renamed' },
+      }),
+    ).toBe(1);
+  });
+
   it('refuses a workspace name with no letter or number', async () => {
     const owner = await signup(app);
     const res = await api('PATCH', `/workspaces/${owner.workspaceId}`, owner, { name: '***' });
