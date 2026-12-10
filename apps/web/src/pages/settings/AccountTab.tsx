@@ -200,7 +200,7 @@ export default function AccountTab() {
         </CardContent>
       </Card>
 
-      <Dialog open={deleting} onClose={busy ? undefined : closeDelete} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete your account?</DialogTitle>
         <DialogContent>
           {deleteError && (
@@ -222,9 +222,7 @@ export default function AccountTab() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDelete} disabled={busy}>
-            Cancel
-          </Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
