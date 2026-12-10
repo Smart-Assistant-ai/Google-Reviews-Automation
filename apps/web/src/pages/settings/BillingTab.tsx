@@ -35,6 +35,7 @@ import {
   useBillingTimeZone,
 } from '../../components/billingZone';
 import { plural } from '../../components/format';
+import { usePageRestored } from '../../components/pageRestored';
 import { SectionTitle } from '../../components/Page';
 import BillingHelp, { HELP_ID } from './billing/BillingHelp';
 import BillingHistory from './billing/BillingHistory';
@@ -126,15 +127,10 @@ export default function BillingTab() {
   // Back from Stripe with the browser's Back button: the browser can show this page as it was left,
   // buttons still greyed out from the click that went to Stripe. Make them usable again, and ask for
   // the plan afresh in case something changed on Stripe's page.
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      setBusy(false);
-      void queryClient.invalidateQueries({ queryKey: ['billing', workspaceId] });
-    };
-    window.addEventListener('pageshow', restored);
-    return () => window.removeEventListener('pageshow', restored);
-  }, [queryClient, workspaceId]);
+  usePageRestored(() => {
+    setBusy(false);
+    void queryClient.invalidateQueries({ queryKey: ['billing', workspaceId] });
+  });
 
   // Checkout and the portal are Stripe's own pages, so card details never touch ReplyPilot.
   const go = async (path: string, body?: object) => {
