@@ -24,6 +24,7 @@ export default function AccountTab() {
   const [newPassword, setNewPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   // One change at a time. A second click while the first was saving sent the same old password
@@ -59,6 +60,25 @@ export default function AccountTab() {
   const closeDelete = () => {
     setDeleting(false);
     setDeletePassword('');
+    setDeleteError('');
+  };
+
+  // A wrong password keeps the box open and says so there. Closing it put the message at the top
+  // of the page, out of sight, so it looked as if nothing had happened.
+  const deleteAccount = async () => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await api.delete('/auth/me', { password: deletePassword || undefined });
+      endSession();
+    } catch (err) {
+      setDeleteError((err as Error).message);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -183,6 +203,11 @@ export default function AccountTab() {
       <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete your account?</DialogTitle>
         <DialogContent>
+          {deleteError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {deleteError}
+            </Alert>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             This can&apos;t be undone.
           </Typography>
@@ -202,15 +227,7 @@ export default function AccountTab() {
             color="error"
             variant="contained"
             disabled={busy}
-            onClick={() =>
-              void run(
-                () => api.delete('/auth/me', { password: deletePassword || undefined }),
-                '',
-              ).then((ok) => {
-                closeDelete();
-                if (ok) endSession();
-              })
-            }
+            onClick={() => void deleteAccount()}
           >
             Delete account
           </Button>
