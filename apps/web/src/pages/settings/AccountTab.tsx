@@ -25,6 +25,8 @@ export default function AccountTab() {
   const [deleting, setDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  // The box can be closed while a delete waits, as a lost answer would otherwise keep it open.
+  const deleteOpen = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   // One change at a time. A second click while the first was saving sent the same old password
@@ -56,8 +58,14 @@ export default function AccountTab() {
     }
   };
 
+  const openDelete = () => {
+    deleteOpen.current = true;
+    setDeleting(true);
+  };
+
   // Closing the box forgets the password typed in it, so it opens empty next time.
   const closeDelete = () => {
+    deleteOpen.current = false;
     setDeleting(false);
     setDeletePassword('');
     setDeleteError('');
@@ -74,7 +82,10 @@ export default function AccountTab() {
       await api.delete('/auth/me', { password: deletePassword || undefined });
       endSession();
     } catch (err) {
-      setDeleteError((err as Error).message);
+      // If the box was closed meanwhile, the top of the page is where it can be seen.
+      const message = (err as Error).message;
+      if (deleteOpen.current) setDeleteError(message);
+      else setError(message);
     } finally {
       running.current = false;
       setBusy(false);
@@ -193,7 +204,7 @@ export default function AccountTab() {
               Removes your details. If you own a workspace with other people in it, transfer it
               first.
             </Typography>
-            <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+            <Button color="error" variant="outlined" onClick={openDelete}>
               Delete account
             </Button>
           </Stack>
