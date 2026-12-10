@@ -55,6 +55,12 @@ export default function AccountTab() {
     }
   };
 
+  // Closing the box forgets the password typed in it, so it opens empty next time.
+  const closeDelete = () => {
+    setDeleting(false);
+    setDeletePassword('');
+  };
+
   return (
     <Stack spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
@@ -174,7 +180,7 @@ export default function AccountTab() {
         </CardContent>
       </Card>
 
-      <Dialog open={deleting} onClose={() => setDeleting(false)} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete your account?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -191,7 +197,7 @@ export default function AccountTab() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleting(false)}>Cancel</Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
@@ -201,7 +207,7 @@ export default function AccountTab() {
                 () => api.delete('/auth/me', { password: deletePassword || undefined }),
                 '',
               ).then((ok) => {
-                setDeleting(false);
+                closeDelete();
                 if (ok) endSession();
               })
             }
