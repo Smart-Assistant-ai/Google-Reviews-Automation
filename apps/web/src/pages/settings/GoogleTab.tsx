@@ -34,7 +34,11 @@ export default function GoogleTab() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   // Back from Google's page can show this one as it was left, with its buttons still greyed out.
-  usePageRestored(() => setBusy(''));
+  // It is read again first, as the accounts may have changed since.
+  usePageRestored(() => {
+    setBusy('restore');
+    void refresh().finally(() => setBusy(''));
+  });
   // What a check just found, even when the screen looks the same as before.
   const [notice, setNotice] = useState('');
   const [picking, setPicking] = useState(false);
