@@ -45,6 +45,7 @@ export default function WorkspaceTab() {
   // otherwise keep it open for good.
   const [removing, setRemoving] = useState(false);
   const removingNow = useRef(false);
+  const deleteOpen = useRef(false);
   // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
   const [saving, setSaving] = useState(false);
   const running = useRef(false);
@@ -71,8 +72,14 @@ export default function WorkspaceTab() {
     }
   };
 
+  const openDelete = () => {
+    deleteOpen.current = true;
+    setDeleting(true);
+  };
+
   // Closing the box forgets what was typed in it, so it opens empty next time.
   const closeDelete = () => {
+    deleteOpen.current = false;
     setDeleting(false);
     setConfirmName('');
     setDeleteError('');
@@ -89,8 +96,11 @@ export default function WorkspaceTab() {
       closeDelete();
       navigate('/');
     } catch (err) {
-      // Said in the box, where the owner is looking, not behind it at the top of the page.
-      setDeleteError((err as Error).message);
+      // Said in the box, where the owner is looking, not behind it at the top of the page. If the
+      // box was closed meanwhile, the top of the page is where it can be seen.
+      const message = (err as Error).message;
+      if (deleteOpen.current) setDeleteError(message);
+      else setError(message);
     } finally {
       removingNow.current = false;
       setRemoving(false);
@@ -131,7 +141,7 @@ export default function WorkspaceTab() {
                 already on Google stay there.
                 {plan && ` ${plan} is cancelled too, so the card isn't charged again.`}
               </Typography>
-              <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+              <Button color="error" variant="outlined" onClick={openDelete}>
                 Delete workspace
               </Button>
             </Stack>
