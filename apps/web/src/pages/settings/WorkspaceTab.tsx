@@ -41,7 +41,8 @@ export default function WorkspaceTab() {
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
   const [deleteError, setDeleteError] = useState('');
-  // One delete at a time, and the box stays open until it's done.
+  // One delete at a time. The box can still be closed while it waits, as a lost answer would
+  // otherwise keep it open for good.
   const [removing, setRemoving] = useState(false);
   const removingNow = useRef(false);
   // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
@@ -137,7 +138,7 @@ export default function WorkspaceTab() {
           </CardContent>
         </Card>
       )}
-      <Dialog open={deleting} onClose={removing ? undefined : closeDelete} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {workspace?.name}?</DialogTitle>
         <DialogContent>
           {deleteError && (
@@ -158,9 +159,7 @@ export default function WorkspaceTab() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDelete} disabled={removing}>
-            Cancel
-          </Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
