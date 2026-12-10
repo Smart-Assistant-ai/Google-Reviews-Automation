@@ -21,7 +21,12 @@ export default function GoogleEmptyState({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   // Back from Google's page can show this one as it was left, with its buttons still greyed out.
-  usePageRestored(() => setBusy(''));
+  // "Use another Google account" removes this account before it leaves, so the buttons wait for a
+  // fresh read rather than act on an account that may be gone.
+  usePageRestored(() => {
+    setBusy('restore');
+    void refresh().finally(() => setBusy(''));
+  });
   // When a check finds nothing new the screen stays the same, so this says it did run.
   const [checked, setChecked] = useState(false);
 
