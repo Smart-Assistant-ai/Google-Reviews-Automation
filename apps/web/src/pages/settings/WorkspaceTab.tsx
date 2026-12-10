@@ -66,12 +66,18 @@ export default function WorkspaceTab() {
     }
   };
 
+  // Closing the box forgets what was typed in it, so it opens empty next time.
+  const closeDelete = () => {
+    setDeleting(false);
+    setConfirmName('');
+  };
+
   const remove = async () => {
     setError('');
     try {
       await api.delete(wsPath(workspaceId, ''));
       await reload();
-      setDeleting(false);
+      closeDelete();
       navigate('/');
     } catch (err) {
       setError((err as Error).message);
@@ -119,7 +125,7 @@ export default function WorkspaceTab() {
           </CardContent>
         </Card>
       )}
-      <Dialog open={deleting} onClose={() => setDeleting(false)} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {workspace?.name}?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -135,7 +141,7 @@ export default function WorkspaceTab() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleting(false)}>Cancel</Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
