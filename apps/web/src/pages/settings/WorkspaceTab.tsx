@@ -40,6 +40,7 @@ export default function WorkspaceTab() {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
   const [saving, setSaving] = useState(false);
   const running = useRef(false);
@@ -70,17 +71,19 @@ export default function WorkspaceTab() {
   const closeDelete = () => {
     setDeleting(false);
     setConfirmName('');
+    setDeleteError('');
   };
 
   const remove = async () => {
-    setError('');
+    setDeleteError('');
     try {
       await api.delete(wsPath(workspaceId, ''));
       await reload();
       closeDelete();
       navigate('/');
     } catch (err) {
-      setError((err as Error).message);
+      // Said in the box, where the owner is looking, not behind it at the top of the page.
+      setDeleteError((err as Error).message);
     }
   };
 
@@ -128,6 +131,11 @@ export default function WorkspaceTab() {
       <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {workspace?.name}?</DialogTitle>
         <DialogContent>
+          {deleteError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {deleteError}
+            </Alert>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             This can&apos;t be undone.
             {plan && ` ${plan} is cancelled at once, with no refund for time already paid.`} Type
