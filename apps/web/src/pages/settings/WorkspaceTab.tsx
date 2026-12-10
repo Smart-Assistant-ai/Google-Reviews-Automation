@@ -41,6 +41,9 @@ export default function WorkspaceTab() {
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  // One delete at a time, and the box stays open until it's done.
+  const [removing, setRemoving] = useState(false);
+  const removingNow = useRef(false);
   // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
   const [saving, setSaving] = useState(false);
   const running = useRef(false);
@@ -75,6 +78,9 @@ export default function WorkspaceTab() {
   };
 
   const remove = async () => {
+    if (removingNow.current) return;
+    removingNow.current = true;
+    setRemoving(true);
     setDeleteError('');
     try {
       await api.delete(wsPath(workspaceId, ''));
@@ -84,6 +90,9 @@ export default function WorkspaceTab() {
     } catch (err) {
       // Said in the box, where the owner is looking, not behind it at the top of the page.
       setDeleteError((err as Error).message);
+    } finally {
+      removingNow.current = false;
+      setRemoving(false);
     }
   };
 
@@ -128,7 +137,7 @@ export default function WorkspaceTab() {
           </CardContent>
         </Card>
       )}
-      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={removing ? undefined : closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {workspace?.name}?</DialogTitle>
         <DialogContent>
           {deleteError && (
@@ -149,11 +158,13 @@ export default function WorkspaceTab() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDelete}>Cancel</Button>
+          <Button onClick={closeDelete} disabled={removing}>
+            Cancel
+          </Button>
           <Button
             color="error"
             variant="contained"
-            disabled={confirmName !== workspace?.name}
+            disabled={confirmName !== workspace?.name || removing}
             onClick={() => void remove()}
           >
             Delete
