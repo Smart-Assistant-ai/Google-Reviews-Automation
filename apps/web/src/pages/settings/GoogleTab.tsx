@@ -24,6 +24,7 @@ import { api } from '../../api/client';
 import { useGoogleStatus, useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../../api/hooks';
 import LocationPicker from '../../components/LocationPicker';
 import { plural, timeAgo } from '../../components/format';
+import { usePageRestored } from '../../components/pageRestored';
 import { SectionTitle } from '../../components/Page';
 
 export default function GoogleTab() {
@@ -32,6 +33,12 @@ export default function GoogleTab() {
   const { data: status, isLoading } = useGoogleStatus();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  // Back from Google's page can show this one as it was left, with its buttons still greyed out.
+  // It is read again first, as the accounts may have changed since.
+  usePageRestored(() => {
+    setBusy('restore');
+    void refresh().finally(() => setBusy(''));
+  });
   // What a check just found, even when the screen looks the same as before.
   const [notice, setNotice] = useState('');
   const [picking, setPicking] = useState(false);

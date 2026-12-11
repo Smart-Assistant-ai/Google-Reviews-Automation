@@ -28,6 +28,7 @@ import LocationPicker from '../components/LocationPicker';
 import Logo from '../components/Logo';
 import OutboxLink from '../components/OutboxLink';
 import ResendVerificationButton from '../components/ResendVerificationButton';
+import { usePageRestored } from '../components/pageRestored';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 
 const CONNECT_ERRORS: Record<string, string> = {
@@ -47,6 +48,12 @@ export default function Onboarding() {
   const { data: config } = useAuthConfig();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(CONNECT_ERRORS[params.get('error') ?? ''] ?? '');
+  // Back from Google's page can show this one as it was left, with Connect still greyed out. It is
+  // read again first, as the accounts may have changed since.
+  usePageRestored(() => {
+    setBusy(true);
+    void refresh().finally(() => setBusy(false));
+  });
 
   // Google sends the person back to whichever workspace they started from.
   const fromWorkspace = params.get('workspace');

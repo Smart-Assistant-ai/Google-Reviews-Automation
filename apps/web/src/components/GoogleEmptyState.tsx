@@ -4,6 +4,7 @@ import { Alert, Box, Button, Card, CardContent, Snackbar, Stack, Typography } fr
 import { useState } from 'react';
 import { api } from '../api/client';
 import { useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../api/hooks';
+import { usePageRestored } from './pageRestored';
 
 // Shown when a Google sign-in worked but there is nothing to show yet, often because Google is
 // refusing the app's requests, such as an API switched off or a rate limit. Inside a page that
@@ -19,6 +20,13 @@ export default function GoogleEmptyState({
   const refresh = useRefreshWorkspaceData();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  // Back from Google's page can show this one as it was left, with its buttons still greyed out.
+  // "Use another Google account" removes this account before it leaves, so the buttons wait for a
+  // fresh read rather than act on an account that may be gone.
+  usePageRestored(() => {
+    setBusy('restore');
+    void refresh().finally(() => setBusy(''));
+  });
   // When a check finds nothing new the screen stays the same, so this says it did run.
   const [checked, setChecked] = useState(false);
 
