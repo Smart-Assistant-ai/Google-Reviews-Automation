@@ -473,6 +473,9 @@ export async function switchPlan(
   } catch (err) {
     throw isStripeError(err) ? stripeFailed(err, 'Finding the price of a plan') : err;
   }
+  // Stripe puts a line whose price changes back to one of it unless told otherwise, so the
+  // locations connected now go with the new price.
+  const quantity = Math.max(1, await locationCount(workspaceId));
   await changePlan(workspaceId, userId, async (sub) => {
     const item = ourItem(sub);
     if (!item || item.price.id === price) return null;
@@ -484,7 +487,7 @@ export async function switchPlan(
       );
     }
     return stripe().subscriptions.update(sub.id, {
-      items: [{ id: item.id, price }],
+      items: [{ id: item.id, price, quantity }],
       proration_behavior: 'create_prorations',
     });
   });
