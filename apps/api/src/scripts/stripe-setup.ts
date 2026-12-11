@@ -75,7 +75,7 @@ async function findOrCreatePrice(
 }
 
 // Stripe's page keeps the card, the invoices and cancelling. Plans, and monthly or yearly, change
-// in the app, which first checks the plan has room for the team and keeps the location count;
+// in the app, which first checks the plan has enough places for the team and keeps the location count;
 // Stripe's page would do neither.
 const NO_PLAN_CHANGES = { enabled: false } as const;
 
