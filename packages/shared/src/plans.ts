@@ -132,7 +132,7 @@ export function dollars(cents: number): string {
   }).format(cents / 100);
 }
 
-// The cheapest plan with room for this many people.
+// The cheapest plan with places for this many people.
 export function smallestPlanFor(users: number): SelfServePlan | null {
   return SELF_SERVE_PLANS.find((id) => (PLANS[id].users ?? Infinity) >= users) ?? null;
 }
