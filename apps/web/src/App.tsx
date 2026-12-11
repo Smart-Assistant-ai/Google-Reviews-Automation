@@ -14,6 +14,7 @@ import Landing from './pages/Landing';
 import MockGoogle from './pages/MockGoogle';
 import NoWorkspace from './pages/NoWorkspace';
 import Onboarding from './pages/Onboarding';
+import Pricing from './pages/Pricing';
 import Privacy from './pages/Privacy';
 import ResetPassword from './pages/ResetPassword';
 import Settings from './pages/Settings';
@@ -95,6 +96,7 @@ export default function App() {
         }
       />
       <Route path="/" element={<Home />} />
+      <Route path="/pricing" element={<Pricing />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/reset-password" element={<ResetPassword />} />
