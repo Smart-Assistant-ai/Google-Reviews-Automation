@@ -411,10 +411,11 @@ export default function BillingTab() {
 
       <BillingHelp />
 
+      {/* Priced for the locations connected now, which is what the switch charges for. */}
       <ChangePlanDialog
         change={switching}
         current={{ plan: tier, interval: plan?.interval ?? null }}
-        locations={Math.max(1, plan?.quantity ?? billing.locations)}
+        locations={Math.max(1, billing.locations)}
         trialEndsAt={
           trialing ? (details.data?.subscription?.trialEndsAt ?? plan?.renewsAt ?? null) : null
         }
