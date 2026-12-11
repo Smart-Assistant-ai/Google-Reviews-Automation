@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { billingStateSchema } from './billing';
+import { planIdSchema } from './plans';
 import { memberRoleSchema } from './permissions';
 
 // What the hidden super admin page reads. Each schema is also the server's allowlist: a field
@@ -90,6 +91,8 @@ export type AdminOverview = z.infer<typeof adminOverviewResponse>;
 
 export const adminPlanSchema = z.object({
   state: billingStateSchema,
+  // Which plan the workspace pays for. Empty without a subscription.
+  tier: planIdSchema.nullable(),
   subscriptionStatus: z.string().nullable(),
   interval: z.string().nullable(),
   quantity: z.number().nullable(),

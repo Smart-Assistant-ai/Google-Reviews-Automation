@@ -14,6 +14,7 @@ import type {
   AdminWorkspaceDetail,
   AdminWorkspaceList,
 } from '@replypilot/shared';
+import { planIdSchema } from '@replypilot/shared';
 import { env } from '../../config';
 import { notFound } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
@@ -275,6 +276,7 @@ function toWorkspace(ws: WorkspaceRow, now: Date): AdminWorkspace {
     memberCount: ws.members.length,
     plan: {
       state: stateOf({ ...ws, staffOwned }, now),
+      tier: sub?.status ? (planIdSchema.safeParse(sub.plan).data ?? null) : null,
       subscriptionStatus: sub?.status ?? null,
       interval: sub?.interval ?? null,
       quantity: sub?.quantity ?? null,
