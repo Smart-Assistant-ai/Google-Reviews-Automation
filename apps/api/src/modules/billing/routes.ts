@@ -2,6 +2,7 @@ import {
   billingRedirectSchema,
   billingStatusSchema,
   cancelPlanBody,
+  changePlanBody,
   checkoutBody,
   confirmCheckoutBody,
   invoiceListSchema,
@@ -26,6 +27,7 @@ import {
   refreshPlan,
   resumePlan,
   startCheckout,
+  switchPlan,
 } from './service';
 import { stripe, stripeAvailable } from './stripe';
 
@@ -129,6 +131,23 @@ export async function billingRoutes(instance: FastifyInstance): Promise<void> {
     async (request) => {
       const { workspaceId, userId } = currentMember(request);
       await cancelPlan(workspaceId, userId, request.body);
+      return billingStatus(workspaceId);
+    },
+  );
+
+  app.post(
+    '/plan',
+    {
+      config: { access: 'owner', rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: {
+        params: workspaceParams,
+        body: changePlanBody,
+        response: { 200: billingStatusSchema },
+      },
+    },
+    async (request) => {
+      const { workspaceId, userId } = currentMember(request);
+      await switchPlan(workspaceId, userId, request.body.plan, request.body.interval);
       return billingStatus(workspaceId);
     },
   );

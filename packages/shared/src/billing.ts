@@ -105,6 +105,11 @@ export const checkoutBody = z.object({
   plan: selfServePlanSchema.default('small_business'),
   interval: billingIntervalSchema,
 });
+// A move to another plan, or between monthly and yearly, for a workspace that already pays.
+export const changePlanBody = z.object({
+  plan: selfServePlanSchema,
+  interval: billingIntervalSchema,
+});
 export const confirmCheckoutBody = z.object({ sessionId: z.string().min(1).max(255) });
 export const billingRedirectSchema = z.object({ url: z.string().url() });
 
