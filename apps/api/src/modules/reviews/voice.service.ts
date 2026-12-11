@@ -1,7 +1,9 @@
 import type { Voice } from '@replypilot/shared';
 import type { VoiceProfile } from '@prisma/client';
 import { recordAudit } from '../../lib/audit';
+import { HttpError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
+import { planLimits } from '../billing/service';
 import { assertLocationAccess, type MemberContext } from '../workspaces/access';
 import { usingAi } from './draft.service';
 
@@ -25,7 +27,9 @@ const defaults = (workspaceName: string): Voice => ({
   languageMode: 'match',
 });
 
-// A location's own voice wins, otherwise the workspace default, otherwise sensible defaults.
+// A location's own voice wins, otherwise the workspace default, otherwise sensible defaults. On a
+// plan with one voice for every location, a location's own voice is kept but not used, so it comes
+// back if the workspace moves to a bigger plan.
 export async function effectiveVoice(
   workspaceId: string,
   locationId: string | null,
@@ -34,7 +38,9 @@ export async function effectiveVoice(
   const override = locationId
     ? await prisma.voiceProfile.findFirst({ where: { workspaceId, locationId } })
     : null;
-  if (override) return { voice: toVoice(override, workspace.name), isOverride: true };
+  if (override && (await planLimits(workspaceId)).voicePerLocation) {
+    return { voice: toVoice(override, workspace.name), isOverride: true };
+  }
   const fallback = await prisma.voiceProfile.findFirst({
     where: { workspaceId, locationId: null },
   });
@@ -76,6 +82,13 @@ export async function updateLocationVoice(
 ) {
   await assertLocationAccess(member, locationId);
   const { workspaceId } = member;
+  if (!(await planLimits(workspaceId)).voicePerLocation) {
+    throw new HttpError(
+      403,
+      'A voice for each location comes with the Growth and Scale plans. On this plan one voice is used for every location: change it under All locations.',
+      'plan_feature',
+    );
+  }
   const existing = await prisma.voiceProfile.findFirst({ where: { workspaceId, locationId } });
   if (existing) {
     await prisma.voiceProfile.update({ where: { id: existing.id }, data: changes });
