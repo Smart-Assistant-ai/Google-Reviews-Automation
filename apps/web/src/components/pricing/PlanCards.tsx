@@ -155,11 +155,14 @@ export function PublicAction({ plan }: { plan: ShownPlan }) {
 }
 
 // The four plans side by side. `action` gives each card its button, and `badge` a chip by its
-// name; on the public pages every plan starts a trial and the popular plan is marked.
+// name; on the public pages every plan starts a trial and the popular plan is marked. A narrower
+// page, such as Settings, can show fewer plans and set its own columns.
 export default function PlanCards({
   interval,
   locations,
   emails,
+  plans = SHOWN_PLANS,
+  columns = { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
   highlight = POPULAR_PLAN,
   badge,
   action = (plan) => <PublicAction plan={plan} />,
@@ -168,6 +171,9 @@ export default function PlanCards({
   interval: BillingInterval;
   locations: number;
   emails: boolean;
+  plans?: ShownPlan[];
+  // Grid columns at each screen size.
+  columns?: Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string>>;
   highlight?: ShownPlan | null;
   badge?: (plan: ShownPlan) => string | null;
   action?: (plan: ShownPlan) => ReactNode;
@@ -181,10 +187,10 @@ export default function PlanCards({
         display: 'grid',
         gap: 2.5,
         alignItems: 'stretch',
-        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
+        gridTemplateColumns: columns,
       }}
     >
-      {SHOWN_PLANS.map((plan) => {
+      {plans.map((plan) => {
         const marked = plan === highlight;
         const label = chip(plan);
         return (
