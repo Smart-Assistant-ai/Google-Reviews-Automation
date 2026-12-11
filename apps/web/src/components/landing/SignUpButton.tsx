@@ -7,7 +7,13 @@ import { EASE_OUT, noMotion } from './motion';
 
 // The home page's main button. A soft glow sits under it, and on hover its arrow nudges forward and
 // a shine sweeps across. `light` is the white version for a green background.
-export default function SignUpButton({ light = false }: { light?: boolean }) {
+export default function SignUpButton({
+  light = false,
+  label = 'Start free trial',
+}: {
+  light?: boolean;
+  label?: string;
+}) {
   return (
     <Button
       variant="contained"
@@ -52,7 +58,7 @@ export default function SignUpButton({ light = false }: { light?: boolean }) {
         };
       }}
     >
-      Create an account
+      {label}
     </Button>
   );
 }
