@@ -454,6 +454,9 @@ model Subscription {
   checkoutSessionId    String?   @map("checkout_session_id")
   // Stripe's own word: active, trialing, past_due, canceled, unpaid, incomplete...
   status               String?
+  // Which plan the price is for: small_business, growth, scale, custom or early (the single price
+  // sold before plans). Read from the Stripe price each time the subscription is saved.
+  plan                 String?
   interval             String?
   quantity             Int?
   currentPeriodEnd     DateTime? @map("current_period_end") @db.Timestamptz(6)
