@@ -6,10 +6,13 @@ export default function SectionHeading({
   eyebrow,
   title,
   children,
+  level = 'h2',
 }: {
   eyebrow: string;
   title: string;
   children?: ReactNode;
+  // h1 when the section opens its own page.
+  level?: 'h1' | 'h2';
 }) {
   return (
     <Box sx={{ textAlign: 'center', maxWidth: 640, mx: 'auto' }}>
@@ -22,7 +25,7 @@ export default function SectionHeading({
       </Typography>
       <Typography
         variant="h4"
-        component="h2"
+        component={level}
         // Even line lengths, so a title never ends with one word on its own line.
         sx={{ mt: 0.5, fontSize: { xs: '1.75rem', md: '2.25rem' }, textWrap: 'balance' }}
       >
