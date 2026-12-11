@@ -157,7 +157,7 @@ Try it with a test key first, then repeat with the live key at launch:
 3. Set `BILLING_PROVIDER=stripe`, then release as usual (`bash deploy/deploy.sh` applies the migration).
 4. In Stripe's billing settings, turn on Smart Retries and the emails for failed payments, so a failed card is retried and the customer is told.
 
-Switching between monthly and yearly on Stripe's page during the trial keeps the trial: the new plan is first charged when the trial ends. Stripe's own default would end the trial and charge at once, so the app sets this on ReplyPilot's portal settings the first time someone opens Manage billing. Settings made by an older `stripe:setup` are fixed that way too, with nothing to run.
+Plans, and monthly or yearly, change only in the Billing tab, which first checks the plan has room for the team and keeps the location count. `stripe:setup` turns plan changes off on Stripe's page (the customer portal), which keeps the card, invoices and cancelling. A change during the free trial keeps the trial: the new plan is first charged when it ends.
 
 The Billing tab reads the plan's dates, the card, the next charge and the invoice history from Stripe each time it opens, so there is nothing extra to set up or keep in sync. Owners choose and change plan, cancel, and undo a cancellation on the tab itself; the card opens Stripe's page straight on that task. Only invoices for the workspace's own plan are listed (or ones made by hand in the dashboard with the metadata `app=replypilot`), since the Stripe account is shared. The CSV export leaves out the invoice links, which open an invoice for anyone who has them.
 
@@ -165,13 +165,13 @@ The Billing tab reads the plan's dates, the card, the next charge and the invoic
 
 There are four plans, set in `PLANS` in `packages/shared/src/plans.ts`: Small Business, Growth, Scale and Custom. Each has a price for the first location and one for each more location, monthly and yearly, and its own limits: how many people can be in the workspace (members plus invitations still waiting), whether each location can have its own reply voice, and whether the activity log shows. The free trial has everything Scale has. The API enforces the limits; a plan change never removes anyone, it only stops new invitations, and a plan smaller than the team can't be chosen.
 
-The plan is read from the Stripe price (its `plan` metadata, or its lookup key `replypilot_<plan>_<interval>_v2`) every time a subscription is saved, so a change made in the app, on Stripe's page or in the dashboard lands the same way. Owners change plan in the Billing tab, which checks the team fits first. Plans bought on the old single price (`replypilot_month_v1` and `replypilot_year_v1`) show as the Early plan, keep every feature with no user limit, and keep their price until the owner switches.
+The plan is read from the Stripe price (its `plan` metadata, or its lookup key `replypilot_<plan>_<interval>_v2`) every time a subscription is saved, so a change made in the app or in the Stripe dashboard lands the same way. Owners change plan in the Billing tab, which checks the team fits first. Plans bought on the old single price (`replypilot_month_v1` and `replypilot_year_v1`) show as the Early plan, keep every feature with no user limit, and keep their price until the owner switches.
 
 To change a price, change it in `PLANS`, give the plan's prices a new lookup key version in `priceLookupKey` in `apps/api/src/modules/billing/stripe.ts` (keeping the old keys in `ALL_LOOKUP_KEYS`), and run `stripe:setup` again. Existing subscribers stay on the old price until moved. Discount codes, such as a founding-customer rate, are coupons and promotion codes made in the Stripe dashboard; checkout accepts them.
 
 **A Custom deal** is set up by hand in the Stripe dashboard: add a price to the "ReplyPilot Custom" product with the metadata `app=replypilot` and `plan=custom`, then create the subscription on the workspace's customer with the metadata `workspaceId=<the workspace's id>` (Admin shows the id). The webhook brings it into the app. Custom has no user limit.
 
-**Releasing plans to a server that already bills:** deploy as usual (the migration adds `subscriptions.plan` and marks every existing subscription as the Early plan), then run `pnpm --filter @replypilot/api stripe:setup` once with that server's key to make the new products and prices and update the portal settings. Until it runs, choosing a plan says plans aren't set up in Stripe yet.
+**Releasing plans to a server that already bills:** deploy as usual (the migration adds `subscriptions.plan` and marks every existing subscription as the Early plan), then run `pnpm --filter @replypilot/api stripe:setup` once with that server's key to make the new products and prices and turn off plan changes on Stripe's page. Until it runs, choosing a plan says plans aren't set up in Stripe yet.
 
 ## 6. First deploy
 
