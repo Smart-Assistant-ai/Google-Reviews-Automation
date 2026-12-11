@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { selfServePlanSchema } from './plans';
+import { planIdSchema, selfServePlanSchema } from './plans';
 
 // The prices ReplyPilot charges, in US dollars. The Stripe prices are made from these numbers
 // (pnpm --filter @replypilot/api stripe:setup), and the web app shows them, so both say the same.
@@ -53,6 +53,22 @@ export const billingStateSchema = z.enum([
 ]);
 export type BillingState = z.infer<typeof billingStateSchema>;
 
+// What a workspace may do on its plan now. The API enforces it; the app uses it to explain.
+export const planLimitsSchema = z.object({
+  // The plan whose rules apply: the one paid for, or the free trial's. Empty when nothing is
+  // limited: billing is switched off on this server, or ReplyPilot staff own the workspace.
+  plan: planIdSchema.nullable(),
+  // In the free trial, which has every feature of TRIAL_PLAN.
+  trial: z.boolean(),
+  // People allowed, the owner included. Empty for no limit.
+  users: z.number().int().nullable(),
+  // People in the workspace now, counting invitations still waiting.
+  usersInWorkspace: z.number().int(),
+  voicePerLocation: z.boolean(),
+  activityLog: z.boolean(),
+});
+export type PlanLimits = z.infer<typeof planLimitsSchema>;
+
 export const billingStatusSchema = z.object({
   state: billingStateSchema,
   // Whether replies can be drafted and posted.
@@ -65,8 +81,11 @@ export const billingStatusSchema = z.object({
   // billing page date everything in it, so the Billing tab does too. Empty with billing off, or
   // before Stripe has said, and then dates show in the browser's own zone.
   timeZone: z.string().nullable(),
+  limits: planLimitsSchema,
   plan: z
     .object({
+      // Which plan the price is for. Empty only for a plan Stripe hasn't confirmed yet.
+      tier: planIdSchema.nullable(),
       interval: billingIntervalSchema.nullable(),
       // Locations Stripe is charging for. Brought in line with `locations` as soon as they change, or
       // at the next regular check if Stripe could not be reached then.

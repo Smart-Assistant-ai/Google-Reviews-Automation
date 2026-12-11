@@ -6,8 +6,11 @@ import {
   type BillingState,
   type BillingStatus,
   type CancelReason,
+  type PlanLimits,
   type PortalFlow,
   type SelfServePlan,
+  PLANS,
+  planIdSchema,
 } from '@replypilot/shared';
 import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/node';
@@ -20,12 +23,14 @@ import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
+import { limitsFor, peopleInWorkspace } from './limits';
 import {
   ALL_LOOKUP_KEYS,
   APP_TAG,
   accountTimeZone,
   idOf,
   isStripeError,
+  planOfPrice,
   portalConfiguration,
   priceId,
   stripe,
@@ -146,8 +151,10 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
     trialEndsAt: workspace.trialEndsAt?.toISOString() ?? null,
     locations: await locationCount(workspaceId),
     timeZone: billingOn() && stripeAvailable() ? await accountTimeZone() : null,
+    limits: limitsFor(state, sub?.plan, await peopleInWorkspace(workspaceId)),
     plan: sub?.status
       ? {
+          tier: planIdSchema.safeParse(sub.plan).data ?? null,
           interval: sub.interval === 'month' || sub.interval === 'year' ? sub.interval : null,
           quantity: sub.quantity,
           status: sub.status,
@@ -156,6 +163,24 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
         }
       : null,
   };
+}
+
+// What the workspace may do on its plan now, read under the caller's transaction if it has one.
+export async function planLimits(
+  workspaceId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<PlanLimits> {
+  const workspace = await db.workspace.findUnique({
+    where: { id: workspaceId },
+    select: {
+      trialEndsAt: true,
+      subscription: { select: { status: true, plan: true } },
+      ...staffOwnerSelect,
+    },
+  });
+  if (!workspace) throw notFound();
+  const state = stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) });
+  return limitsFor(state, workspace.subscription?.plan, await peopleInWorkspace(workspaceId, db));
 }
 
 // Called before anything that drafts or posts a reply. Reading stays open, and nothing is deleted.
@@ -580,6 +605,7 @@ async function saveSubscription(
   const fields = {
     stripeSubscriptionId: sub.id,
     status: sub.status,
+    plan: planOfPrice(item.price),
     interval: item.price.recurring?.interval ?? null,
     quantity: item.quantity ?? null,
     currentPeriodEnd: new Date(item.current_period_end * 1000),
@@ -608,6 +634,30 @@ async function saveSubscription(
             },
           }
         : { action: 'billing.resumed', workspaceId, actorUserId },
+      db,
+    );
+  }
+  // A move to another plan, or between monthly and yearly, made here or on Stripe's page. Those
+  // made on Stripe's page have nobody to name.
+  if (
+    row?.stripeSubscriptionId === sub.id &&
+    live &&
+    row.plan &&
+    (row.plan !== fields.plan || row.interval !== fields.interval)
+  ) {
+    const name = planIdSchema.safeParse(fields.plan).data;
+    await recordAudit(
+      {
+        action: 'billing.plan_changed',
+        workspaceId,
+        actorUserId,
+        meta: {
+          from: row.plan,
+          plan: fields.plan,
+          interval: fields.interval,
+          to: `${name ? PLANS[name].name : fields.plan}, ${fields.interval === 'year' ? 'yearly' : 'monthly'}`,
+        },
+      },
       db,
     );
   }

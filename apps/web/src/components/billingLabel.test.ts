@@ -9,6 +9,14 @@ const status = (fields: Partial<BillingStatus>): BillingStatus => ({
   trialEndsAt: null,
   locations: 1,
   timeZone: null,
+  limits: {
+    plan: 'scale',
+    trial: true,
+    users: 25,
+    usersInWorkspace: 1,
+    voicePerLocation: true,
+    activityLog: true,
+  },
   plan: null,
   ...fields,
 });
@@ -38,6 +46,7 @@ describe('billingLabel', () => {
       state: 'lapsed',
       canWrite: false,
       plan: {
+        tier: 'growth',
         interval: 'month',
         quantity: 1,
         status: 'canceled',
