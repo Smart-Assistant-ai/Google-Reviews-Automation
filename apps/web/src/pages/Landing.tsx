@@ -1,13 +1,19 @@
+import { PLANS, dollars } from '@replypilot/shared';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import RecordVoiceOverRoundedIcon from '@mui/icons-material/RecordVoiceOverRounded';
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import SentimentSatisfiedAltRoundedIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
+import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import {
   Box,
   Button,
@@ -21,15 +27,17 @@ import {
   useMediaQuery,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import type { MouseEvent, ReactNode } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { useEffect, type MouseEvent, type ReactNode } from 'react';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuthConfig } from '../api/hooks';
 import { brand } from '../theme';
 import PublicLayout from '../components/PublicLayout';
 import ClosingCta from '../components/landing/ClosingCta';
+import Faq, { FAQS } from '../components/landing/Faq';
 import FloatingNote from '../components/landing/FloatingNote';
 import HeroDemo from '../components/landing/HeroDemo';
 import HeroGlow from '../components/landing/HeroGlow';
+import PainPoints from '../components/landing/PainPoints';
 import Reveal from '../components/landing/Reveal';
 import SectionHeading from '../components/landing/SectionHeading';
 import SignUpButton from '../components/landing/SignUpButton';
@@ -42,6 +50,7 @@ import {
   REDUCED_MOTION,
   shimmer,
 } from '../components/landing/motion';
+import PricingSection from '../components/pricing/PricingSection';
 
 // The public home page. Google's verification reads it to learn what the app does, so it says
 // plainly what ReplyPilot does with a connected Business Profile and links the privacy policy.
@@ -62,48 +71,104 @@ const STEPS = [
 
 // Promises the rest of the page backs up, repeated under the hero buttons.
 const PROMISES = [
+  'Free for 14 days, no card needed',
   'You approve every reply',
   "Replies in the reviewer's language",
-  'Disconnect any time',
 ];
 
+// Everything here works today. Planned work is in COMING, and on the plans.
 const FEATURES: { icon: ReactNode; title: string; body: string; needsEmail?: boolean }[] = [
   {
     icon: <InboxRoundedIcon />,
     title: 'One inbox for every location',
-    body: 'Every review in one place, filtered by what still needs a reply.',
+    body: 'Every review from every location in one place, sorted by what still needs a reply.',
   },
   {
     icon: <AutoAwesomeRoundedIcon />,
-    title: 'Drafts you control',
-    body: 'Set your tone and sign-off once. Nothing is posted until you approve it.',
+    title: 'A draft for every review',
+    body: 'Each new review gets a reply written by AI, ready for you to check. Nothing is posted until you approve it.',
+  },
+  {
+    icon: <RecordVoiceOverRoundedIcon />,
+    title: 'Sounds like you',
+    body: 'Set your tone, sign-off and the words to use or avoid, for every location or each one.',
+  },
+  {
+    icon: <TranslateRoundedIcon />,
+    title: "In the reviewer's language",
+    body: 'A review in Spanish gets a reply in Spanish. Or choose to always reply in English.',
+  },
+  {
+    icon: <EditNoteRoundedIcon />,
+    title: 'Rewrite in one click',
+    body: 'Make a draft shorter, more apologetic or more formal, ask for a fresh one, or edit it yourself.',
+  },
+  {
+    icon: <SendRoundedIcon />,
+    title: 'Post to Google in one click',
+    body: 'See when Google publishes your reply, or why it turned it down, without leaving the inbox.',
   },
   {
     icon: <InsightsRoundedIcon />,
-    title: 'See how you are rated',
-    body: 'Average rating over time, weekly review volume and the topics customers mention.',
+    title: 'Ratings and response times',
+    body: 'Your average rating over time, reviews per week, response rate and how fast you reply.',
+  },
+  {
+    icon: <SentimentSatisfiedAltRoundedIcon />,
+    title: 'What customers talk about',
+    body: 'The topics that come up most, and whether people are happy or unhappy about them.',
   },
   {
     icon: <GroupsRoundedIcon />,
     title: 'Work as a team',
-    body: 'Invite colleagues, and choose which locations each person looks after.',
+    body: 'Invite managers and staff, give each the locations they look after, and see who did what.',
     // Invitations go out by email.
     needsEmail: true,
   },
 ];
 
+// Being built now, and shown as such on the plans.
+const COMING = [
+  'Auto-post by star rating',
+  'Review requests by email and SMS',
+  'Review link and QR code',
+  'Monthly AI summary',
+];
+
+// Who it is for: any business with a Google Business Profile.
+const BUSINESSES = [
+  'Restaurants and cafés',
+  'Salons and spas',
+  'Dental and medical clinics',
+  'Home services',
+  'Auto repair',
+  'Shops',
+  'Gyms and studios',
+  'Law and accounting firms',
+];
+
+// A link such as /#pricing, followed from another page, lands on its section once the page is
+// drawn. The browser does this by itself only for a page it loaded.
+function useScrollToHash() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }, [hash]);
+}
+
 export default function Landing() {
   const emails = useAuthConfig().data?.emails === true;
   const features = FEATURES.filter((feature) => emails || !feature.needsEmail);
   const reduced = useMediaQuery(REDUCED_MOTION, { noSsr: true });
-  // Glides down to the steps rather than jumping, unless the visitor prefers less motion. The link
-  // still works as a plain jump if this never runs.
-  const showSteps = (event: MouseEvent<HTMLAnchorElement>) => {
+  useScrollToHash();
+  // Glides down to a section rather than jumping, unless the visitor prefers less motion. The
+  // link still works as a plain jump if this never runs.
+  const glideTo = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    document
-      .getElementById('how-it-works')
-      ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
   };
+  const from = dollars(PLANS.small_business.rates!.month.first);
   return (
     <PublicLayout>
       {/* The glow may spill up behind the header, but is cut off at the sides and the bottom so it
@@ -153,7 +218,7 @@ export default function Landing() {
                     [noMotion]: { '&::after': { animation: 'none', opacity: 0 } },
                   }}
                 />
-                AI reply drafts for Google reviews
+                AI replies for Google reviews · from {from} a month
               </Box>
               <Typography
                 variant="h3"
@@ -211,15 +276,15 @@ export default function Landing() {
                 <Button
                   variant="outlined"
                   size="large"
-                  href="#how-it-works"
-                  onClick={showSteps}
+                  href="#pricing"
+                  onClick={glideTo('pricing')}
                   endIcon={<KeyboardArrowDownRoundedIcon />}
                   sx={{
                     '& .MuiButton-endIcon': { transition: `transform 200ms ${EASE_OUT}` },
                     '&:hover .MuiButton-endIcon': { transform: 'translateY(3px)' },
                   }}
                 >
-                  See how it works
+                  See plans and prices
                 </Button>
               </Stack>
               <Stack
@@ -282,6 +347,52 @@ export default function Landing() {
         </Container>
       </Box>
 
+      <Container maxWidth="lg" component="section" aria-label="Who it is for" sx={{ pb: 2 }}>
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ textAlign: 'center', fontWeight: 600 }}
+        >
+          Made for any business with a Google Business Profile
+        </Typography>
+        <Stack
+          component="ul"
+          direction="row"
+          useFlexGap
+          flexWrap="wrap"
+          justifyContent="center"
+          spacing={1}
+          sx={{ listStyle: 'none', p: 0, m: 0, mt: 2 }}
+        >
+          {BUSINESSES.map((business) => (
+            <Box
+              component="li"
+              key={business}
+              sx={{
+                px: 1.5,
+                py: 0.5,
+                borderRadius: 999,
+                border: 1,
+                borderColor: 'divider',
+                typography: 'body2',
+                color: 'text.secondary',
+              }}
+            >
+              {business}
+            </Box>
+          ))}
+        </Stack>
+      </Container>
+
+      <Container maxWidth="lg" component="section" sx={{ py: { xs: 7, md: 10 } }}>
+        <Reveal>
+          <SectionHeading eyebrow="Sound familiar?" title="Reviews pile up. Time doesn't.">
+            Most owners know they should reply to every review. Here is how ReplyPilot gets it done.
+          </SectionHeading>
+        </Reveal>
+        <PainPoints />
+      </Container>
+
       <Box
         id="how-it-works"
         component="section"
@@ -305,14 +416,19 @@ export default function Landing() {
         </Container>
       </Box>
 
-      <Container maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
+      <Container
+        id="features"
+        maxWidth="lg"
+        component="section"
+        sx={{ py: { xs: 7, md: 10 }, scrollMarginTop: 72 }}
+      >
         <Reveal>
           <SectionHeading eyebrow="Features" title="Everything you need to keep up with reviews" />
         </Reveal>
         <Grid container spacing={3} sx={{ mt: { xs: 2, md: 4 } }}>
           {features.map((feature, i) => (
-            <Grid item xs={12} sm={6} md={12 / features.length} key={feature.title}>
-              <Reveal delay={i * 100} sx={{ height: '100%' }}>
+            <Grid item xs={12} sm={6} md={4} key={feature.title}>
+              <Reveal delay={(i % 3) * 100} sx={{ height: '100%' }}>
                 {/* Lifts on hover, and its icon fills with the brand colour. */}
                 <Card
                   sx={(theme) => ({
@@ -362,6 +478,69 @@ export default function Landing() {
             </Grid>
           ))}
         </Grid>
+        <Stack
+          direction="row"
+          useFlexGap
+          flexWrap="wrap"
+          justifyContent="center"
+          alignItems="center"
+          spacing={1}
+          sx={{ mt: 4 }}
+        >
+          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
+            Coming soon:
+          </Typography>
+          {COMING.map((item) => (
+            <Box
+              key={item}
+              sx={(theme) => ({
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.75,
+                px: 1.25,
+                py: 0.5,
+                borderRadius: 999,
+                border: '1px dashed',
+                borderColor: alpha(theme.palette.primary.main, 0.4),
+                typography: 'body2',
+                color: 'text.secondary',
+              })}
+            >
+              <ScheduleRoundedIcon sx={{ fontSize: 15, color: 'primary.main' }} />
+              {item}
+            </Box>
+          ))}
+        </Stack>
+      </Container>
+
+      <Box
+        id="pricing"
+        component="section"
+        sx={(theme) => ({
+          scrollMarginTop: 72,
+          py: { xs: 7, md: 10 },
+          borderBlock: 1,
+          borderColor: 'divider',
+          background: `linear-gradient(180deg, ${alpha(theme.palette.primary.main, 0.02)}, ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.08 : 0.05)})`,
+        })}
+      >
+        <Container maxWidth="lg">
+          <PricingSection />
+        </Container>
+      </Box>
+
+      <Container
+        id="faq"
+        maxWidth="lg"
+        component="section"
+        sx={{ py: { xs: 7, md: 10 }, scrollMarginTop: 72 }}
+      >
+        <Reveal>
+          <SectionHeading eyebrow="Questions" title="Good to know before you start" />
+        </Reveal>
+        <Box sx={{ mt: { xs: 3, md: 5 } }}>
+          <Faq items={FAQS} />
+        </Box>
 
         <Reveal sx={{ mt: { xs: 6, md: 8 } }}>
           <Card
