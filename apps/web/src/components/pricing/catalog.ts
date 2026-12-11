@@ -211,3 +211,23 @@ export function cardLines(plan: ShownPlan, emails: boolean) {
     soon: lines.filter((line) => !isLive(line, emails)).map(label),
   };
 }
+
+// Everything a plan includes now, the lines from smaller plans too, for a workspace already on it.
+export function planIncludes(plan: ShownPlan, emails: boolean): string[] {
+  return CATALOG.flatMap((group) => group.lines)
+    .filter((line) => has(line.plans[plan]) && line.card?.[plan] !== null && isLive(line, emails))
+    .sort((a, b) => Number(!!b.lead) - Number(!!a.lead))
+    .map((line) => {
+      const cell = line.plans[plan];
+      // The card's words for the plan, or for the first plan that changed them.
+      const own =
+        line.card?.[plan] ??
+        (cell === line.plans.growth ? line.card?.growth : undefined) ??
+        (cell === line.plans.small_business ? line.card?.small_business : undefined);
+      if (own) return own;
+      return typeof cell === 'string' ? `${line.text}: ${cell.toLowerCase()}` : line.text;
+    });
+}
+
+// The early plan, sold before these four, has everything Growth has.
+export const shownPlan = (plan: PlanId): ShownPlan => (plan === 'early' ? 'growth' : plan);
