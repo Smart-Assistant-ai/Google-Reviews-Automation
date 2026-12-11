@@ -1,21 +1,16 @@
-import { PRICING, type BillingInterval } from '@replypilot/shared';
+import { PLANS, SELF_SERVE_PLANS, type BillingInterval, type PlanId } from '@replypilot/shared';
 import Stripe from 'stripe';
 import { env } from '../config';
-import {
-  APP_TAG,
-  PRICE_LOOKUP_KEYS,
-  TRIAL_ON_PLAN_CHANGE,
-  stripe,
-} from '../modules/billing/stripe';
+import { APP_TAG, TRIAL_ON_PLAN_CHANGE, priceLookupKey, stripe } from '../modules/billing/stripe';
 
 // Sets up a Stripe account for ReplyPilot. Run it once with the test key, and once with the live
 // key at launch. Running it again changes nothing that is already there.
 //   pnpm --filter @replypilot/api stripe:setup
 //   pnpm --filter @replypilot/api stripe:setup --webhook-url https://your-domain/api/v1/billing/webhook
 //
-// It makes the ReplyPilot product, a monthly and a yearly price from the numbers in PRICING, and
-// the customer portal settings. With --webhook-url it also adds the webhook endpoint and prints
-// its signing secret, which Stripe shows only once.
+// It makes a product for each plan, with a monthly and a yearly price from the numbers in PLANS, a
+// product for custom deals, and the customer portal settings. With --webhook-url it also adds the
+// webhook endpoint and prints its signing secret, which Stripe shows only once.
 
 const WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
   'checkout.session.completed',
@@ -28,57 +23,85 @@ const WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
   'invoice.payment_failed',
 ];
 
-const cents = (dollars: number) => Math.round(dollars * 100);
+const DESCRIPTIONS: Record<Exclude<PlanId, 'early'>, string> = {
+  small_business: 'AI replies to Google reviews for one owner. Priced by connected location.',
+  growth: 'AI replies to Google reviews for a team of up to 10. Priced by connected location.',
+  scale: 'AI replies to Google reviews for a team of up to 25. Priced by connected location.',
+  custom: 'A price agreed with ReplyPilot. Give each price the metadata plan=custom.',
+};
 
-async function findOrCreateProduct(client: Stripe): Promise<Stripe.Product> {
+// The products made before plans had none of this metadata, so each plan's product is told apart
+// by its plan.
+async function findOrCreateProduct(
+  client: Stripe,
+  plan: Exclude<PlanId, 'early'>,
+): Promise<Stripe.Product> {
   for await (const product of client.products.list({ active: true, limit: 100 })) {
-    if (product.metadata?.app === APP_TAG) return product;
+    if (product.metadata?.app === APP_TAG && product.metadata?.plan === plan) return product;
   }
   return client.products.create({
-    name: 'ReplyPilot',
-    description: 'AI reply drafts for Google reviews, priced by connected location.',
-    metadata: { app: APP_TAG },
+    name: `ReplyPilot ${PLANS[plan].name}`,
+    description: DESCRIPTIONS[plan],
+    metadata: { app: APP_TAG, plan },
   });
 }
 
 async function findOrCreatePrice(
   client: Stripe,
   product: Stripe.Product,
+  plan: (typeof SELF_SERVE_PLANS)[number],
   interval: BillingInterval,
 ): Promise<{ price: Stripe.Price; created: boolean }> {
-  const lookupKey = PRICE_LOOKUP_KEYS[interval];
+  const lookupKey = priceLookupKey(plan, interval);
   const { data } = await client.prices.list({ lookup_keys: [lookupKey], limit: 1 });
   if (data[0]) return { price: data[0], created: false };
-  const months = interval === 'year' ? PRICING.yearlyMonths : 1;
+  const rate = PLANS[plan].rates![interval];
   const price = await client.prices.create({
     product: product.id,
     currency: 'usd',
     lookup_key: lookupKey,
-    nickname: interval === 'year' ? 'ReplyPilot yearly' : 'ReplyPilot monthly',
+    nickname: `ReplyPilot ${PLANS[plan].name} ${interval === 'year' ? 'yearly' : 'monthly'}`,
     recurring: { interval, usage_type: 'licensed' },
     billing_scheme: 'tiered',
     tiers_mode: 'graduated',
-    // Graduated: each location is charged at the rate of the band it falls in.
+    // Graduated: the first location at its own price, every other at the lower one.
     tiers: [
-      { up_to: 1, unit_amount: cents(PRICING.firstLocation * months) },
-      { up_to: PRICING.cutoff, unit_amount: cents(PRICING.upToCutoff * months) },
-      { up_to: 'inf', unit_amount: cents(PRICING.afterCutoff * months) },
+      { up_to: 1, unit_amount: rate.first },
+      { up_to: 'inf', unit_amount: rate.extra },
     ],
-    metadata: { app: APP_TAG },
+    metadata: { app: APP_TAG, plan },
   });
   return { price, created: true };
 }
 
+// Stripe's page can switch between the plans' prices too. The number of locations follows what is
+// connected in the app, and the early price isn't offered, since nothing new is sold on it.
 async function ensurePortal(
   client: Stripe,
-  product: Stripe.Product,
-  prices: Stripe.Price[],
+  plans: { product: Stripe.Product; prices: Stripe.Price[] }[],
 ): Promise<{ id: string; created: boolean }> {
+  const products = plans.map(({ product, prices }) => ({
+    product: product.id,
+    prices: prices.map((price) => price.id),
+  }));
   for await (const config of client.billingPortal.configurations.list({
     active: true,
     limit: 100,
   })) {
-    if (config.metadata?.app === APP_TAG) return { id: config.id, created: false };
+    if (config.metadata?.app !== APP_TAG) continue;
+    // Settings made before plans offered only the early price. They are brought up to date.
+    await client.billingPortal.configurations.update(config.id, {
+      features: {
+        subscription_update: {
+          enabled: true,
+          default_allowed_updates: ['price'],
+          proration_behavior: 'create_prorations',
+          products,
+          trial_update_behavior: TRIAL_ON_PLAN_CHANGE,
+        },
+      },
+    });
+    return { id: config.id, created: false };
   }
   // Stripe wants public links here, so they are left out on a machine without one.
   const links = env.APP_URL.startsWith('https://')
@@ -101,12 +124,11 @@ async function ensurePortal(
           options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'other'],
         },
       },
-      // Monthly and yearly only. The number of locations follows what is connected in the app.
       subscription_update: {
         enabled: true,
         default_allowed_updates: ['price'],
         proration_behavior: 'create_prorations',
-        products: [{ product: product.id, prices: prices.map((price) => price.id) }],
+        products,
         trial_update_behavior: TRIAL_ON_PLAN_CHANGE,
       },
     },
@@ -164,16 +186,22 @@ async function main(): Promise<void> {
   const mode = env.STRIPE_SECRET_KEY?.includes('_live_') ? 'LIVE' : 'test';
   console.log(`Setting up ReplyPilot in Stripe (${mode} mode).`);
 
-  const product = await findOrCreateProduct(client);
-  console.log(`Product: ${product.name} (${product.id})`);
-  const prices: Stripe.Price[] = [];
-  for (const interval of ['month', 'year'] as const) {
-    const { price, created } = await findOrCreatePrice(client, product, interval);
-    prices.push(price);
-    console.log(`${created ? 'Created' : 'Found'} ${interval}ly price ${price.id}`);
+  const plans: { product: Stripe.Product; prices: Stripe.Price[] }[] = [];
+  for (const plan of SELF_SERVE_PLANS) {
+    const product = await findOrCreateProduct(client, plan);
+    console.log(`Product: ${product.name} (${product.id})`);
+    const prices: Stripe.Price[] = [];
+    for (const interval of ['month', 'year'] as const) {
+      const { price, created } = await findOrCreatePrice(client, product, plan, interval);
+      prices.push(price);
+      console.log(`  ${created ? 'Created' : 'Found'} ${interval}ly price ${price.id}`);
+    }
+    plans.push({ product, prices });
   }
-  const portal = await ensurePortal(client, product, prices);
-  console.log(`${portal.created ? 'Created' : 'Found'} customer portal settings ${portal.id}`);
+  const custom = await findOrCreateProduct(client, 'custom');
+  console.log(`Product: ${custom.name} (${custom.id}), for prices agreed by hand`);
+  const portal = await ensurePortal(client, plans);
+  console.log(`${portal.created ? 'Created' : 'Updated'} customer portal settings ${portal.id}`);
   if (webhookUrl) await ensureWebhook(client, webhookUrl);
   console.log('Done. Set BILLING_PROVIDER=stripe in the API .env to switch billing on.');
 }

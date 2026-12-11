@@ -57,7 +57,8 @@ export async function billingRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const member = currentMember(request);
-      const url = await startCheckout(member.workspaceId, member.userId, request.body.interval);
+      const { plan, interval } = request.body;
+      const url = await startCheckout(member.workspaceId, member.userId, plan, interval);
       return { url };
     },
   );

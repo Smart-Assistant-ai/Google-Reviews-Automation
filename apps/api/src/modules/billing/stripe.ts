@@ -1,4 +1,10 @@
-import type { BillingInterval } from '@replypilot/shared';
+import {
+  SELF_SERVE_PLANS,
+  planIdSchema,
+  type BillingInterval,
+  type PlanId,
+  type SelfServePlan,
+} from '@replypilot/shared';
 import * as Sentry from '@sentry/node';
 import Stripe from 'stripe';
 import { env } from '../../config';
@@ -7,16 +13,46 @@ import { waitAtMost } from '../../lib/wait';
 
 // Prices are found by these keys, which `pnpm stripe:setup` gives them. A price change is a new
 // price under a new key; people already subscribed stay on the old one until they are moved.
-export const PRICE_LOOKUP_KEYS: Record<BillingInterval, string> = {
+export const priceLookupKey = (plan: SelfServePlan, interval: BillingInterval) =>
+  `replypilot_${plan}_${interval}_v2`;
+
+// The single price sold before there were plans. Nothing new is sold on it, but plans bought on it
+// carry on, so its keys still mark a subscription as ReplyPilot's.
+export const EARLY_LOOKUP_KEYS: Record<BillingInterval, string> = {
   month: 'replypilot_month_v1',
   year: 'replypilot_year_v1',
 };
+
+// Every key a ReplyPilot price has had.
+export const ALL_LOOKUP_KEYS: string[] = [
+  ...Object.values(EARLY_LOOKUP_KEYS),
+  ...SELF_SERVE_PLANS.flatMap((plan) =>
+    (['month', 'year'] as const).map((interval) => priceLookupKey(plan, interval)),
+  ),
+];
+
+// Which plan a price is for. stripe:setup writes it on each price; a custom deal's price, made by
+// hand, says custom there too. A ReplyPilot price without it is the early single price.
+export function planOfPrice(price: {
+  lookup_key?: string | null;
+  metadata?: Record<string, string> | null;
+}): PlanId {
+  const named = planIdSchema.safeParse(price.metadata?.plan);
+  if (named.success) return named.data;
+  const keyed = SELF_SERVE_PLANS.find((plan) =>
+    (['month', 'year'] as const).some(
+      (interval) => priceLookupKey(plan, interval) === price.lookup_key,
+    ),
+  );
+  return keyed ?? 'early';
+}
 
 // Marks what belongs to ReplyPilot in a Stripe account that other products may share.
 export const APP_TAG = 'replypilot';
 
 let client: Stripe | null = null;
-const priceIds = new Map<BillingInterval, string>();
+// Price ids by lookup key.
+const priceIds = new Map<string, string>();
 // Each price's interval, by id. A Stripe price never changes once made, so it is never forgotten.
 // The lookup itself is kept, so invoices read together ask Stripe about each price only once.
 const priceIntervals = new Map<string, Promise<BillingInterval | null>>();
@@ -77,14 +113,11 @@ export async function accountTimeZone(): Promise<string | null> {
   return zone?.value ?? null;
 }
 
-export async function priceId(interval: BillingInterval): Promise<string> {
-  const known = priceIds.get(interval);
+export async function priceId(plan: SelfServePlan, interval: BillingInterval): Promise<string> {
+  const key = priceLookupKey(plan, interval);
+  const known = priceIds.get(key);
   if (known) return known;
-  const { data } = await stripe().prices.list({
-    lookup_keys: [PRICE_LOOKUP_KEYS[interval]],
-    active: true,
-    limit: 1,
-  });
+  const { data } = await stripe().prices.list({ lookup_keys: [key], active: true, limit: 1 });
   const price = data[0];
   if (!price) {
     throw new HttpError(
@@ -93,7 +126,7 @@ export async function priceId(interval: BillingInterval): Promise<string> {
       'billing_not_set_up',
     );
   }
-  priceIds.set(interval, price.id);
+  priceIds.set(key, price.id);
   return price.id;
 }
 

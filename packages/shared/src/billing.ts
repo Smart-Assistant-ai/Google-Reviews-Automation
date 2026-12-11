@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { selfServePlanSchema } from './plans';
 
 // The prices ReplyPilot charges, in US dollars. The Stripe prices are made from these numbers
 // (pnpm --filter @replypilot/api stripe:setup), and the web app shows them, so both say the same.
@@ -80,7 +81,11 @@ export const billingStatusSchema = z.object({
 });
 export type BillingStatus = z.infer<typeof billingStatusSchema>;
 
-export const checkoutBody = z.object({ interval: billingIntervalSchema });
+// A page opened before there were plans sends no plan, and gets the one closest to what it showed.
+export const checkoutBody = z.object({
+  plan: selfServePlanSchema.default('small_business'),
+  interval: billingIntervalSchema,
+});
 export const confirmCheckoutBody = z.object({ sessionId: z.string().min(1).max(255) });
 export const billingRedirectSchema = z.object({ url: z.string().url() });
 

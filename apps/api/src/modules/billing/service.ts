@@ -7,6 +7,7 @@ import {
   type BillingStatus,
   type CancelReason,
   type PortalFlow,
+  type SelfServePlan,
 } from '@replypilot/shared';
 import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/node';
@@ -20,8 +21,8 @@ import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
 import {
+  ALL_LOOKUP_KEYS,
   APP_TAG,
-  PRICE_LOOKUP_KEYS,
   accountTimeZone,
   idOf,
   isStripeError,
@@ -49,9 +50,9 @@ const customerLock = <T>(customerId: string, work: (tx: Prisma.TransactionClient
 // ReplyPilot's own line on a subscription. A subscription without one belongs to another product
 // sharing the Stripe account, even one on a customer ReplyPilot made.
 export function ourItem(sub: Stripe.Subscription): Stripe.SubscriptionItem | undefined {
-  const keys: string[] = Object.values(PRICE_LOOKUP_KEYS);
   return sub.items.data.find(
-    (item) => item.price.metadata?.app === APP_TAG || keys.includes(item.price.lookup_key ?? ''),
+    (item) =>
+      item.price.metadata?.app === APP_TAG || ALL_LOOKUP_KEYS.includes(item.price.lookup_key ?? ''),
   );
 }
 
@@ -214,6 +215,7 @@ async function ensureCustomer(
 export async function startCheckout(
   workspaceId: string,
   userId: string,
+  plan: SelfServePlan,
   interval: BillingInterval,
 ): Promise<string> {
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
@@ -247,7 +249,7 @@ export async function startCheckout(
         .checkout.sessions.expire(open.checkoutSessionId)
         .catch(() => undefined);
     }
-    const price = await priceId(interval);
+    const price = await priceId(plan, interval);
     const quantity = Math.max(1, await locationCount(workspaceId, tx));
     // Choosing a plan during the trial doesn't cut it short: the first charge waits for its end.
     // Stripe can't hold it for less than two days, so a plan chosen in the trial's last two days
@@ -286,7 +288,7 @@ export async function startCheckout(
         action: 'billing.checkout_started',
         workspaceId,
         actorUserId: userId,
-        meta: { interval, quantity },
+        meta: { plan, interval, quantity },
       },
       tx,
     );
