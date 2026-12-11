@@ -26,6 +26,7 @@ import { HttpError } from '../../lib/errors';
 import { currentAuth, currentMember } from '../../plugins/access';
 import { emailEnabled } from '../../providers/email';
 import { me } from '../auth/service';
+import { planLimits } from '../billing/service';
 import * as invitations from './invitations';
 import * as workspaces from './service';
 
@@ -227,9 +228,18 @@ export async function workspaceRoutes(instance: FastifyInstance): Promise<void> 
         response: { 200: activityResponse },
       },
     },
-    async (request) => ({
-      items: await workspaces.listActivity(currentMember(request), request.query.limit),
-    }),
+    async (request) => {
+      const member = currentMember(request);
+      // ReplyPilot support still sees it, to help a customer on any plan.
+      if (!member.superAdmin && !(await planLimits(member.workspaceId)).activityLog) {
+        throw new HttpError(
+          403,
+          'The activity log comes with the Growth and Scale plans.',
+          'plan_feature',
+        );
+      }
+      return { items: await workspaces.listActivity(member, request.query.limit) };
+    },
   );
 }
 
