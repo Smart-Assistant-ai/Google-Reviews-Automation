@@ -1,3 +1,4 @@
+import { PRICING } from '@replypilot/shared';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import { Box, Container, Stack, Typography } from '@mui/material';
 import { brand } from '../../theme';
@@ -68,7 +69,8 @@ export default function ClosingCta() {
             </Typography>
             <Typography sx={{ mt: 1.5, mx: 'auto', maxWidth: 560, opacity: 0.88 }}>
               Connect your Google Business Profile and ReplyPilot drafts a reply to each new review.
-              Nothing is posted until you approve it.
+              Nothing is posted until you approve it. Free for {PRICING.trialDays} days, no card
+              needed.
             </Typography>
             <Box sx={{ mt: 4 }}>
               <SignUpButton light />
