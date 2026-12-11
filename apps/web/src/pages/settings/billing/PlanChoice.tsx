@@ -3,11 +3,12 @@ import {
   PLANS,
   POPULAR_PLAN,
   SALES_EMAIL,
+  SELF_SERVE_PLANS,
   type BillingInterval,
   type BillingStatus,
   type SelfServePlan,
 } from '@replypilot/shared';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useAuthConfig } from '../../../api/hooks';
 import { plural } from '../../../components/format';
@@ -119,6 +120,9 @@ export default function PlanChoice({
         interval={period}
         locations={locations}
         emails={emails}
+        plans={SELF_SERVE_PLANS.slice()}
+        // Settings is narrower than the public pages, so three plans fit a row only on wide screens.
+        columns={{ xs: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }}
         highlight={current === 'early' ? null : (current ?? POPULAR_PLAN)}
         badge={(id) =>
           id === current ? 'Your plan' : !current && id === POPULAR_PLAN ? 'Most popular' : null
@@ -126,6 +130,28 @@ export default function PlanChoice({
         action={action}
         note={note}
       />
+      <Card variant="outlined">
+        <CardContent
+          sx={{
+            display: 'flex',
+            flexDirection: { xs: 'column', sm: 'row' },
+            alignItems: { xs: 'flex-start', sm: 'center' },
+            gap: 2,
+            '&:last-child': { pb: 2 },
+          }}
+        >
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="subtitle1" component="h3">
+              {PLANS.custom.name}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {PLANS.custom.forWho} Your own price, contract and invoices, users to fit your team,
+              and a dedicated account manager.
+            </Typography>
+          </Box>
+          <Box sx={{ flexShrink: 0 }}>{action('custom')}</Box>
+        </CardContent>
+      </Card>
       {!live && (
         <Typography variant="caption" color="text.secondary">
           You pay on Stripe&apos;s secure page, which stays open for {CHECKOUT_OPEN_MINUTES}{' '}
