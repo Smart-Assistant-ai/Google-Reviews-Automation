@@ -1,7 +1,7 @@
 import { PLANS, SELF_SERVE_PLANS, type BillingInterval, type PlanId } from '@replypilot/shared';
 import Stripe from 'stripe';
 import { env } from '../config';
-import { APP_TAG, TRIAL_ON_PLAN_CHANGE, priceLookupKey, stripe } from '../modules/billing/stripe';
+import { APP_TAG, priceLookupKey, stripe } from '../modules/billing/stripe';
 
 // Sets up a Stripe account for ReplyPilot. Run it once with the test key, and once with the live
 // key at launch. Running it again changes nothing that is already there.
@@ -74,33 +74,24 @@ async function findOrCreatePrice(
   return { price, created: true };
 }
 
-// Stripe's page can switch between the plans' prices too. The number of locations follows what is
-// connected in the app, and the early price isn't offered, since nothing new is sold on it.
-async function ensurePortal(
-  client: Stripe,
-  plans: { product: Stripe.Product; prices: Stripe.Price[] }[],
-): Promise<{ id: string; created: boolean }> {
-  const products = plans.map(({ product, prices }) => ({
-    product: product.id,
-    prices: prices.map((price) => price.id),
-  }));
+// Stripe's page keeps the card, the invoices and cancelling. Plans, and monthly or yearly, change
+// in the app, which first checks the plan has room for the team and keeps the location count;
+// Stripe's page would do neither.
+const NO_PLAN_CHANGES = { enabled: false } as const;
+
+async function ensurePortal(client: Stripe): Promise<{ id: string; created: boolean }> {
   for await (const config of client.billingPortal.configurations.list({
     active: true,
     limit: 100,
   })) {
     if (config.metadata?.app !== APP_TAG) continue;
-    // Settings made before plans offered only the early price. They are brought up to date.
-    await client.billingPortal.configurations.update(config.id, {
-      features: {
-        subscription_update: {
-          enabled: true,
-          default_allowed_updates: ['price'],
-          proration_behavior: 'create_prorations',
-          products,
-          trial_update_behavior: TRIAL_ON_PLAN_CHANGE,
-        },
-      },
-    });
+    // Settings made before plans let Stripe's page switch between monthly and yearly. That is
+    // turned off, so every change goes through the app.
+    if (config.features?.subscription_update?.enabled) {
+      await client.billingPortal.configurations.update(config.id, {
+        features: { subscription_update: NO_PLAN_CHANGES },
+      });
+    }
     return { id: config.id, created: false };
   }
   // Stripe wants public links here, so they are left out on a machine without one.
@@ -124,13 +115,7 @@ async function ensurePortal(
           options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'other'],
         },
       },
-      subscription_update: {
-        enabled: true,
-        default_allowed_updates: ['price'],
-        proration_behavior: 'create_prorations',
-        products,
-        trial_update_behavior: TRIAL_ON_PLAN_CHANGE,
-      },
+      subscription_update: NO_PLAN_CHANGES,
     },
     metadata: { app: APP_TAG },
   });
@@ -186,22 +171,18 @@ async function main(): Promise<void> {
   const mode = env.STRIPE_SECRET_KEY?.includes('_live_') ? 'LIVE' : 'test';
   console.log(`Setting up ReplyPilot in Stripe (${mode} mode).`);
 
-  const plans: { product: Stripe.Product; prices: Stripe.Price[] }[] = [];
   for (const plan of SELF_SERVE_PLANS) {
     const product = await findOrCreateProduct(client, plan);
     console.log(`Product: ${product.name} (${product.id})`);
-    const prices: Stripe.Price[] = [];
     for (const interval of ['month', 'year'] as const) {
       const { price, created } = await findOrCreatePrice(client, product, plan, interval);
-      prices.push(price);
       console.log(`  ${created ? 'Created' : 'Found'} ${interval}ly price ${price.id}`);
     }
-    plans.push({ product, prices });
   }
   const custom = await findOrCreateProduct(client, 'custom');
   console.log(`Product: ${custom.name} (${custom.id}), for prices agreed by hand`);
-  const portal = await ensurePortal(client, plans);
-  console.log(`${portal.created ? 'Created' : 'Updated'} customer portal settings ${portal.id}`);
+  const portal = await ensurePortal(client);
+  console.log(`${portal.created ? 'Created' : 'Found'} customer portal settings ${portal.id}`);
   if (webhookUrl) await ensureWebhook(client, webhookUrl);
   console.log('Done. Set BILLING_PROVIDER=stripe in the API .env to switch billing on.');
 }
