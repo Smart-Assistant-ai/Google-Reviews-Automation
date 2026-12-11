@@ -303,7 +303,10 @@ export default function TeamTab() {
           <SectionTitle sx={{ flex: 1 }}>Team</SectionTitle>
           {isAdmin && allowed !== null && (
             <Typography variant="caption" color="text.secondary" sx={{ mr: 1.5 }}>
-              {people} of {allowed} {allowed === 1 ? 'user' : 'users'}
+              {/* A team bigger than its plan, after a move to a smaller one, keeps everyone. */}
+              {people > allowed
+                ? `${people} people, ${allowed} on this plan`
+                : `${people} of ${allowed} ${allowed === 1 ? 'user' : 'users'}`}
             </Typography>
           )}
           {isAdmin && (
