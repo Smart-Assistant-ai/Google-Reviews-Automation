@@ -309,6 +309,28 @@ describe('changing plan', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("refuses to switch a plan whose price it doesn't recognise, rather than saying it did", async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'custom');
+    const sub = subscription(owner.workspaceId, 'custom');
+    // A custom price made by hand without ReplyPilot's metadata or lookup key.
+    sub.items.data[0]!.price = {
+      id: 'price_by_hand',
+      lookup_key: null as unknown as string,
+      metadata: {} as never,
+      recurring: { interval: 'month' },
+    };
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(sub as never);
+    const update = vi.spyOn(fake.subscriptions, 'update');
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'growth',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'plan_not_changeable' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('needs a plan to change', async () => {
     const owner = await signup(app);
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
