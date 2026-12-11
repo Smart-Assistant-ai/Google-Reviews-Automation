@@ -157,7 +157,7 @@ Try it with a test key first, then repeat with the live key at launch:
 3. Set `BILLING_PROVIDER=stripe`, then release as usual (`bash deploy/deploy.sh` applies the migration).
 4. In Stripe's billing settings, turn on Smart Retries and the emails for failed payments, so a failed card is retried and the customer is told.
 
-Plans, and monthly or yearly, change only in the Billing tab, which first checks the plan has room for the team and keeps the location count. `stripe:setup` turns plan changes off on Stripe's page (the customer portal), which keeps the card, invoices and cancelling. A change during the free trial keeps the trial: the new plan is first charged when it ends.
+Plans, and monthly or yearly, change only in the Billing tab, which first checks the plan has enough places for the team and keeps the location count. `stripe:setup` turns plan changes off on Stripe's page (the customer portal), which keeps the card, invoices and cancelling. A change during the free trial keeps the trial: the new plan is first charged when it ends.
 
 The Billing tab reads the plan's dates, the card, the next charge and the invoice history from Stripe each time it opens, so there is nothing extra to set up or keep in sync. Owners choose and change plan, cancel, and undo a cancellation on the tab itself; the card opens Stripe's page straight on that task. Only invoices for the workspace's own plan are listed (or ones made by hand in the dashboard with the metadata `app=replypilot`), since the Stripe account is shared. The CSV export leaves out the invoice links, which open an invoice for anyone who has them.
 
