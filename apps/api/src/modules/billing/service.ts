@@ -23,7 +23,7 @@ import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
-import { limitsFor, peopleInWorkspace } from './limits';
+import { assertPlanFits, limitsFor, peopleInWorkspace } from './limits';
 import {
   ALL_LOOKUP_KEYS,
   APP_TAG,
@@ -261,6 +261,7 @@ export async function startCheckout(
         'already_subscribed',
       );
     }
+    assertPlanFits(plan, await peopleInWorkspace(workspaceId, tx));
     const customer = await ensureCustomer(tx, workspaceId, userId);
     // Only one checkout open at a time: one left open in another tab would otherwise let the owner
     // pay twice and end up with two subscriptions. Stripe refuses to expire a finished or already
@@ -450,6 +451,41 @@ export async function cancelPlan(
             },
           }
         : {}),
+    });
+  });
+}
+
+// Moves a live plan to another plan, or between monthly and yearly. It happens here rather than on
+// Stripe's page so a plan too small for the team is refused first. The difference is prorated to
+// the day, like a change of locations; a switch between monthly and yearly is charged at once,
+// less what is left of the time already paid. During the free trial nothing is charged until it
+// ends.
+export async function switchPlan(
+  workspaceId: string,
+  userId: string,
+  plan: SelfServePlan,
+  interval: BillingInterval,
+): Promise<void> {
+  assertPlanFits(plan, await peopleInWorkspace(workspaceId));
+  let price: string;
+  try {
+    price = await priceId(plan, interval);
+  } catch (err) {
+    throw isStripeError(err) ? stripeFailed(err, 'Finding the price of a plan') : err;
+  }
+  await changePlan(workspaceId, userId, async (sub) => {
+    const item = ourItem(sub);
+    if (!item || item.price.id === price) return null;
+    if (sub.status === 'past_due') {
+      throw new HttpError(
+        409,
+        "The last payment didn't go through. Update the card first, then change the plan.",
+        'past_due',
+      );
+    }
+    return stripe().subscriptions.update(sub.id, {
+      items: [{ id: item.id, price }],
+      proration_behavior: 'create_prorations',
     });
   });
 }
