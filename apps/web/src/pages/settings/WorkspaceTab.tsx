@@ -40,6 +40,12 @@ export default function WorkspaceTab() {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  // One delete at a time. The box can still be closed while it waits, as a lost answer would
+  // otherwise keep it open for good.
+  const [removing, setRemoving] = useState(false);
+  const removingNow = useRef(false);
+  const deleteOpen = useRef(false);
   // Quick clicks on Save each sent the rename and each showed in Activity, so it saves once at a time.
   const [saving, setSaving] = useState(false);
   const running = useRef(false);
@@ -66,15 +72,38 @@ export default function WorkspaceTab() {
     }
   };
 
+  const openDelete = () => {
+    deleteOpen.current = true;
+    setDeleting(true);
+  };
+
+  // Closing the box forgets what was typed in it, so it opens empty next time.
+  const closeDelete = () => {
+    deleteOpen.current = false;
+    setDeleting(false);
+    setConfirmName('');
+    setDeleteError('');
+  };
+
   const remove = async () => {
-    setError('');
+    if (removingNow.current) return;
+    removingNow.current = true;
+    setRemoving(true);
+    setDeleteError('');
     try {
       await api.delete(wsPath(workspaceId, ''));
       await reload();
-      setDeleting(false);
+      closeDelete();
       navigate('/');
     } catch (err) {
-      setError((err as Error).message);
+      // Said in the box, where the owner is looking, not behind it at the top of the page. If the
+      // box was closed meanwhile, the top of the page is where it can be seen.
+      const message = (err as Error).message;
+      if (deleteOpen.current) setDeleteError(message);
+      else setError(message);
+    } finally {
+      removingNow.current = false;
+      setRemoving(false);
     }
   };
 
@@ -112,16 +141,21 @@ export default function WorkspaceTab() {
                 already on Google stay there.
                 {plan && ` ${plan} is cancelled too, so the card isn't charged again.`}
               </Typography>
-              <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+              <Button color="error" variant="outlined" onClick={openDelete}>
                 Delete workspace
               </Button>
             </Stack>
           </CardContent>
         </Card>
       )}
-      <Dialog open={deleting} onClose={() => setDeleting(false)} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {workspace?.name}?</DialogTitle>
         <DialogContent>
+          {deleteError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {deleteError}
+            </Alert>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             This can&apos;t be undone.
             {plan && ` ${plan} is cancelled at once, with no refund for time already paid.`} Type
@@ -135,11 +169,11 @@ export default function WorkspaceTab() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleting(false)}>Cancel</Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
-            disabled={confirmName !== workspace?.name}
+            disabled={confirmName !== workspace?.name || removing}
             onClick={() => void remove()}
           >
             Delete

@@ -24,6 +24,9 @@ export default function AccountTab() {
   const [newPassword, setNewPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  // The box can be closed while a delete waits, as a lost answer would otherwise keep it open.
+  const deleteOpen = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   // One change at a time. A second click while the first was saving sent the same old password
@@ -49,6 +52,40 @@ export default function AccountTab() {
     } catch (err) {
       setError((err as Error).message);
       return false;
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  const openDelete = () => {
+    deleteOpen.current = true;
+    setDeleting(true);
+  };
+
+  // Closing the box forgets the password typed in it, so it opens empty next time.
+  const closeDelete = () => {
+    deleteOpen.current = false;
+    setDeleting(false);
+    setDeletePassword('');
+    setDeleteError('');
+  };
+
+  // A wrong password keeps the box open and says so there. Closing it put the message at the top
+  // of the page, out of sight, so it looked as if nothing had happened.
+  const deleteAccount = async () => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await api.delete('/auth/me', { password: deletePassword || undefined });
+      endSession();
+    } catch (err) {
+      // If the box was closed meanwhile, the top of the page is where it can be seen.
+      const message = (err as Error).message;
+      if (deleteOpen.current) setDeleteError(message);
+      else setError(message);
     } finally {
       running.current = false;
       setBusy(false);
@@ -167,16 +204,21 @@ export default function AccountTab() {
               Removes your details. If you own a workspace with other people in it, transfer it
               first.
             </Typography>
-            <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+            <Button color="error" variant="outlined" onClick={openDelete}>
               Delete account
             </Button>
           </Stack>
         </CardContent>
       </Card>
 
-      <Dialog open={deleting} onClose={() => setDeleting(false)} maxWidth="xs" fullWidth>
+      <Dialog open={deleting} onClose={closeDelete} maxWidth="xs" fullWidth>
         <DialogTitle>Delete your account?</DialogTitle>
         <DialogContent>
+          {deleteError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {deleteError}
+            </Alert>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             This can&apos;t be undone.
           </Typography>
@@ -191,20 +233,12 @@ export default function AccountTab() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleting(false)}>Cancel</Button>
+          <Button onClick={closeDelete}>Cancel</Button>
           <Button
             color="error"
             variant="contained"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () => api.delete('/auth/me', { password: deletePassword || undefined }),
-                '',
-              ).then((ok) => {
-                setDeleting(false);
-                if (ok) endSession();
-              })
-            }
+            disabled={busy || (!!hasPassword && !deletePassword)}
+            onClick={() => void deleteAccount()}
           >
             Delete account
           </Button>
