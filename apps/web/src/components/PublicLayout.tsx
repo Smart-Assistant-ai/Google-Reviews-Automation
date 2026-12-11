@@ -9,15 +9,28 @@ import {
   useScrollTrigger,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import type { ReactNode } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { useEffect, type ReactNode } from 'react';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { COMPANY, CONTACT_EMAIL } from '../legal';
+import { PAGE_TITLES } from '../pageTitles';
 import Logo from './Logo';
 
-// The pages anyone can read without an account: the home page, the privacy policy and the terms.
+// Sections of the home page, and the pricing page, linked from the header on wider screens.
+const NAV = [
+  { label: 'Features', to: '/#features' },
+  { label: 'Pricing', to: '/pricing' },
+  { label: 'Questions', to: '/#faq' },
+];
+
+// The pages anyone can read without an account: the home page, pricing, the privacy policy and the
+// terms.
 export default function PublicLayout({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = PAGE_TITLES[pathname] ?? 'ReplyPilot';
+  }, [pathname]);
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -49,6 +62,25 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           >
             <Logo />
           </Link>
+          <Stack
+            component="nav"
+            aria-label="Main"
+            direction="row"
+            spacing={0.5}
+            sx={{ display: { xs: 'none', md: 'flex' } }}
+          >
+            {NAV.map((item) => (
+              <Button
+                key={item.to}
+                component={RouterLink}
+                to={item.to}
+                color="inherit"
+                sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </Stack>
           <Stack direction="row" spacing={1}>
             {session ? (
               <Button variant="contained" component={RouterLink} to="/inbox">
@@ -60,7 +92,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                   Log in
                 </Button>
                 <Button variant="contained" component={RouterLink} to="/signup">
-                  Create account
+                  Start free trial
                 </Button>
               </>
             )}
@@ -99,6 +131,9 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             '& a:hover': { color: 'primary.main' },
           }}
         >
+          <Link component={RouterLink} to="/pricing" variant="body2" color="text.secondary">
+            Pricing
+          </Link>
           <Link component={RouterLink} to="/privacy" variant="body2" color="text.secondary">
             Privacy policy
           </Link>
