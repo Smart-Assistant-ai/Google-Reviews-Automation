@@ -1,0 +1,388 @@
+import type { FastifyInstance } from 'fastify';
+import Stripe from 'stripe';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../src/config';
+import { prisma } from '../../src/lib/prisma';
+import { grantSuperAdmin } from '../../src/modules/admin/super-admins';
+import { setStripeClient } from '../../src/modules/billing/stripe';
+import { signup, testApp, tokenFromEmail, uniqueEmail, type TestUser } from '../helpers/app';
+import { resetDb } from '../helpers/db';
+import { addLocation } from '../helpers/seed-location';
+
+// The four plans: what each one allows, and how a workspace moves between them. Stripe's network
+// calls are stubbed, as in billing.test.ts.
+const DAY = 24 * 60 * 60 * 1000;
+
+let app: FastifyInstance;
+let fake: Stripe;
+
+beforeAll(async () => {
+  app = await testApp();
+});
+afterAll(() => app.close());
+beforeEach(async () => {
+  await resetDb();
+  env.SIGNUP_MODE = 'open';
+  env.BILLING_PROVIDER = 'stripe';
+  fake = new Stripe('sk_test_not_a_real_key');
+  setStripeClient(fake);
+  // Each price's id is its lookup key, so a test can see which one was used.
+  vi.spyOn(fake.prices, 'list').mockImplementation(((params: { lookup_keys: string[] }) =>
+    Promise.resolve({ data: [{ id: `price_${params.lookup_keys[0]}` }] })) as never);
+  vi.spyOn(fake.checkout.sessions, 'expire').mockResolvedValue({} as never);
+  vi.spyOn(fake.accounts, 'retrieveCurrent').mockResolvedValue({
+    settings: { dashboard: { timezone: 'America/Los_Angeles' } },
+  } as never);
+});
+afterEach(() => {
+  env.BILLING_PROVIDER = 'off';
+  setStripeClient(null);
+  vi.restoreAllMocks();
+});
+
+const call = (
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  user?: TestUser,
+  payload?: object,
+) => app.inject({ method, url: `/api/v1${url}`, headers: user?.headers, payload });
+
+const status = async (user: TestUser) =>
+  (await call('GET', `/workspaces/${user.workspaceId}/billing`, user)).json();
+
+const invite = (owner: TestUser, email = uniqueEmail('member')) =>
+  call('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, { email, role: 'member' });
+
+// A workspace paying for a plan, as our copy has it once Stripe has confirmed it.
+const onPlan = (workspaceId: string, plan: string, interval = 'month') =>
+  prisma.subscription.create({
+    data: {
+      workspaceId,
+      stripeCustomerId: `cus_${workspaceId.slice(0, 8)}`,
+      stripeSubscriptionId: 'sub_1',
+      status: 'active',
+      plan,
+      interval,
+      quantity: 1,
+      currentPeriodEnd: new Date(Date.now() + 30 * DAY),
+    },
+  });
+
+// A subscription as Stripe returns it, on one plan's price.
+function subscription(workspaceId: string, plan: string, interval: 'month' | 'year' = 'month') {
+  return {
+    id: 'sub_1',
+    object: 'subscription',
+    customer: `cus_${workspaceId.slice(0, 8)}`,
+    status: 'active',
+    metadata: { workspaceId },
+    cancel_at_period_end: false,
+    cancel_at: null,
+    items: {
+      data: [
+        {
+          id: 'si_1',
+          quantity: 1,
+          current_period_end: Math.floor((Date.now() + 30 * DAY) / 1000),
+          price: {
+            id: `price_replypilot_${plan}_${interval}_v2`,
+            lookup_key: `replypilot_${plan}_${interval}_v2`,
+            metadata: { app: 'replypilot', plan },
+            recurring: { interval },
+          },
+        },
+      ],
+    },
+  };
+}
+
+describe('what a plan allows', () => {
+  it('gives the free trial every Scale feature', async () => {
+    const owner = await signup(app);
+    expect((await status(owner)).limits).toEqual({
+      plan: 'scale',
+      trial: true,
+      users: 25,
+      usersInWorkspace: 1,
+      voicePerLocation: true,
+      activityLog: true,
+    });
+  });
+
+  it('limits nothing while billing is switched off, as before plans', async () => {
+    env.BILLING_PROVIDER = 'off';
+    const owner = await signup(app);
+    expect((await status(owner)).limits).toMatchObject({
+      plan: null,
+      users: null,
+      voicePerLocation: true,
+      activityLog: true,
+    });
+  });
+
+  it('follows the plan paid for, and names it', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'small_business');
+    const billing = await status(owner);
+    expect(billing.plan.tier).toBe('small_business');
+    expect(billing.limits).toMatchObject({
+      plan: 'small_business',
+      trial: false,
+      users: 1,
+      voicePerLocation: false,
+      activityLog: false,
+    });
+  });
+
+  it('keeps everything a plan bought on the early price had', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'early');
+    expect((await status(owner)).limits).toMatchObject({ plan: 'early', users: null });
+  });
+
+  it('limits nothing in a workspace ReplyPilot staff own', async () => {
+    const owner = await signup(app);
+    await grantSuperAdmin(owner.email);
+    expect((await status(owner)).limits).toMatchObject({ plan: null, users: null });
+  });
+});
+
+describe('the user limit', () => {
+  it('stops invitations once every place is taken, counting ones still waiting', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'small_business');
+    const res = await invite(owner);
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ error: { code: 'plan_limit' } });
+    expect(res.json().error.message).toContain('Move to Growth');
+  });
+
+  it('counts invitations still waiting as places taken', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'growth');
+    for (let i = 0; i < 9; i += 1) expect((await invite(owner)).statusCode).toBe(200);
+    expect((await status(owner)).limits.usersInWorkspace).toBe(10);
+    const full = await invite(owner);
+    expect(full.statusCode).toBe(403);
+    expect(full.json().error.message).toContain('Move to Scale');
+  });
+
+  it('lets the free trial invite a team', async () => {
+    const owner = await signup(app);
+    expect((await invite(owner)).statusCode).toBe(200);
+  });
+
+  it('refuses checkout for a plan smaller than the team', async () => {
+    const owner = await signup(app);
+    await invite(owner);
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
+      plan: 'small_business',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'plan_too_small' } });
+    expect(res.json().error.message).toContain('Remove one');
+  });
+});
+
+describe('choosing a plan', () => {
+  it("opens checkout on the chosen plan's price", async () => {
+    const owner = await signup(app);
+    await addLocation(owner.workspaceId);
+    vi.spyOn(fake.customers, 'create').mockResolvedValue({ id: 'cus_1' } as never);
+    const createSession = vi
+      .spyOn(fake.checkout.sessions, 'create')
+      .mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' } as never);
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
+      plan: 'scale',
+      interval: 'year',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(createSession.mock.calls[0]![0]).toMatchObject({
+      line_items: [{ price: 'price_replypilot_scale_year_v2', quantity: 1 }],
+    });
+  });
+
+  it('opens Small Business for a page sent before there were plans', async () => {
+    const owner = await signup(app);
+    vi.spyOn(fake.customers, 'create').mockResolvedValue({ id: 'cus_1' } as never);
+    const createSession = vi
+      .spyOn(fake.checkout.sessions, 'create')
+      .mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' } as never);
+    await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
+      interval: 'month',
+    });
+    expect(createSession.mock.calls[0]![0]).toMatchObject({
+      line_items: [{ price: 'price_replypilot_small_business_month_v2' }],
+    });
+  });
+
+  it("refuses a plan that can't be chosen in the app", async () => {
+    const owner = await signup(app);
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
+      plan: 'custom',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('changing plan', () => {
+  it('moves the subscription to the new price, prorated, and logs who did it', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'small_business');
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription(owner.workspaceId, 'small_business') as never,
+    );
+    const update = vi
+      .spyOn(fake.subscriptions, 'update')
+      .mockResolvedValue(subscription(owner.workspaceId, 'growth', 'year') as never);
+
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'growth',
+      interval: 'year',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(update.mock.calls[0]).toEqual([
+      'sub_1',
+      {
+        items: [{ id: 'si_1', price: 'price_replypilot_growth_year_v2' }],
+        proration_behavior: 'create_prorations',
+      },
+    ]);
+    expect(res.json().plan).toMatchObject({ tier: 'growth', interval: 'year' });
+    expect(res.json().limits).toMatchObject({ plan: 'growth', users: 10 });
+
+    const logged = await prisma.auditLog.findFirst({ where: { action: 'billing.plan_changed' } });
+    expect(logged).toMatchObject({
+      actorUserId: owner.id,
+      meta: { from: 'small_business', plan: 'growth', interval: 'year', to: 'Growth, yearly' },
+    });
+  });
+
+  it('changes nothing when the plan chosen is the one it has', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'growth');
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription(owner.workspaceId, 'growth') as never,
+    );
+    const update = vi.spyOn(fake.subscriptions, 'update');
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'growth',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a plan smaller than the team, before asking Stripe', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'growth');
+    await invite(owner);
+    const retrieve = vi.spyOn(fake.subscriptions, 'retrieve');
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'small_business',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'plan_too_small' } });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  it('waits for a failed payment to be settled first', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'growth');
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue({
+      ...subscription(owner.workspaceId, 'growth'),
+      status: 'past_due',
+    } as never);
+    const update = vi.spyOn(fake.subscriptions, 'update');
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'scale',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'past_due' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('needs a plan to change', async () => {
+    const owner = await signup(app);
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'growth',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'no_plan' } });
+  });
+
+  it('is for the owner only', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'growth');
+    const email = uniqueEmail('admin');
+    await call('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
+      email,
+      role: 'admin',
+    });
+    const admin = await signup(app, { email, inviteToken: tokenFromEmail(email, '/invite') });
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, admin, {
+      plan: 'scale',
+      interval: 'month',
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('a voice for each location', () => {
+  it('is refused on Small Business, and one saved earlier is kept but not used', async () => {
+    const owner = await signup(app);
+    const location = await addLocation(owner.workspaceId);
+    const path = `/workspaces/${owner.workspaceId}/voice/locations/${location.id}`;
+    // Saved during the trial, which has every feature.
+    expect((await call('PUT', path, owner, { tone: 'playful' })).statusCode).toBe(200);
+
+    await onPlan(owner.workspaceId, 'small_business');
+    const refused = await call('PUT', path, owner, { tone: 'professional' });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: { code: 'plan_feature' } });
+    const used = await call(
+      'GET',
+      `/workspaces/${owner.workspaceId}/voice?locationId=${location.id}`,
+      owner,
+    );
+    expect(used.json()).toMatchObject({ isOverride: false, voice: { tone: 'warm' } });
+
+    // It comes back on a bigger plan.
+    await prisma.subscription.update({
+      where: { workspaceId: owner.workspaceId },
+      data: { plan: 'growth' },
+    });
+    const back = await call(
+      'GET',
+      `/workspaces/${owner.workspaceId}/voice?locationId=${location.id}`,
+      owner,
+    );
+    expect(back.json()).toMatchObject({ isOverride: true, voice: { tone: 'playful' } });
+  });
+});
+
+describe('the activity log', () => {
+  it('comes with Growth and up, and support still sees it on any plan', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'small_business');
+    const path = `/workspaces/${owner.workspaceId}/activity`;
+    const refused = await call('GET', path, owner);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: { code: 'plan_feature' } });
+
+    const support = await signup(app);
+    await grantSuperAdmin(support.email);
+    expect((await call('GET', path, support)).statusCode).toBe(200);
+
+    await prisma.subscription.update({
+      where: { workspaceId: owner.workspaceId },
+      data: { plan: 'growth' },
+    });
+    expect((await call('GET', path, owner)).statusCode).toBe(200);
+  });
+});
