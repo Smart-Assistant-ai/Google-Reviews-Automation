@@ -1,18 +1,10 @@
 import { z } from 'zod';
 import { planIdSchema, selfServePlanSchema } from './plans';
 
-// The prices ReplyPilot charges, in US dollars. The Stripe prices are made from these numbers
-// (pnpm --filter @replypilot/api stripe:setup), and the web app shows them, so both say the same.
-// A business pays by the number of locations it connects: the first at one price, the next few
-// at a lower one, and every one after that at the lowest.
+// What every plan shares. The plans and their prices are in plans.ts.
 export const PRICING = {
   trialDays: 14,
-  firstLocation: 19,
-  upToCutoff: 9,
-  afterCutoff: 5,
-  // The last location charged the middle price.
-  cutoff: 10,
-  // A year costs this many months.
+  // A year costs about this many months: two months free.
   yearlyMonths: 10,
 } as const;
 
@@ -28,15 +20,6 @@ export const TRIAL_HOLD_MIN_HOURS = 49;
 
 export const billingIntervalSchema = z.enum(['month', 'year']);
 export type BillingInterval = z.infer<typeof billingIntervalSchema>;
-
-// What a workspace pays for this many locations, in whole dollars.
-export function planTotal(locations: number, interval: BillingInterval): number {
-  const count = Math.max(1, Math.floor(locations));
-  const middle = Math.min(count, PRICING.cutoff) - 1;
-  const after = Math.max(0, count - PRICING.cutoff);
-  const monthly = PRICING.firstLocation + middle * PRICING.upToCutoff + after * PRICING.afterCutoff;
-  return interval === 'year' ? monthly * PRICING.yearlyMonths : monthly;
-}
 
 // free: billing is switched off on this server, so everything is allowed, as before billing.
 // trial: inside the free trial. active: a paid plan, or one chosen during the trial that starts
