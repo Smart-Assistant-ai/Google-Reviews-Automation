@@ -231,6 +231,8 @@ describe('changing plan', () => {
   it('moves the subscription to the new price, prorated, and logs who did it', async () => {
     const owner = await signup(app);
     await onPlan(owner.workspaceId, 'small_business');
+    await addLocation(owner.workspaceId, 'North');
+    await addLocation(owner.workspaceId, 'South');
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
       subscription(owner.workspaceId, 'small_business') as never,
     );
@@ -246,7 +248,8 @@ describe('changing plan', () => {
     expect(update.mock.calls[0]).toEqual([
       'sub_1',
       {
-        items: [{ id: 'si_1', price: 'price_replypilot_growth_year_v2' }],
+        // Stripe would otherwise charge the new price for one location.
+        items: [{ id: 'si_1', price: 'price_replypilot_growth_year_v2', quantity: 2 }],
         proration_behavior: 'create_prorations',
       },
     ]);
