@@ -220,7 +220,11 @@ export default function PlanCards({
                 />
               )}
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: -1, minHeight: 40 }}>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mt: -1, minHeight: { sm: 60 } }}
+            >
               {PLANS[plan].forWho}
             </Typography>
             <Price plan={plan} interval={interval} locations={locations} />
