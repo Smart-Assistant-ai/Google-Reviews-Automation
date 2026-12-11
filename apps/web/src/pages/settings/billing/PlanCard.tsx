@@ -1,9 +1,15 @@
 import {
+  PLANS,
+  SELF_SERVE_PLANS,
   TRIAL_HOLD_MIN_HOURS,
-  planTotal,
+  dollars,
+  planCost,
+  yearlySaving,
+  type BillingInterval,
   type BillingStatus,
   type PlanDetails,
   type PortalFlow,
+  type SelfServePlan,
 } from '@replypilot/shared';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
@@ -175,12 +181,16 @@ function discountText(discount: NonNullable<PlanDetails['discount']>): string {
 }
 
 // The plan Stripe is charging for, when it started, what comes next and how to change it.
+const selfServe = (plan: string | null): plan is SelfServePlan =>
+  (SELF_SERVE_PLANS as readonly string[]).includes(plan ?? '');
+
 function LivePlan({
   billing,
   details,
   loading,
   busy,
   onPortal,
+  onSwitch,
   onCancel,
   onResume,
 }: {
@@ -189,11 +199,14 @@ function LivePlan({
   loading: boolean;
   busy: boolean;
   onPortal: (flow?: PortalFlow) => void;
+  onSwitch: (plan: SelfServePlan, interval: BillingInterval) => void;
   onCancel: () => void;
   onResume: () => void;
 }) {
   const [showIncluded, setShowIncluded] = useState(false);
   const plan = billing.plan!;
+  // A plan Stripe hasn't named yet is shown as the early one, which every older plan is.
+  const tier = plan.tier ?? 'early';
   const sub = details?.subscription;
   const interval = sub?.interval ?? plan.interval;
   const quantity = sub?.quantity ?? plan.quantity ?? billing.locations;
@@ -201,7 +214,8 @@ function LivePlan({
   const ends = cancelDate(billing, details);
   const trialing = status === 'trialing';
   const other = interval === 'year' ? 'month' : 'year';
-  const saving = planTotal(quantity, 'month') * 12 - planTotal(quantity, 'year');
+  const saving = yearlySaving(tier, quantity);
+  const price = interval ? planCost(tier, quantity, interval) : null;
 
   const rows: [string, ReactNode][] = [];
   if (sub) {
@@ -217,7 +231,7 @@ function LivePlan({
     const when = upcoming.date ? ` on ${longDate(upcoming.date)}` : '';
     // Stripe's figure includes credit for locations removed, or the cost of ones added, since the
     // last invoice, so it can differ from the plan's own price.
-    const listCents = interval ? planTotal(quantity, interval) * 100 : null;
+    const listCents = price;
     const adjusted =
       listCents !== null && !details?.discount && !trialing && upcoming.amount !== listCents;
     rows.push([
@@ -245,16 +259,19 @@ function LivePlan({
     <Stack spacing={2.5}>
       <Box>
         <Typography variant="h6" component="p" fontWeight={700}>
-          {interval === 'year' ? 'Yearly' : 'Monthly'} plan
+          {PLANS[tier].name}
           <Typography component="span" variant="h6" color="text.secondary" fontWeight={400}>
+            {' · '}
+            {interval === 'year' ? 'yearly' : 'monthly'}
             {' · '}
             {plural(quantity, 'location')}
           </Typography>
         </Typography>
         {interval && (
           <Typography variant="body2" color="text.secondary">
-            ${planTotal(quantity, interval)} a {interval}
-            {details?.discount ? ' before the discount' : ''}
+            {price === null
+              ? 'The price agreed with ReplyPilot'
+              : `${dollars(price)} a ${interval}${details?.discount ? ' before the discount' : ''}`}
           </Typography>
         )}
       </Box>
@@ -292,14 +309,14 @@ function LivePlan({
 
       <Divider />
       <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
-        {!ends && status !== 'past_due' && interval && (
-          <Button variant="outlined" disabled={busy} onClick={() => onPortal('switch_plan')}>
+        {!ends && status !== 'past_due' && interval && selfServe(tier) && (
+          <Button variant="outlined" disabled={busy} onClick={() => onSwitch(tier, other)}>
             Switch to {other === 'year' ? 'yearly' : 'monthly'}
             {other === 'year' && saving > 0 && (
               <Chip
                 size="small"
                 color="primary"
-                label={`Save $${saving}`}
+                label={`Save ${dollars(saving)}`}
                 sx={{ ml: 1, height: 20, pointerEvents: 'none' }}
               />
             )}
@@ -340,7 +357,7 @@ function LivePlan({
         </Stack>
         <Collapse in={showIncluded} unmountOnExit>
           <Box sx={{ pt: 2 }}>
-            <PlanBenefits />
+            <PlanBenefits plan={tier} />
           </Box>
         </Collapse>
       </Box>
@@ -359,6 +376,7 @@ export default function PlanCard({
   onRefresh,
   busy,
   onPortal,
+  onSwitch,
   onCancel,
   onResume,
 }: {
@@ -373,6 +391,7 @@ export default function PlanCard({
   onRefresh: () => void;
   busy: boolean;
   onPortal: (flow?: PortalFlow) => void;
+  onSwitch: (plan: SelfServePlan, interval: BillingInterval) => void;
   onCancel: () => void;
   onResume: () => void;
 }) {
@@ -433,6 +452,7 @@ export default function PlanCard({
               loading={detailsLoading}
               busy={busy}
               onPortal={onPortal}
+              onSwitch={onSwitch}
               onCancel={onCancel}
               onResume={onResume}
             />
