@@ -12,7 +12,8 @@ import {
 } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
-import { useVoice, useWorkspaceId, wsPath } from '../../api/hooks';
+import { Link as RouterLink } from 'react-router-dom';
+import { useBilling, useVoice, useWorkspaceId, wsPath } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import VoiceForm from '../../components/VoiceForm';
 import { managedLocations, useShell } from '../../layout/ShellContext';
@@ -24,10 +25,12 @@ export default function VoiceTab() {
   const queryClient = useQueryClient();
   const { status } = useShell();
   const locations = managedLocations(status);
+  // On a plan with one voice for every location, the voice for all locations is the only one.
+  const perLocation = useBilling().data?.limits.voicePerLocation !== false;
 
   // Members can't change the workspace default, so they start on their first location.
   const [scope, setScope] = useState<string>(isAdmin ? 'default' : (locations[0]?.id ?? 'default'));
-  const locationId = scope === 'default' ? undefined : scope;
+  const locationId = scope === 'default' || !perLocation ? undefined : scope;
   const { data } = useVoice(locationId);
   const [voice, setVoice] = useState<Voice | null>(null);
   const [saved, setSaved] = useState('');
@@ -78,7 +81,29 @@ export default function VoiceTab() {
           : 'the built-in offline drafter, because no AI key is set'}
         . Changes apply to new drafts. Use “Rewrite” in the inbox to refresh existing ones.
       </Alert>
-      {locations.length > 0 && (
+      {!perLocation && locations.length > 1 && (
+        <Alert
+          severity="info"
+          variant="outlined"
+          action={
+            workspace?.role === 'owner' ? (
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to="/settings?tab=billing"
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                See plans
+              </Button>
+            ) : undefined
+          }
+        >
+          This voice is used for every location. A different voice for each location comes with the
+          Growth and Scale plans.
+        </Alert>
+      )}
+      {perLocation && locations.length > 0 && (
         <TextField
           select
           label="Voice for"
