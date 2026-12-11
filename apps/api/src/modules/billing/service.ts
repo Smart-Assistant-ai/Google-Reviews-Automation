@@ -391,7 +391,10 @@ async function portalSession(
 async function changePlan(
   workspaceId: string,
   userId: string,
-  change: (sub: Stripe.Subscription) => Promise<Stripe.Subscription | null>,
+  change: (
+    sub: Stripe.Subscription,
+    tx: Prisma.TransactionClient,
+  ) => Promise<Stripe.Subscription | null>,
 ): Promise<void> {
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
   const row = await prisma.subscription.findUnique({ where: { workspaceId } });
@@ -406,7 +409,7 @@ async function changePlan(
         await saveSubscription(tx, sub, userId);
         return;
       }
-      const changed = await change(sub);
+      const changed = await change(sub, tx);
       // What Stripe had before this change, which our copy may not have heard of yet, such as a
       // cancellation made on Stripe's page. It is saved first, by nobody named, so the history
       // shows it before the owner's change.
@@ -466,6 +469,7 @@ export async function switchPlan(
   plan: SelfServePlan,
   interval: BillingInterval,
 ): Promise<void> {
+  // Checked first so a plan too small is refused without asking Stripe, and again under the lock.
   assertPlanFits(plan, await peopleInWorkspace(workspaceId));
   let price: string;
   try {
@@ -473,12 +477,20 @@ export async function switchPlan(
   } catch (err) {
     throw isStripeError(err) ? stripeFailed(err, 'Finding the price of a plan') : err;
   }
-  // Stripe puts a line whose price changes back to one of it unless told otherwise, so the
-  // locations connected now go with the new price.
-  const quantity = Math.max(1, await locationCount(workspaceId));
-  await changePlan(workspaceId, userId, async (sub) => {
+  await changePlan(workspaceId, userId, async (sub, tx) => {
     const item = ourItem(sub);
-    if (!item || item.price.id === price) return null;
+    if (!item) {
+      throw new HttpError(
+        409,
+        "This plan can't be changed here. Write to us and we'll change it for you.",
+        'plan_not_changeable',
+      );
+    }
+    if (item.price.id === price) return null;
+    assertPlanFits(plan, await peopleInWorkspace(workspaceId, tx));
+    // Stripe puts a line whose price changes back to one of it unless told otherwise, so the
+    // locations connected now go with the new price. Counted under the lock, as syncQuantity does.
+    const quantity = Math.max(1, await locationCount(workspaceId, tx));
     if (sub.status === 'past_due') {
       throw new HttpError(
         409,
