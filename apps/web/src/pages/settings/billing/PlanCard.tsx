@@ -1,4 +1,5 @@
 import {
+  APP_NAME,
   PLANS,
   SELF_SERVE_PLANS,
   TRIAL_HOLD_MIN_HOURS,
@@ -119,7 +120,7 @@ function NoPlan({ billing, details }: { billing: BillingStatus; details?: PlanDe
     );
   }
   if (state === 'staff') {
-    return <Typography>Owned by ReplyPilot staff, so it never needs a plan.</Typography>;
+    return <Typography>Owned by {APP_NAME} staff, so it never needs a plan.</Typography>;
   }
   const stalled = plan && STALLED.includes(plan.status);
   const ended = details?.subscription?.endedAt;
@@ -270,7 +271,7 @@ function LivePlan({
         {interval && (
           <Typography variant="body2" color="text.secondary">
             {price === null
-              ? 'The price agreed with ReplyPilot'
+              ? `The price agreed with ${APP_NAME}`
               : `${dollars(price)} a ${interval}${details?.discount ? ' before the discount' : ''}`}
           </Typography>
         )}

@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import type { PlanDetails, PortalFlow } from '@replypilot/shared';
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
@@ -128,7 +129,7 @@ export default function PaymentMethodCard({
           <Stack direction="row" spacing={0.75} alignItems="center">
             <LockRoundedIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
             <Typography variant="caption" color="text.secondary">
-              Card details are kept by Stripe and never reach ReplyPilot.
+              Card details are kept by Stripe and never reach {APP_NAME}.
             </Typography>
           </Stack>
         </Stack>

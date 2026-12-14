@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import type { BillingInvoice, InvoiceKind, InvoiceList, InvoiceState } from '@replypilot/shared';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
@@ -393,7 +394,7 @@ export default function BillingHistory({
 
   const exportCsv = () =>
     downloadCsv(
-      `replypilot-invoices-${slug(workspaceName) || 'workspace'}-${today()}.csv`,
+      `${slug(APP_NAME)}-invoices-${slug(workspaceName) || 'workspace'}-${today()}.csv`,
       invoiceCsvRows(shown),
     );
 

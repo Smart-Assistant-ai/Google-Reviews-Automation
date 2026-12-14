@@ -1,4 +1,4 @@
-import { PRICING } from '@replypilot/shared';
+import { APP_NAME, PRICING } from '@replypilot/shared';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import {
   Accordion,
@@ -164,7 +164,9 @@ export default function BillingHelp() {
       </Box>
       <Typography variant="body2" color="text.secondary">
         Still stuck? Email{' '}
-        <Link href={`mailto:${CONTACT_EMAIL}?subject=ReplyPilot%20billing`}>{CONTACT_EMAIL}</Link>{' '}
+        <Link href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} billing`)}`}>
+          {CONTACT_EMAIL}
+        </Link>{' '}
         with your workspace name. Never send card numbers by email.
       </Typography>
     </Stack>
