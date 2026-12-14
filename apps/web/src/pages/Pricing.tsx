@@ -1,7 +1,5 @@
 import { Box, Container } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
 import PublicLayout from '../components/PublicLayout';
 import ClosingCta from '../components/landing/ClosingCta';
 import Faq, { FAQS } from '../components/landing/Faq';
@@ -9,14 +7,8 @@ import Reveal from '../components/landing/Reveal';
 import SectionHeading from '../components/landing/SectionHeading';
 import PricingSection from '../components/pricing/PricingSection';
 
-// The plans on a page of their own, with every feature compared and the questions people ask about
-// paying. It is built ahead of time like the home page, so it reads without JavaScript.
+// The plans on a page of their own, with the questions people ask about paying. It is built ahead of time like the home page, so it reads without JavaScript.
 export default function Pricing() {
-  const { hash } = useLocation();
-  // /pricing#compare, followed from the home page, lands on the table.
-  useEffect(() => {
-    if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
-  }, [hash]);
   return (
     <PublicLayout>
       <Box
@@ -27,7 +19,7 @@ export default function Pricing() {
         })}
       >
         <Container maxWidth="lg">
-          <PricingSection level="h1" compare />
+          <PricingSection level="h1" />
         </Container>
       </Box>
       <Container component="section" maxWidth="lg" sx={{ pb: { xs: 7, md: 10 } }}>

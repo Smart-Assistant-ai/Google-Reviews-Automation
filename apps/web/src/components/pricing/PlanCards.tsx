@@ -1,146 +1,128 @@
 import {
   PLANS,
   POPULAR_PLAN,
-  SALES_EMAIL,
+  SELF_SERVE_PLANS,
   dollars,
   planCost,
   yearlySaving,
   type BillingInterval,
+  type SelfServePlan,
 } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
-import { Box, Button, Chip, Collapse, Divider, Stack, Typography } from '@mui/material';
+import { Box, Button, Stack, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { plural } from '../format';
-import { cardLines, PREVIOUS, SHOWN_PLANS, type ShownPlan } from './catalog';
+import { planAdds, previousPlan, usersLine } from './catalog';
+import SoonTag from './SoonTag';
 
-// The price a card shows: the total for the locations chosen, and how it is made up.
+// The total for the locations chosen, with what paying yearly would cost or saves.
 function Price({
   plan,
   interval,
   locations,
 }: {
-  plan: ShownPlan;
+  plan: SelfServePlan;
   interval: BillingInterval;
   locations: number;
 }) {
-  const total = planCost(plan, locations, interval);
-  const rate = PLANS[plan].rates?.[interval];
-  if (total === null || !rate) {
-    return (
-      <Box>
-        <Typography component="p" sx={{ fontSize: '2.25rem', fontWeight: 800, lineHeight: 1.1 }}>
-          Let&apos;s talk
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-          A price for your locations, your team and your terms.
-        </Typography>
-      </Box>
-    );
-  }
-  const per = interval === 'year' ? 'year' : 'month';
-  const saving = yearlySaving(plan, locations);
+  const saving = (
+    <Box component="span" sx={{ color: 'primary.main', fontWeight: 700 }}>
+      save {dollars(yearlySaving(plan, locations))}
+    </Box>
+  );
   return (
     <Box>
       <Stack direction="row" alignItems="baseline" spacing={0.5}>
         <Typography
           component="p"
-          sx={{ fontSize: '2.25rem', fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.02em' }}
+          variant="h3"
+          sx={{ fontSize: '2.75rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.035em' }}
         >
-          {dollars(total)}
+          {dollars(planCost(plan, locations, interval) ?? 0)}
         </Typography>
-        <Typography color="text.secondary">/ {per}</Typography>
+        <Typography color="text.secondary">/{interval}</Typography>
       </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-        {locations === 1
-          ? `For 1 location. Each more location ${dollars(rate.extra)} a ${per}.`
-          : `For ${plural(locations, 'location')}: ${dollars(rate.first)} for the first, ${dollars(rate.extra)} for each more.`}
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        {locations > 1 && `For ${plural(locations, 'location')}. `}
+        {interval === 'year' ? (
+          <>Two months free, {saving}</>
+        ) : (
+          <>
+            or {dollars(planCost(plan, locations, 'year') ?? 0)}/year, {saving}
+          </>
+        )}
       </Typography>
-      {interval === 'year' && saving > 0 && (
-        <Typography variant="body2" sx={{ mt: 0.5, color: 'primary.main', fontWeight: 600 }}>
-          Save {dollars(saving)} a year
-        </Typography>
-      )}
     </Box>
   );
 }
 
-// The lines a card lists, and the ones coming soon behind a drop-down.
-function Lines({ plan, emails }: { plan: ShownPlan; emails: boolean }) {
-  const [open, setOpen] = useState(false);
-  const { included, soon } = cardLines(plan, emails);
-  const before = PREVIOUS[plan];
+// The two limits people compare plans by, side by side.
+function Facts({ plan, interval }: { plan: SelfServePlan; interval: BillingInterval }) {
+  const extra = PLANS[plan].rates?.[interval].extra ?? 0;
+  const facts = [
+    { value: usersLine(plan), label: 'In your workspace' },
+    {
+      value: `+${dollars(extra)}/${interval === 'year' ? 'yr' : 'mo'}`,
+      label: 'Each extra location',
+    },
+  ];
   return (
-    <Stack spacing={1.25} sx={{ flex: 1 }}>
-      <Typography variant="overline" color="text.secondary" component="h4" sx={{ lineHeight: 1.5 }}>
-        {before ? `Everything in ${PLANS[before].name}, plus` : 'Includes'}
-      </Typography>
-      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {included.map((text) => (
-          <Stack component="li" key={text} direction="row" spacing={1} alignItems="flex-start">
-            <CheckRoundedIcon sx={{ fontSize: 18, mt: '2px', color: 'primary.main' }} />
-            <Typography variant="body2">{text}</Typography>
-          </Stack>
-        ))}
-      </Stack>
-      {soon.length > 0 && (
-        <Box sx={{ pt: 0.5 }}>
-          <Button
-            size="small"
-            onClick={() => setOpen((shown) => !shown)}
-            aria-expanded={open}
-            endIcon={
-              <ExpandMoreRoundedIcon
-                sx={{ transition: 'transform 150ms', transform: open ? 'rotate(180deg)' : 'none' }}
-              />
-            }
-            sx={{ ml: -1, color: 'text.secondary' }}
-          >
-            Coming soon ({soon.length})
-          </Button>
-          {/* Kept in the page while closed, so search engines and readers without JavaScript
-              still see what is planned. */}
-          <Collapse in={open}>
-            <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0, pt: 1 }}>
-              {soon.map((text) => (
-                <Stack
-                  component="li"
-                  key={text}
-                  direction="row"
-                  spacing={1}
-                  alignItems="flex-start"
-                >
-                  <ScheduleRoundedIcon sx={{ fontSize: 16, mt: '3px', color: 'text.disabled' }} />
-                  <Typography variant="body2" color="text.secondary">
-                    {text}
-                  </Typography>
-                </Stack>
-              ))}
-            </Stack>
-          </Collapse>
+    <Box
+      sx={(theme) => ({
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        gap: 1.5,
+        px: 1.75,
+        py: 1.5,
+        borderRadius: '10px',
+        bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.06),
+      })}
+    >
+      {facts.map((fact) => (
+        <Box key={fact.label}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {fact.value}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+            {fact.label}
+          </Typography>
         </Box>
-      )}
-    </Stack>
+      ))}
+    </Box>
   );
 }
 
-// Every plan starts with the free trial. Enterprise starts with an email.
-export function PublicAction({ plan }: { plan: ShownPlan }) {
-  if (plan === 'enterprise') {
-    return (
-      <Button
-        fullWidth
-        variant="outlined"
-        size="large"
-        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Enterprise plan')}`}
-      >
-        Contact us
-      </Button>
-    );
-  }
+function Features({ plan, emails }: { plan: SelfServePlan; emails: boolean }) {
+  const before = previousPlan(plan);
+  return (
+    <Box>
+      <Typography variant="body2" component="h4" sx={{ fontWeight: 700, mb: 1.5 }}>
+        {before ? `Everything in ${PLANS[before].name}, plus:` : 'What you get:'}
+      </Typography>
+      <Stack component="ul" spacing={1.25} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {planAdds(plan, emails).map(({ text, soon }) => (
+          <Stack component="li" key={text} direction="row" spacing={1.25} alignItems="center">
+            {soon ? (
+              <ScheduleRoundedIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
+            ) : (
+              <CheckRoundedIcon sx={{ fontSize: 18, color: 'primary.main' }} />
+            )}
+            <Typography variant="body2" color={soon ? 'text.secondary' : 'text.primary'}>
+              {text}
+            </Typography>
+            {soon && <SoonTag />}
+          </Stack>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
+// Every priced plan starts with the free trial.
+function TrialButton({ plan }: { plan: SelfServePlan }) {
   return (
     <Button
       fullWidth
@@ -154,92 +136,98 @@ export function PublicAction({ plan }: { plan: ShownPlan }) {
   );
 }
 
-// The four plans side by side. `action` gives each card its button, and `badge` a chip by its
-// name; on the public pages every plan starts a trial and the popular plan is marked. A narrower
-// page, such as Settings, can show fewer plans and set its own columns.
+// The priced plans side by side. `action` gives each card its button, and `badge` a label by its
+// name: on the public pages every plan starts a trial and the popular plan is marked.
 export default function PlanCards({
   interval,
   locations,
   emails,
-  plans = SHOWN_PLANS,
-  columns = { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' },
   highlight = POPULAR_PLAN,
-  badge,
-  action = (plan) => <PublicAction plan={plan} />,
+  badge = (plan) => (plan === POPULAR_PLAN ? 'Most popular' : null),
+  action = (plan) => <TrialButton plan={plan} />,
   note,
 }: {
   interval: BillingInterval;
   locations: number;
   emails: boolean;
-  plans?: ShownPlan[];
-  // Grid columns at each screen size.
-  columns?: Partial<Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string>>;
-  highlight?: ShownPlan | null;
-  badge?: (plan: ShownPlan) => string | null;
-  action?: (plan: ShownPlan) => ReactNode;
+  highlight?: SelfServePlan | null;
+  badge?: (plan: SelfServePlan) => string | null;
+  action?: (plan: SelfServePlan) => ReactNode;
   // A line under the button, such as why a plan can't be chosen.
-  note?: (plan: ShownPlan) => ReactNode;
+  note?: (plan: SelfServePlan) => ReactNode;
 }) {
-  const chip = badge ?? ((plan: ShownPlan) => (plan === POPULAR_PLAN ? 'Most popular' : null));
   return (
     <Box
       sx={{
         display: 'grid',
-        gap: 2.5,
-        alignItems: 'stretch',
-        gridTemplateColumns: columns,
+        gap: { xs: 2, lg: 2.5 },
+        // As many as fit: Settings is narrower than the public pages at the same screen size.
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
       }}
     >
-      {plans.map((plan) => {
+      {SELF_SERVE_PLANS.map((plan) => {
         const marked = plan === highlight;
-        const label = chip(plan);
+        const label = badge(plan);
         return (
           <Box
             key={plan}
             component="article"
             aria-label={`${PLANS[plan].name} plan`}
             sx={(theme) => ({
-              position: 'relative',
               display: 'flex',
               flexDirection: 'column',
-              gap: 2,
+              gap: 2.5,
               p: 3,
-              borderRadius: '18px',
-              border: marked ? 2 : 1,
+              borderRadius: '14px',
+              border: 1,
               borderColor: marked ? 'primary.main' : 'divider',
               bgcolor: 'background.paper',
+              // The second ring thickens the border without moving what is inside the card.
               boxShadow: marked
-                ? `0 20px 48px ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.22 : 0.14)}`
-                : 'none',
+                ? `0 0 0 1px ${theme.palette.primary.main}, 0 24px 48px -12px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.16)}`
+                : `0 1px 2px ${alpha(theme.palette.common.black, 0.04)}`,
             })}
           >
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ minHeight: 28 }}>
-              <Typography variant="h6" component="h3" sx={{ fontWeight: 700 }}>
-                {PLANS[plan].name}
+            <Box>
+              <Stack
+                direction="row"
+                alignItems="center"
+                justifyContent="space-between"
+                spacing={1}
+                sx={{ minHeight: 28 }}
+              >
+                <Typography variant="h6" component="h3" sx={{ fontWeight: 800 }}>
+                  {PLANS[plan].name}
+                </Typography>
+                {label && (
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 1.25,
+                      py: 0.375,
+                      borderRadius: '6px',
+                      bgcolor: marked ? 'primary.main' : 'action.hover',
+                      color: marked ? 'primary.contrastText' : 'text.secondary',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {label}
+                  </Box>
+                )}
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {PLANS[plan].forWho}
               </Typography>
-              {label && (
-                <Chip
-                  size="small"
-                  label={label}
-                  color={marked ? 'primary' : 'default'}
-                  sx={{ fontWeight: 600 }}
-                />
-              )}
-            </Stack>
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ mt: -1, minHeight: { sm: 60 } }}
-            >
-              {PLANS[plan].forWho}
-            </Typography>
+            </Box>
             <Price plan={plan} interval={interval} locations={locations} />
+            <Facts plan={plan} interval={interval} />
             <Box>
               {action(plan)}
               {note?.(plan)}
             </Box>
-            <Divider />
-            <Lines plan={plan} emails={emails} />
+            <Features plan={plan} emails={emails} />
           </Box>
         );
       })}

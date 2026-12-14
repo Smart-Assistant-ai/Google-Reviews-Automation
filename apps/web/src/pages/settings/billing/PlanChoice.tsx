@@ -2,20 +2,19 @@ import {
   CHECKOUT_OPEN_MINUTES,
   PLANS,
   POPULAR_PLAN,
-  SALES_EMAIL,
   SELF_SERVE_PLANS,
   type BillingInterval,
   type BillingStatus,
   type SelfServePlan,
 } from '@replypilot/shared';
-import { Box, Button, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Box, Button, Stack, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useAuthConfig } from '../../../api/hooks';
 import { plural } from '../../../components/format';
 import { SectionTitle } from '../../../components/Page';
+import EnterpriseBar from '../../../components/pricing/EnterpriseBar';
 import PlanCards from '../../../components/pricing/PlanCards';
 import { IntervalSwitch } from '../../../components/pricing/PricingControls';
-import type { ShownPlan } from '../../../components/pricing/catalog';
 
 const yearly = (interval: BillingInterval) => (interval === 'year' ? 'yearly' : 'monthly');
 
@@ -41,20 +40,9 @@ export default function PlanChoice({
   const [period, setPeriod] = useState<BillingInterval>(currentInterval ?? 'month');
   const people = billing.limits.usersInWorkspace;
   const locations = Math.max(1, billing.locations);
-  const fits = (id: ShownPlan) => (PLANS[id].users ?? Infinity) >= people;
+  const fits = (id: SelfServePlan) => (PLANS[id].users ?? Infinity) >= people;
 
-  const action = (id: ShownPlan) => {
-    if (id === 'enterprise') {
-      return (
-        <Button
-          fullWidth
-          variant="outlined"
-          href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Enterprise plan')}`}
-        >
-          Contact us
-        </Button>
-      );
-    }
+  const action = (id: SelfServePlan) => {
     const name = PLANS[id].name;
     if (id === current && period === currentInterval) {
       return (
@@ -87,13 +75,13 @@ export default function PlanChoice({
     );
   };
 
-  const note = (id: ShownPlan) => {
+  const note = (id: SelfServePlan) => {
     const users = PLANS[id].users;
-    if (id === 'enterprise' || users === null || fits(id)) return null;
+    if (users === null || fits(id)) return null;
     return (
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-        {name(id)} is for {users === 1 ? 'one user' : `up to ${users} people`}. This workspace has{' '}
-        {people}, counting invitations still waiting. Remove some under Team first.
+        {PLANS[id].name} is for {users === 1 ? 'one user' : `up to ${users} people`}. This workspace
+        has {people}, counting invitations still waiting. Remove some under Team first.
       </Typography>
     );
   };
@@ -120,38 +108,14 @@ export default function PlanChoice({
         interval={period}
         locations={locations}
         emails={emails}
-        plans={SELF_SERVE_PLANS.slice()}
-        // Settings is narrower than the public pages, so three plans fit a row only on wide screens.
-        columns={{ xs: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }}
-        highlight={current === 'early' ? null : (current ?? POPULAR_PLAN)}
+        highlight={current ? (SELF_SERVE_PLANS.find((id) => id === current) ?? null) : POPULAR_PLAN}
         badge={(id) =>
           id === current ? 'Your plan' : !current && id === POPULAR_PLAN ? 'Most popular' : null
         }
         action={action}
         note={note}
       />
-      <Card variant="outlined">
-        <CardContent
-          sx={{
-            display: 'flex',
-            flexDirection: { xs: 'column', sm: 'row' },
-            alignItems: { xs: 'flex-start', sm: 'center' },
-            gap: 2,
-            '&:last-child': { pb: 2 },
-          }}
-        >
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="subtitle1" component="h3">
-              {PLANS.enterprise.name}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {PLANS.enterprise.forWho} Your own price, contract and invoices, users to fit your
-              team, and a dedicated account manager.
-            </Typography>
-          </Box>
-          <Box sx={{ flexShrink: 0 }}>{action('enterprise')}</Box>
-        </CardContent>
-      </Card>
+      <EnterpriseBar />
       {!live && (
         <Typography variant="caption" color="text.secondary">
           You pay on Stripe&apos;s secure page, which stays open for {CHECKOUT_OPEN_MINUTES}{' '}
@@ -161,5 +125,3 @@ export default function PlanChoice({
     </Stack>
   );
 }
-
-const name = (id: ShownPlan) => PLANS[id].name;

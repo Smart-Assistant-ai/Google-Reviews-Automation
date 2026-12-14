@@ -27,7 +27,6 @@ describe('pages built ahead of time', () => {
     expect(page).toContain('$99.95');
     expect(page).toContain('Contact us');
     expect(page).toContain('Coming soon');
-    expect(page).toContain('Every feature, plan by plan');
   });
 
   it('home page shows the plans and answers common questions', () => {
