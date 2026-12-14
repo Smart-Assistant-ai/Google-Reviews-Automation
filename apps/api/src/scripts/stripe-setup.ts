@@ -27,7 +27,9 @@ const DESCRIPTIONS: Record<Exclude<PlanId, 'early'>, string> = {
   basic: 'AI replies to Google reviews for one owner. Priced by connected location.',
   standard: 'AI replies to Google reviews for a team of up to 10. Priced by connected location.',
   premium: 'AI replies to Google reviews for a team of up to 25. Priced by connected location.',
-  enterprise: 'A price agreed with ReplyPilot. Give each price the metadata plan=enterprise.',
+  // Without both, the app doesn't take the price for ReplyPilot's, and the workspace gets no plan.
+  enterprise:
+    'A price agreed with ReplyPilot. Give each price the metadata app=replypilot and plan=enterprise.',
 };
 
 // The products made before plans had none of this metadata, so each plan's product is told apart
