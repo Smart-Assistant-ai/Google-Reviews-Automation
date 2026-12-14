@@ -2,8 +2,8 @@ import { PLANS, type PlanId } from '@replypilot/shared';
 
 // What each plan includes, boiled down from the Plans tab of the "Reply Pilot Updated Product
 // Sheet" to the few things people choose a plan by. One line may stand for several rows of the
-// sheet: "Auto-posting by star rating" covers its holds and waiting times too. What every review
-// tool does, such as connecting Google, isn't listed.
+// sheet: "Auto-posting rules" covers star ratings, reviews held for a person and waiting times.
+// What every review tool does, such as connecting Google, isn't listed.
 
 // The plans a visitor sees, cheapest first. Each has everything in the ones before it.
 export type ShownPlan = Exclude<PlanId, 'early'>;
@@ -19,27 +19,27 @@ export interface Feature {
   needsEmail?: boolean;
 }
 
-// Keep each line to about five words, so it fits one line of a plan card.
+// Keep each line to four or five words, so it fits one line of a plan card, tag included.
 export const FEATURES: Feature[] = [
   { from: 'basic', text: 'AI replies in your voice' },
-  { from: 'basic', text: "Replies in the customer's language" },
+  { from: 'basic', text: 'Multilingual replies' },
   { from: 'basic', text: 'One-click posting to Google' },
   { from: 'basic', text: 'One inbox for all locations' },
-  { from: 'basic', text: 'Ratings and sentiment dashboard' },
+  { from: 'basic', text: 'Ratings and sentiment' },
   { from: 'basic', text: 'New review alerts', soon: true },
-  { from: 'basic', text: 'Review link and QR code', soon: true },
+  { from: 'basic', text: 'Review QR code', soon: true },
 
   { from: 'standard', text: 'A voice for each location' },
   { from: 'standard', text: 'Team roles and permissions', needsEmail: true },
   { from: 'standard', text: 'Activity log' },
-  { from: 'standard', text: 'Auto-posting by star rating', soon: true },
+  { from: 'standard', text: 'Auto-posting rules', soon: true },
   { from: 'standard', text: 'Approval workflow', soon: true },
   { from: 'standard', text: 'Reply templates', soon: true },
   { from: 'standard', text: 'Summary emails', soon: true },
 
-  { from: 'premium', text: 'Review request campaigns', soon: true },
+  { from: 'premium', text: 'Review requests', soon: true },
   { from: 'premium', text: 'Monthly AI insights', soon: true },
-  { from: 'premium', text: 'PDF and CSV reports', soon: true },
+  { from: 'premium', text: 'Report downloads', soon: true },
   { from: 'premium', text: 'Priority support', soon: true },
 
   { from: 'enterprise', text: 'Your own price and contract' },

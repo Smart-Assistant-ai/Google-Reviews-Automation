@@ -5,7 +5,7 @@ const texts = (lines: { text: string }[]) => lines.map((line) => line.text);
 
 describe('the feature list', () => {
   it('keeps every line short enough for one line of a plan card', () => {
-    for (const { text } of FEATURES) expect(text.length, text).toBeLessThanOrEqual(34);
+    for (const { text } of FEATURES) expect(text.length, text).toBeLessThanOrEqual(28);
   });
 
   it('keeps every plan to a handful of lines, with none said twice', () => {
@@ -24,7 +24,7 @@ describe('planAdds', () => {
 
   it('marks planned work as coming soon', () => {
     expect(planAdds('standard', true)).toContainEqual({
-      text: 'Auto-posting by star rating',
+      text: 'Auto-posting rules',
       soon: true,
     });
     expect(planAdds('basic', true)).toContainEqual({
@@ -52,7 +52,7 @@ describe('planIncludes', () => {
     expect(lines).toEqual(
       expect.arrayContaining(['Up to 10 users', 'AI replies in your voice', 'Activity log']),
     );
-    expect(lines).not.toContain('Auto-posting by star rating');
+    expect(lines).not.toContain('Auto-posting rules');
   });
 
   it('gives the early plan what Standard has, with no limit on users', () => {
