@@ -1,7 +1,9 @@
 import { plansWith } from '@replypilot/shared';
 import { Card, CircularProgress, List, ListItem, ListItemText, Typography } from '@mui/material';
+import { ApiError } from '../../api/client';
 import { useActivity, useBilling } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import LoadFailed from '../../components/LoadFailed';
 import PlanUpsell from '../../components/PlanUpsell';
 import { timeAgo } from '../../components/format';
 
@@ -55,13 +57,25 @@ export default function ActivityTab() {
   const limits = useBilling().data?.limits;
   // ReplyPilot support still sees it on any plan.
   const allowed = limits?.activityLog !== false || !!session?.user.superAdmin;
-  const { data: rows } = useActivity(allowed);
-  if (!allowed) {
+  const { data: rows, error, isFetching, refetch } = useActivity(allowed);
+  // The server has the last word, for when the plan couldn't be loaded or has just changed.
+  const refused = error instanceof ApiError && error.code === 'plan_feature';
+  if (!allowed || refused) {
     return (
       <PlanUpsell title="See who did what">
         The activity log records who replied, edited a draft, invited someone or changed a setting.
         It comes with the {plansWith('activityLog')}.
       </PlanUpsell>
+    );
+  }
+  if (!rows && error) {
+    return (
+      <LoadFailed
+        what="the activity log"
+        error={error}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
     );
   }
   if (!rows) return <CircularProgress />;
