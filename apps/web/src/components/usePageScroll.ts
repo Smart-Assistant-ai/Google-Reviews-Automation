@@ -19,7 +19,9 @@ export function usePageScroll() {
     const behavior = glide ? 'smooth' : 'auto';
     opened.current = true;
     if (hash) {
-      document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ behavior });
+      // Section names are plain letters, so there is nothing to decode, which would fail on a
+      // mistyped address such as /#%.
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior });
     } else if (!returning) {
       window.scrollTo({ top: 0, behavior });
     }

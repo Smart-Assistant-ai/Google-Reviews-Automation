@@ -59,12 +59,13 @@ function PublicOnly({
 }
 
 // The home page explains ReplyPilot to visitors, and Google's verification reads it too. Someone
-// already logged in goes straight to their inbox. It shows while the session loads as well,
-// since the page built ahead of time is already on screen by then, rather than swapping it for a
-// spinner.
+// already logged in goes straight to their inbox, unless they followed a link to one of its
+// sections, such as Features on the pricing page. It shows while the session loads as well, since
+// the page built ahead of time is already on screen by then, rather than swapping it for a spinner.
 function Home() {
   const { session } = useAuth();
-  if (session) return <Navigate to="/inbox" replace />;
+  const { hash } = useLocation();
+  if (session && !hash) return <Navigate to="/inbox" replace />;
   return <Landing />;
 }
 
