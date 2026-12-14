@@ -29,7 +29,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: 'Does ReplyPilot post replies without me?',
-    a: 'No. ReplyPilot drafts a reply to every review and you approve each one before it goes to Google. Auto-posting by star rating is coming soon, and will be off until you switch it on.',
+    a: 'No. ReplyPilot drafts a reply to every review and you approve each one before it goes to Google. Auto-replies, which post on their own by star rating, are coming soon and will be off until you switch them on.',
   },
   {
     q: 'Is it safe to connect my Google Business Profile?',

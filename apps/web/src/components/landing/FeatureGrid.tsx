@@ -47,7 +47,7 @@ const ITEMS: Item[] = [
   },
   {
     icon: <BoltRoundedIcon />,
-    title: 'Auto-posting',
+    title: 'Auto-replies',
     body: 'Let replies to good reviews post on their own, and keep the rest for you.',
     soon: true,
   },
@@ -59,8 +59,8 @@ const ITEMS: Item[] = [
   },
   {
     icon: <SummarizeRoundedIcon />,
-    title: 'Monthly AI insights',
-    body: 'A short summary of what changed, and what to fix next.',
+    title: 'AI summaries',
+    body: 'What changed this month, and what to do about it.',
     soon: true,
   },
 ];
