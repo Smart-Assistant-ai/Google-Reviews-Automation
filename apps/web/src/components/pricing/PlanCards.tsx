@@ -15,7 +15,7 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { plural } from '../format';
-import { planAdds, previousPlan, usersLine } from './catalog';
+import { planAdds, previousPlan } from './catalog';
 import SoonTag from './SoonTag';
 
 // The total for the locations chosen, with what paying yearly would cost or saves.
@@ -45,8 +45,12 @@ function Price({
         </Typography>
         <Typography color="text.secondary">/{interval}</Typography>
       </Stack>
+      {locations > 1 && (
+        <Typography variant="body2" sx={{ mt: 1, mb: -0.75, fontWeight: 600 }}>
+          For {plural(locations, 'location')}
+        </Typography>
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        {locations > 1 && `For ${plural(locations, 'location')}. `}
         {interval === 'year' ? (
           <>Two months free, {saving}</>
         ) : (
@@ -62,8 +66,9 @@ function Price({
 // The two limits people compare plans by, side by side.
 function Facts({ plan, interval }: { plan: SelfServePlan; interval: BillingInterval }) {
   const extra = PLANS[plan].rates?.[interval].extra ?? 0;
+  const { users } = PLANS[plan];
   const facts = [
-    { value: usersLine(plan), label: 'In your workspace' },
+    { value: users === 1 ? '1' : `Up to ${users}`, label: users === 1 ? 'User' : 'Users' },
     {
       value: `+${dollars(extra)}/${interval === 'year' ? 'yr' : 'mo'}`,
       label: 'Each extra location',
@@ -110,10 +115,13 @@ function Features({ plan, emails }: { plan: SelfServePlan; emails: boolean }) {
             ) : (
               <CheckRoundedIcon sx={{ fontSize: 18, color: 'primary.main' }} />
             )}
-            <Typography variant="body2" color={soon ? 'text.secondary' : 'text.primary'}>
-              {text}
-            </Typography>
-            {soon && <SoonTag />}
+            {/* In a narrow card the tag drops under the words rather than squeezing them. */}
+            <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" columnGap={1.25}>
+              <Typography variant="body2" color={soon ? 'text.secondary' : 'text.primary'}>
+                {text}
+              </Typography>
+              {soon && <SoonTag />}
+            </Stack>
           </Stack>
         ))}
       </Stack>
@@ -157,80 +165,90 @@ export default function PlanCards({
   note?: (plan: SelfServePlan) => ReactNode;
 }) {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gap: { xs: 2, lg: 2.5 },
-        // As many as fit: Settings is narrower than the public pages at the same screen size.
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
-      }}
-    >
-      {SELF_SERVE_PLANS.map((plan) => {
-        const marked = plan === highlight;
-        const label = badge(plan);
-        return (
-          <Box
-            key={plan}
-            component="article"
-            aria-label={`${PLANS[plan].name} plan`}
-            sx={(theme) => ({
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 2.5,
-              p: 3,
-              borderRadius: '14px',
-              border: 1,
-              borderColor: marked ? 'primary.main' : 'divider',
-              bgcolor: 'background.paper',
-              // The second ring thickens the border without moving what is inside the card.
-              boxShadow: marked
-                ? `0 0 0 1px ${theme.palette.primary.main}, 0 24px 48px -12px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.16)}`
-                : `0 1px 2px ${alpha(theme.palette.common.black, 0.04)}`,
-            })}
-          >
-            <Box>
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                spacing={1}
-                sx={{ minHeight: 28 }}
-              >
-                <Typography variant="h6" component="h3" sx={{ fontWeight: 800 }}>
-                  {PLANS[plan].name}
+    // Sized by the space there is rather than by the screen, as Settings is narrower than the
+    // public pages. Where only two fit a row, the last plan fills a row of its own.
+    <Box sx={{ containerType: 'inline-size' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: { xs: 2, lg: 2.5 },
+          '@container (min-width: 560px)': {
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            '& > :last-child': { gridColumn: '1 / -1' },
+          },
+          '@container (min-width: 820px)': {
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            '& > :last-child': { gridColumn: 'auto' },
+          },
+        }}
+      >
+        {SELF_SERVE_PLANS.map((plan) => {
+          const marked = plan === highlight;
+          const label = badge(plan);
+          return (
+            <Box
+              key={plan}
+              component="article"
+              aria-label={`${PLANS[plan].name} plan`}
+              sx={(theme) => ({
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2.5,
+                p: 3,
+                borderRadius: '14px',
+                border: 1,
+                borderColor: marked ? 'primary.main' : 'divider',
+                bgcolor: 'background.paper',
+                // The second ring thickens the border without moving what is inside the card.
+                boxShadow: marked
+                  ? `0 0 0 1px ${theme.palette.primary.main}, 0 24px 48px -12px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.16)}`
+                  : `0 1px 2px ${alpha(theme.palette.common.black, 0.04)}`,
+              })}
+            >
+              <Box>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  spacing={1}
+                  sx={{ minHeight: 28 }}
+                >
+                  <Typography variant="h6" component="h3" sx={{ fontWeight: 800 }}>
+                    {PLANS[plan].name}
+                  </Typography>
+                  {label && (
+                    <Box
+                      component="span"
+                      sx={{
+                        px: 1.25,
+                        py: 0.375,
+                        borderRadius: '6px',
+                        bgcolor: marked ? 'primary.main' : 'action.hover',
+                        color: marked ? 'primary.contrastText' : 'text.secondary',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {label}
+                    </Box>
+                  )}
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {PLANS[plan].forWho}
                 </Typography>
-                {label && (
-                  <Box
-                    component="span"
-                    sx={{
-                      px: 1.25,
-                      py: 0.375,
-                      borderRadius: '6px',
-                      bgcolor: marked ? 'primary.main' : 'action.hover',
-                      color: marked ? 'primary.contrastText' : 'text.secondary',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {label}
-                  </Box>
-                )}
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                {PLANS[plan].forWho}
-              </Typography>
+              </Box>
+              <Price plan={plan} interval={interval} locations={locations} />
+              <Facts plan={plan} interval={interval} />
+              <Box>
+                {action(plan)}
+                {note?.(plan)}
+              </Box>
+              <Features plan={plan} emails={emails} />
             </Box>
-            <Price plan={plan} interval={interval} locations={locations} />
-            <Facts plan={plan} interval={interval} />
-            <Box>
-              {action(plan)}
-              {note?.(plan)}
-            </Box>
-            <Features plan={plan} emails={emails} />
-          </Box>
-        );
-      })}
+          );
+        })}
+      </Box>
     </Box>
   );
 }
