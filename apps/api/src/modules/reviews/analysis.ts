@@ -61,6 +61,10 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
   ],
 };
 
+// The topics most reviews are about. The AI is asked to use these names where one fits, so the
+// dashboard counts "pricing", "expensive" and "precio" as one topic rather than three.
+export const COMMON_TOPICS = Object.keys(TOPIC_KEYWORDS);
+
 // Offline fallback only. Avoids bare words that also appear in English reviews, such as "personal"
 // and place names like El Paso, Las Vegas and Buena Vista.
 const SPANISH_MARKERS =

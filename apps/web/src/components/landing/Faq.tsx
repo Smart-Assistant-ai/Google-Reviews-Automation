@@ -1,4 +1,4 @@
-import { PLANS, PRICING, SALES_EMAIL } from '@replypilot/shared';
+import { APP_NAME, PLANS, PRICING, SALES_EMAIL } from '@replypilot/shared';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
 
@@ -28,12 +28,12 @@ export const FAQS: FaqItem[] = [
     pricing: true,
   },
   {
-    q: 'Does ReplyPilot post replies without me?',
-    a: 'No. ReplyPilot drafts a reply to every review and you approve each one before it goes to Google. Auto-replies, which post on their own by star rating, are coming soon and will be off until you switch them on.',
+    q: `Does ${APP_NAME} post replies without me?`,
+    a: `No. ${APP_NAME} drafts a reply to every review and you approve each one before it goes to Google. Auto-replies, which post on their own by star rating, are coming soon and will be off until you switch them on.`,
   },
   {
     q: 'Is it safe to connect my Google Business Profile?',
-    a: "You connect through Google's own sign-in. ReplyPilot uses that permission only to list your locations, read their reviews and post the replies you approve. You can disconnect any time, in Settings or from your Google Account.",
+    a: `You connect through Google's own sign-in. ${APP_NAME} uses that permission only to list your locations, read their reviews and post the replies you approve. You can disconnect any time, in Settings or from your Google Account.`,
   },
   {
     q: 'What does "coming soon" mean on the plans?',

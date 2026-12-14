@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
 import {
   Alert,
@@ -66,7 +67,9 @@ export default function MockGoogle() {
             </Typography>
           </Stack>
           <Typography variant="h5" sx={{ mb: 1 }}>
-            {signIn ? 'Sign in to ReplyPilot' : 'ReplyPilot wants to manage your Business Profile'}
+            {signIn
+              ? `Sign in to ${APP_NAME}`
+              : `${APP_NAME} wants to manage your Business Profile`}
           </Typography>
           <Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>
             In production this step is Google&apos;s own screen.

@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import AppRoot from './AppRoot';
 
+export { APP_NAME } from '@replypilot/shared';
 export { PAGE_TITLES } from './pageTitles';
 
 // The pages anyone can read without an account, rendered to HTML when the app is built. Google's

@@ -1,4 +1,4 @@
-import { hasAtLeast } from '@replypilot/shared';
+import { APP_NAME, hasAtLeast } from '@replypilot/shared';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
@@ -45,7 +45,6 @@ import { useColorMode } from '../theme/ColorModeContext';
 import { ShellContext, managedLocations } from './ShellContext';
 
 const WIDTH = 256;
-const APP_NAME = 'ReplyPilot';
 interface NavItem {
   to: string;
   label: string;
@@ -141,7 +140,7 @@ function SupportBanner() {
       }
     >
       <strong>Support access to {workspace.name}.</strong> You have the owner&apos;s access here.
-      Replies you post go live on their Google profile. They see your changes as ReplyPilot support,
+      Replies you post go live on their Google profile. They see your changes as {APP_NAME} support,
       or by your name if you were a member here before.
     </Alert>
   );

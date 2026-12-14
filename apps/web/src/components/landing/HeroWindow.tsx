@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
@@ -122,7 +123,7 @@ export default function HeroWindow() {
   return (
     <Box
       role="img"
-      aria-label="ReplyPilot's inbox, where a customer review gets a reply drafted by AI"
+      aria-label={`The ${APP_NAME} inbox, where a customer review gets a reply drafted by AI`}
       sx={(theme) => ({
         borderRadius: '14px',
         border: 1,

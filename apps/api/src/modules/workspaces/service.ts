@@ -1,4 +1,4 @@
-import { normalizeEmail } from '@replypilot/shared';
+import { APP_NAME, normalizeEmail } from '@replypilot/shared';
 import type { Prisma, WorkspaceMember } from '@prisma/client';
 import { recordAudit } from '../../lib/audit';
 import { HttpError, notFound } from '../../lib/errors';
@@ -286,7 +286,7 @@ export async function transferOwnership(
 }
 
 // How an action through support access reads to the customer. Staff names and emails never show.
-const SUPPORT_ACTOR = 'ReplyPilot support';
+const SUPPORT_ACTOR = `${APP_NAME} support`;
 
 // What a support action records about itself, minus anything that names the staff member. The only
 // such detail is the Google account they signed in with to connect one. Admin reads the audit log

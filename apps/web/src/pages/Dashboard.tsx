@@ -82,7 +82,8 @@ function ChartCard({ title, subtitle, legend, children, height = 260 }: ChartCar
 
 function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
-    <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }}>
+    // Kept on one line: beside a long title, the title wraps instead.
+    <Stack direction="row" spacing={2} sx={{ flexShrink: 0 }}>
       {items.map((i) => (
         <Stack key={i.label} direction="row" spacing={0.75} alignItems="center">
           <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: i.color }} />

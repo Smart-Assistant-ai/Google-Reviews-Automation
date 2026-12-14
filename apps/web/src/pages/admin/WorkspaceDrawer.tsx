@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import {
@@ -91,7 +92,7 @@ export default function WorkspaceDrawer({
                 <Muted>
                   {member
                     ? 'You are a member here, so it opens with your own role.'
-                    : "Opens with the owner's access. Replies you post go live on their Google profile. They see your changes as ReplyPilot support, or by your name if you were a member here before."}
+                    : `Opens with the owner's access. Replies you post go live on their Google profile. They see your changes as ${APP_NAME} support, or by your name if you were a member here before.`}
                 </Muted>
               </Stack>
             )}

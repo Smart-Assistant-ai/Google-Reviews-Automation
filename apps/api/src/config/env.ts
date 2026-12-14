@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import { z } from 'zod';
 
 // Values that have been used as stand-ins in examples. A real deployment must never run on these.
@@ -45,7 +46,7 @@ const schema = z
     // inviting a teammate, and the emails about Google problems.
     EMAIL_PROVIDER: z.enum(['off', 'mock', 'resend']).optional(),
     RESEND_API_KEY: z.string().optional(),
-    EMAIL_FROM: z.string().default('ReplyPilot <onboarding@resend.dev>'),
+    EMAIL_FROM: z.string().default(`${APP_NAME} <onboarding@resend.dev>`),
 
     // off keeps everything free, as before billing. stripe gives each workspace a 14-day trial,
     // then needs a paid plan through Stripe to draft and post replies.

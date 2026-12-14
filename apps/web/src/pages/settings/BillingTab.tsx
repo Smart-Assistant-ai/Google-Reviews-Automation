@@ -1,4 +1,5 @@
 import {
+  APP_NAME,
   PLANS,
   type BillingInterval,
   type BillingStatus,
@@ -272,7 +273,7 @@ export default function BillingTab() {
   const priceLine = () => {
     if (rates) return rates;
     if (live && tier === 'enterprise')
-      return `${PLANS.enterprise.name}: the price agreed with ReplyPilot.`;
+      return `${PLANS.enterprise.name}: the price agreed with ${APP_NAME}.`;
     return 'Each plan has a price for the first location and a lower one for each more. The plans above show what yours would cost.';
   };
 

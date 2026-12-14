@@ -1,8 +1,8 @@
-# ReplyPilot: Google Reviews Automation
+# AI Review Expert: Google Reviews Automation
 
 Connect a business's Google Business Profile, see every review in one inbox, let AI draft replies in your brand voice, then edit and post. It's built for small businesses of any kind.
 
-> "ReplyPilot" is a placeholder name.
+> The name people see is `APP_NAME` in `packages/shared/src/brand.ts`. "replypilot" in package names, Stripe, the database and the server is the code name from before, and stays.
 
 - [How the code is built](docs/architecture.md)
 - [Deploying to production](docs/deploy.md)

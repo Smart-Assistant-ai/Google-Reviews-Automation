@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import { Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { LegalPage, Section } from '../components/PublicLayout';
@@ -10,9 +11,9 @@ export default function Privacy() {
   return (
     <LegalPage title="Privacy policy" updated={LEGAL_UPDATED}>
       <Typography>
-        ReplyPilot is a service from {COMPANY} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). It helps
+        {APP_NAME} is a service from {COMPANY} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). It helps
         businesses answer the reviews on their Google Business Profile. This policy explains what
-        information ReplyPilot collects, how we use it, and the choices you have. Questions go to{' '}
+        information {APP_NAME} collects, how we use it, and the choices you have. Questions go to{' '}
         {mail}.
       </Typography>
 
@@ -27,7 +28,7 @@ export default function Privacy() {
             Your workspace: your business name, the reply voice you set (tone and sign-off), and the
             email addresses of colleagues you invite.
           </li>
-          <li>The drafts and replies you write or edit in ReplyPilot.</li>
+          <li>The drafts and replies you write or edit in {APP_NAME}.</li>
           <li>
             If you subscribe: the billing name, email address and address you give, and the plan you
             choose. Card details go straight to our payment provider, Stripe. We never see or store
@@ -38,7 +39,7 @@ export default function Privacy() {
 
       <Section title="2. Information we receive from Google">
         <Typography>
-          When you connect a Google Business Profile, Google asks you to let ReplyPilot manage it
+          When you connect a Google Business Profile, Google asks you to let {APP_NAME} manage it
           (the <code>business.manage</code> permission). With your permission, we receive:
         </Typography>
         <ul>
@@ -60,17 +61,17 @@ export default function Privacy() {
 
       <Section title="3. How we use Google user data">
         <Typography>
-          We use the data we receive from Google only to provide ReplyPilot to you:
+          We use the data we receive from Google only to provide {APP_NAME} to you:
         </Typography>
         <ul>
           <li>to show your reviews in your inbox and your dashboard;</li>
           <li>to draft replies to your reviews with AI, for you to check and change;</li>
           <li>
             to post, edit or delete a reply on Google when you or a colleague in your workspace
-            choose to. ReplyPilot never posts a reply nobody approved;
+            choose to. {APP_NAME} never posts a reply nobody approved;
           </li>
           <li>
-            to show you when Google publishes or turns down a reply, and to tell you, in ReplyPilot
+            to show you when Google publishes or turns down a reply, and to tell you, in {APP_NAME}{' '}
             and by email, when access needs fixing.
           </li>
         </ul>
@@ -80,7 +81,7 @@ export default function Privacy() {
           needed for security, or when the law requires it.
         </Typography>
         <Typography>
-          ReplyPilot&apos;s use and transfer to any other app of information received from Google
+          {APP_NAME}&apos;s use and transfer to any other app of information received from Google
           APIs will adhere to the{' '}
           <Link
             href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -105,7 +106,7 @@ export default function Privacy() {
 
       <Section title="5. Who else processes your information">
         <Typography>
-          We share information only with the providers that run ReplyPilot for us:
+          We share information only with the providers that run {APP_NAME} for us:
         </Typography>
         <ul>
           <li>Amazon Web Services, which hosts our servers and database;</li>
@@ -129,8 +130,8 @@ export default function Privacy() {
             longer gives us is removed within 30 days of when we last received it.
           </li>
           <li>
-            When you disconnect a Google account, we delete its locations, reviews and replies from
-            ReplyPilot. Unless another of your workspaces still uses that Google account, we also
+            When you disconnect a Google account, we delete its locations, reviews and replies from{' '}
+            {APP_NAME}. Unless another of your workspaces still uses that Google account, we also
             ask Google to cancel our access.
           </li>
           <li>
@@ -148,7 +149,7 @@ export default function Privacy() {
 
       <Section title="7. Security">
         <Typography>
-          Traffic to ReplyPilot is encrypted with HTTPS. Google access tokens are encrypted in our
+          Traffic to {APP_NAME} is encrypted with HTTPS. Google access tokens are encrypted in our
           database, passwords are stored only as hashes, and every action that changes your profile
           is recorded in your workspace&apos;s activity log.
         </Typography>
@@ -156,7 +157,7 @@ export default function Privacy() {
 
       <Section title="8. Cookies">
         <Typography>
-          We use only the cookies ReplyPilot needs to keep you signed in and to secure the Google
+          We use only the cookies {APP_NAME} needs to keep you signed in and to secure the Google
           sign-in step. We don&apos;t use advertising or tracking cookies. Our pages load fonts from
           Google Fonts.
         </Typography>
@@ -165,7 +166,7 @@ export default function Privacy() {
       <Section title="9. Your choices">
         <ul>
           <li>
-            Disconnect a Google account at any time in Settings, or remove ReplyPilot&apos;s access
+            Disconnect a Google account at any time in Settings, or remove {APP_NAME}&apos;s access
             from your{' '}
             <Link href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">
               Google Account permissions
@@ -179,7 +180,7 @@ export default function Privacy() {
 
       <Section title="10. Children">
         <Typography>
-          ReplyPilot is for businesses and isn&apos;t meant for anyone under 16.
+          {APP_NAME} is for businesses and isn&apos;t meant for anyone under 16.
         </Typography>
       </Section>
 

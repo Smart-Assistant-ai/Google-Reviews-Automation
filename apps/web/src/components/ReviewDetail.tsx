@@ -1,4 +1,5 @@
 import {
+  APP_NAME,
   GOOGLE_REPLY_MAX_BYTES as MAX_BYTES,
   byteLength,
   hasAtLeast,
@@ -273,7 +274,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
               )
             }
           >
-            Google no longer lets ReplyPilot use the Google account connected to{' '}
+            Google no longer lets {APP_NAME} use the Google account connected to{' '}
             {review.location.title}, so replies can&apos;t be posted or deleted.{' '}
             {isAdmin
               ? 'Reconnect it, then try again. Your reply stays saved here.'
@@ -312,7 +313,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
         )}
         {status === 'live' && (
           <Alert severity="success" variant="outlined" sx={{ mb: 2 }}>
-            Live on Google{reply?.source === 'google' ? ' · replied before ReplyPilot' : ''}.
+            Live on Google{reply?.source === 'google' ? ` · replied before ${APP_NAME}` : ''}.
           </Alert>
         )}
 
