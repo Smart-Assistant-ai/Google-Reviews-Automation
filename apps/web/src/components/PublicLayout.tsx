@@ -8,12 +8,13 @@ import {
   Typography,
   useScrollTrigger,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
-import { useEffect, type ReactNode } from 'react';
+import { alpha, ThemeProvider, useTheme } from '@mui/material/styles';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { COMPANY, CONTACT_EMAIL } from '../legal';
 import { PAGE_TITLES } from '../pageTitles';
+import { buildPublicTheme } from '../theme/publicTheme';
 import Logo from './Logo';
 
 // Sections of the home page, and the pricing page, linked from the header on wider screens.
@@ -24,8 +25,19 @@ const NAV = [
 ];
 
 // The pages anyone can read without an account: the home page, pricing, the privacy policy and the
-// terms.
+// terms. They share a look of their own, set here for everything inside.
 export default function PublicLayout({ children }: { children: ReactNode }) {
+  const app = useTheme();
+  const theme = useMemo(() => buildPublicTheme(app), [app]);
+  return (
+    <ThemeProvider theme={theme}>
+      <Frame>{children}</Frame>
+    </ThemeProvider>
+  );
+}
+
+// The header, the page and the footer.
+function Frame({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const { pathname } = useLocation();
   useEffect(() => {
@@ -33,7 +45,15 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   }, [pathname]);
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
   return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        bgcolor: 'background.default',
+        color: 'text.primary',
+      }}
+    >
       {/* Stays at the top. Clear while the page is at the top, then frosted with a line under it
           once something scrolls beneath. */}
       <Box
@@ -44,7 +64,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           zIndex: theme.zIndex.appBar,
           borderBottom: 1,
           borderColor: scrolled ? 'divider' : 'transparent',
-          bgcolor: scrolled ? alpha(theme.palette.background.default, 0.72) : 'transparent',
+          bgcolor: scrolled ? alpha(theme.palette.background.default, 0.82) : 'transparent',
           backdropFilter: scrolled ? 'saturate(180%) blur(14px)' : 'none',
           transition: 'background-color 200ms ease, border-color 200ms ease',
         })}
