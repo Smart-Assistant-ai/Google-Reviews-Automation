@@ -1,7 +1,8 @@
 # Plans, pricing and a new home page
 
 Date: 11 December 2026. Source of prices and features: the "Reply Pilot Updated Product Sheet"
-(Plans tab). Competitor reference: replychampion.com and its /pricing page, read the same day.
+(Plans tab). Names updated on 14 December, when the sheet's header became basic, standard, premium
+and enterprise, and the feature lists were cut down. Competitor reference: replychampion.com and its /pricing page, read the same day.
 
 ## Why
 
@@ -53,28 +54,29 @@ feature cards and no way to compare. A visitor has to sign up to learn what it c
 - Enterprise has no self-serve price. "Contact us" opens an email to info@aiassistant.co. An enterprise
   deal is a Stripe price on the "ReplyPilot Enterprise" product, made by hand (see docs/deploy.md).
 
-### Features shown as live
+### Features shown on the plans
 
-Every plan: connect Google and import every location, new reviews pulled in automatically, an AI
-reply for every review, replies in the reviewer's language, edit / new draft / rewrite (shorter,
-more apologetic, more formal), post to Google in one click, reply voice, email if Google access is
-lost (when email is on), rating, response rate and response time, rating trend and reviews per
-week, sentiment and topics, all locations or one at a time, free trial, yearly billing, email
-support.
+The sheet has about forty rows. A visitor doesn't choose a plan by "Connect Google", which every
+rival has and none of them lists, so the rows are grouped into at most seven short lines a plan.
+Planned work stays in the list with a "Coming soon" tag, after what works today. The lines live in
+`apps/web/src/components/pricing/catalog.ts`.
 
-Standard and up add: a voice per location, invite people by email, roles, managers who see only
-their locations, the activity log.
+| Plan | Works today | Coming soon |
+|---|---|---|
+| Basic | AI replies in your voice, multilingual replies, one-click posting to Google, one inbox for all locations, ratings and sentiment | New review alerts, review QR code |
+| Standard adds | A voice for each location, team roles and permissions, activity log | Auto-posting rules, approval workflow, reply templates, summary emails |
+| Premium adds | Up to 25 users | Review requests, monthly AI insights, report downloads, priority support |
+| Enterprise adds | Users to fit the team, own price and contract, account manager, invoice billing | |
 
-### Features shown as coming soon
+- The number of users and the price of an extra location sit in a box of their own on each card,
+  as they are the two limits people compare.
+- Grouped: auto-posting covers star ratings, holds and waiting times; review requests cover email
+  and the paid SMS add-on; alerts cover new reviews and each manager's own locations.
+- Left off, as they don't decide a sale: connecting Google, importing reviews, trial and yearly
+  billing (said above the cards), email support, business facts, bulk posting, comparing locations.
 
-Shown in a "Coming soon" drop-down on each plan card and in the comparison table, never as
-included: business facts, saved templates, bulk approve, auto-post by star rating, holds for
-sensitive reviews, posting delay, new-review emails, summary emails, per-manager alerts, compare
-locations, monthly AI summary, CSV and PDF reports, approval step, review link and QR code,
-review requests by email and SMS, priority support and a setup call.
-
-Team features need email (invitations go out by email). While a server runs with email off,
-they show as coming soon too, as the current home page already hides them.
+Team features need email (invitations go out by email). While a server runs with email off, they
+show as coming soon too.
 
 ## What the app enforces
 
@@ -105,12 +107,14 @@ dashboard) lands the same way.
 
 ## Home page
 
-Hero with the price promise, a "Sound familiar?" block, a fuller feature grid, how it works,
-a pricing section with a monthly / yearly switch and a location count, four plan cards with a
-coming-soon drop-down each, a full comparison table, an FAQ, the Google data card (its wording
-is kept exactly, Google's verification reads it) and the closing call to action. Header links to
-Features, Pricing and FAQ. A separate `/pricing` page holds the same pricing section, the table
-and the pricing FAQ, and is built ahead of time like the home page.
+The public pages have a look of their own, laid over the app's theme in
+`apps/web/src/theme/publicTheme.ts`: a heavier heading font, deep green buttons and panels, and a
+plain background. Hero with a picture of the app, "Sound familiar?", three steps, the features in a
+few cards (planned ones tagged), pricing, an FAQ, the Google data card (its wording is kept
+exactly, Google's verification reads it) and the closing call to action. Pricing is three cards
+with a monthly / yearly switch and a location count, and Enterprise as a bar under them. `/pricing`
+holds the same section and the questions about paying, and is built ahead of time like the home
+page. There is no comparison table: with lists this short it only repeated the cards.
 
 ## Open questions for Tejas and the CEO
 
@@ -122,3 +126,6 @@ and the pricing FAQ, and is built ahead of time like the home page.
 3. Standard's main live difference is the team. With email off in production, invitations can't be
    sent, so Standard sells on coming-soon features until Resend is set up.
 4. The trial gives every Premium feature. The alternative is a Standard trial.
+5. Premium's only live extra is more users (25 against 10). Its other four lines are coming soon, so
+   it is hard to sell at twice Standard's price until one of them ships. Priority support needs no
+   code and could be offered first.
