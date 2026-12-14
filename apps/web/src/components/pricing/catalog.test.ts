@@ -14,7 +14,7 @@ describe('the feature list', () => {
     expect(new Set(texts(FEATURES)).size).toBe(FEATURES.length);
   });
 
-  it('puts each feature on the plan the API first allows it on', () => {
+  it('puts each feature on the smallest plan whose limits allow it', () => {
     for (const { text, from, limit } of FEATURES) {
       if (limit)
         expect(
@@ -25,6 +25,7 @@ describe('the feature list', () => {
     // And says so for every one of them.
     expect(FEATURES.flatMap((feature) => feature.limit ?? []).sort()).toEqual([
       'activityLog',
+      'reportDownloads',
       'sentiment',
       'voicePerLocation',
     ]);
@@ -71,7 +72,10 @@ describe('planIncludes', () => {
     );
     expect(lines).not.toContain('Auto-replies');
     expect(lines).not.toContain('Activity log');
-    expect(planIncludes('premium', true)).toContain('Activity log');
+    expect(lines).not.toContain('Download reports (CSV)');
+    expect(planIncludes('premium', true)).toEqual(
+      expect.arrayContaining(['Activity log', 'Download reports (CSV)']),
+    );
     expect(planIncludes('basic', true)).not.toContain('Sentiment analysis');
   });
 
@@ -80,6 +84,7 @@ describe('planIncludes', () => {
       'No limit on users',
       ...planIncludes('standard', true).slice(1),
       'Activity log',
+      'Download reports (CSV)',
     ]);
   });
 });

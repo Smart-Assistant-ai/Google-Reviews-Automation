@@ -13,7 +13,7 @@ export interface Feature {
   text: string;
   // The smallest plan that has it.
   from: ShownPlan;
-  // The limit the API enforces it by, which says which plans have it. Planned work has none yet.
+  // The limit it goes by, which says which plans have it. Planned work has none yet.
   limit?: PlanFeature;
   // Being built: shown with a "Coming soon" tag, never as included.
   soon?: boolean;
@@ -38,11 +38,11 @@ export const FEATURES: Feature[] = [
   { from: 'standard', text: 'Review QR code', soon: true },
 
   { from: 'premium', text: 'Activity log', limit: 'activityLog' },
+  { from: 'premium', text: 'Download reports (CSV)', limit: 'reportDownloads' },
   { from: 'premium', text: 'Weekly summary emails', soon: true },
   { from: 'premium', text: 'AI summaries and actions', soon: true },
   { from: 'premium', text: 'Approval workflow', soon: true },
   { from: 'premium', text: 'Review requests', soon: true },
-  { from: 'premium', text: 'Report downloads', soon: true },
   { from: 'premium', text: 'Priority support', soon: true },
 
   { from: 'enterprise', text: 'Your own price and contract' },
