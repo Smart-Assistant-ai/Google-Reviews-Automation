@@ -1,17 +1,7 @@
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
-import {
-  Avatar,
-  Box,
-  Card,
-  CardContent,
-  Chip,
-  Skeleton,
-  Stack,
-  Typography,
-  useMediaQuery,
-} from '@mui/material';
+import { Avatar, Box, Chip, Skeleton, Stack, Typography, useMediaQuery } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useEffect, useState } from 'react';
 import { brand } from '../../theme';
@@ -53,7 +43,7 @@ const still = { [noMotion]: { animation: 'none' } };
 
 // A sample review being answered, playing on a loop: the review arrives, the draft types itself
 // out, the owner approves it and it goes live. People who prefer less motion see one finished
-// sample. Screen readers get a one-line description instead of the moving text.
+// sample. It is part of the picture in HeroWindow, which describes it to screen readers.
 export default function HeroDemo() {
   const reduced = useMediaQuery(REDUCED_MOTION, { noSsr: true });
   const [index, setIndex] = useState(0);
@@ -81,60 +71,48 @@ export default function HeroDemo() {
     : demoFrame(elapsed, sample.reply);
 
   return (
-    <Card
-      role="img"
-      aria-label="Example of a customer review and the reply ReplyPilot drafted for it"
-      sx={(theme) => ({
-        borderRadius: '20px',
-        boxShadow:
-          theme.palette.mode === 'dark'
-            ? '0 24px 60px rgba(0,0,0,0.45)'
-            : `0 24px 60px ${alpha(brand.main, 0.14)}`,
-      })}
-    >
-      <CardContent aria-hidden sx={{ p: 3, '&:last-child': { pb: 2.5 } }}>
-        {/* Every sample sits in the same cell, the others invisible, so the card is always as tall
+    <>
+      {/* Every sample sits in the same cell, the others invisible, so the card is always as tall
             as the longest one and the hero beside it never jumps. */}
-        <Box sx={{ display: 'grid' }}>
-          {SAMPLES.map((other, i) =>
-            i === index ? (
-              <Box
-                key={`${i}-shown`}
-                sx={{ gridArea: '1 / 1', animation: `${fadeUp} 500ms ${EASE_OUT}`, ...still }}
-              >
-                <SampleBody sample={sample} phase={phase} typed={typed} />
-              </Box>
-            ) : (
-              <Box key={i} sx={{ gridArea: '1 / 1', visibility: 'hidden' }}>
-                <SampleBody sample={other} phase="live" typed={other.reply.length} />
-              </Box>
-            ),
-          )}
-        </Box>
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ mt: 2, minHeight: 32 }}
-        >
-          <Status key={`${index}-${phase}`} phase={phase} />
-          <Stack direction="row" spacing={0.75}>
-            {SAMPLES.map((other, i) => (
-              <Box
-                key={other.name}
-                sx={{
-                  width: i === index ? 18 : 6,
-                  height: 6,
-                  borderRadius: '3px',
-                  bgcolor: i === index ? 'primary.main' : 'action.disabled',
-                  transition: 'width 300ms ease, background-color 300ms ease',
-                }}
-              />
-            ))}
-          </Stack>
+      <Box sx={{ display: 'grid' }}>
+        {SAMPLES.map((other, i) =>
+          i === index ? (
+            <Box
+              key={`${i}-shown`}
+              sx={{ gridArea: '1 / 1', animation: `${fadeUp} 500ms ${EASE_OUT}`, ...still }}
+            >
+              <SampleBody sample={sample} phase={phase} typed={typed} />
+            </Box>
+          ) : (
+            <Box key={i} sx={{ gridArea: '1 / 1', visibility: 'hidden' }}>
+              <SampleBody sample={other} phase="live" typed={other.reply.length} />
+            </Box>
+          ),
+        )}
+      </Box>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ mt: 2, minHeight: 32 }}
+      >
+        <Status key={`${index}-${phase}`} phase={phase} />
+        <Stack direction="row" spacing={0.75}>
+          {SAMPLES.map((other, i) => (
+            <Box
+              key={other.name}
+              sx={{
+                width: i === index ? 18 : 6,
+                height: 6,
+                borderRadius: '3px',
+                bgcolor: i === index ? 'primary.main' : 'action.disabled',
+                transition: 'width 300ms ease, background-color 300ms ease',
+              }}
+            />
+          ))}
         </Stack>
-      </CardContent>
-    </Card>
+      </Stack>
+    </>
   );
 }
 
@@ -174,13 +152,15 @@ function SampleBody({ sample, phase, typed }: { sample: Sample; phase: DemoPhase
           Just now
         </Typography>
       </Stack>
-      <Typography sx={{ mt: 1.5 }}>&ldquo;{sample.review}&rdquo;</Typography>
+      <Typography variant="body2" sx={{ mt: 1.5 }}>
+        &ldquo;{sample.review}&rdquo;
+      </Typography>
 
       <Box
         sx={(theme) => ({
-          mt: 2,
-          p: 2,
-          borderRadius: '14px',
+          mt: 1.5,
+          p: 1.75,
+          borderRadius: '10px',
           border: 1,
           borderColor: alpha(theme.palette.primary.main, 0.25),
           bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.1 : 0.05),

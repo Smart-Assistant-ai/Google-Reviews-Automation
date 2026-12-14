@@ -14,12 +14,12 @@ const basic = PLANS.basic.name;
 export const FAQS: FaqItem[] = [
   {
     q: 'How does the free trial work?',
-    a: `You get ${PRICING.trialDays} days with every feature, and no card is needed to start. Choose a plan any time during the trial and nothing is charged until it ends. If you don't choose one, drafting and posting pause, and your reviews and replies stay where they are.`,
+    a: `You get ${PRICING.trialDays} days with every feature, and no card is needed to start. If you don't choose a plan by the end, drafting and posting pause, and your reviews and replies stay where they are.`,
     pricing: true,
   },
   {
     q: 'How is the price worked out?',
-    a: 'Each plan has a price for your first Google location and a lower one for each location after it. Add or remove a location whenever you like, and the price changes the same day, prorated to the day. Pay yearly and you get two months free.',
+    a: "Each plan has a price for your first Google location and a lower one for each location after it. Pay yearly and you get two months free. You pay by card through Stripe's secure checkout.",
     pricing: true,
   },
   {
@@ -36,12 +36,8 @@ export const FAQS: FaqItem[] = [
     a: "You connect through Google's own sign-in. ReplyPilot uses that permission only to list your locations, read their reviews and post the replies you approve. You can disconnect any time, in Settings or from your Google Account.",
   },
   {
-    q: 'What languages can it reply in?',
-    a: "Replies are written in the language of the review, so a review in Spanish gets a reply in Spanish. You can also choose to always reply in English, and edit any draft before it's posted.",
-  },
-  {
     q: 'What does "coming soon" mean on the plans?',
-    a: "These are features we are building now, such as auto-posting and review requests. They are shown under the plan they're planned for. Everything else on a plan works today.",
+    a: 'We are building these now, and they join the plan they are listed under when they are ready. Everything else on a plan works today.',
     pricing: true,
   },
   {
@@ -50,13 +46,8 @@ export const FAQS: FaqItem[] = [
     pricing: true,
   },
   {
-    q: 'We have many locations, or we are an agency. Is there a plan for us?',
+    q: 'We have many locations. Is there a plan for us?',
     a: `Yes, the ${PLANS.enterprise.name} plan: your own price, contract, invoices and a dedicated contact. Write to ${SALES_EMAIL} and tell us how many locations and people you have.`,
-    pricing: true,
-  },
-  {
-    q: 'How do I pay?',
-    a: "By card through Stripe's secure checkout. Your card details go to Stripe and never reach ReplyPilot. Invoices and receipts are in Settings, under Billing.",
     pricing: true,
   },
 ];
