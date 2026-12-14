@@ -45,6 +45,7 @@ feature cards and no way to compare. A visitor has to sign up to learn what it c
 | Team, roles, managers per location | | Yes | Yes | Yes |
 | Sentiment and topics | | Yes | Yes | Yes |
 | Activity log | | | Yes | Yes |
+| Download dashboard reports (CSV) | | | Yes | Yes |
 
 - Locations: any number on every plan. Every extra location costs the "each more location"
   price. The sheet's earlier "from the 11th location" price row was removed, so there is no third
@@ -66,7 +67,7 @@ Planned work stays in the list with a "Coming soon" tag, after what works today.
 |---|---|---|
 | Basic | AI replies in your voice, multilingual replies, one-click posting to Google, one inbox for all locations, ratings and trends | New review alerts |
 | Standard adds | A voice for each location, sentiment analysis, team roles and permissions | Auto-replies, reply templates, review QR code |
-| Premium adds | Up to 25 users, activity log | Weekly summary emails, AI summaries and actions, approval workflow, review requests, report downloads, priority support |
+| Premium adds | Up to 25 users, activity log, report downloads (CSV) | Weekly summary emails, AI summaries and actions, approval workflow, review requests, priority support |
 | Enterprise adds | Users to fit the team, own price and contract, account manager, invoice billing | |
 
 Later on 14 December the sheet moved sentiment and the QR code from Basic to Standard, and the
@@ -99,6 +100,10 @@ dashboard) lands the same way.
   dashboard shows an upgrade card in their place. Reviews are still analysed on every plan, as
   drafting uses it, so the history is there after an upgrade.
 - Activity log: Basic and Standard see an upgrade card instead of the log.
+- Report downloads: the dashboard's Download report button shows on Premium and up. Every plan had
+  it before, as Export CSV. The browser makes the file from numbers the dashboard shows on every
+  plan, so the app checks this, not the API. The sheet also has a PDF report, which isn't built.
+  Invoices can still be exported on every plan, as they are the owner's own records.
 - Billing switched off on a server, staff workspaces and Enterprise: no limits, as before.
 - Plans bought on the old single price keep working. They show as "Early plan", keep every
   feature they had, no user limit, and pay the old price until they switch.
