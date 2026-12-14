@@ -159,6 +159,11 @@ export default function BillingTab() {
       setBillingTimeZone(status.timeZone);
       queryClient.setQueryData(['billing', workspaceId], status);
       void reloadFromStripe();
+      // What these show depends on the plan, so the pages that use them ask again rather than open
+      // on the old plan's answer. The sidebar's count of reviews is in use, and stays.
+      for (const key of ['stats', 'reviews', 'review', 'activity']) {
+        queryClient.removeQueries({ queryKey: [key, workspaceId], type: 'inactive' });
+      }
       setSwitching(null);
       const period = change.interval === 'year' ? 'yearly' : 'monthly';
       setNotice(`You're now on ${PLANS[change.plan].name}, paid ${period}.`);
