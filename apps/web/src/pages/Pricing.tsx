@@ -14,8 +14,11 @@ export default function Pricing() {
       <Box
         component="section"
         sx={(theme) => ({
-          py: { xs: 6, md: 9 },
-          background: `linear-gradient(180deg, ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.1 : 0.06)}, transparent 420px)`,
+          // Reaches up behind the header, which is clear until the page scrolls.
+          mt: -10,
+          pt: { xs: 15, md: 18 },
+          pb: { xs: 7, md: 10 },
+          background: `linear-gradient(180deg, ${alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.14 : 0.09)}, transparent)`,
         })}
       >
         <Container maxWidth="lg">
