@@ -1,4 +1,4 @@
-import type { BillingInvoice, SavedPaymentMethod } from '@replypilot/shared';
+import { PLANS, type BillingInvoice, type SavedPaymentMethod } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import {
   cardExpiry,
@@ -6,6 +6,7 @@ import {
   invoiceStatus,
   money,
   paymentMethodName,
+  ratesLine,
   toUnits,
   walletName,
 } from './format';
@@ -98,5 +99,23 @@ describe('invoice wording', () => {
       label: 'Payment failed',
       tone: 'error',
     });
+  });
+});
+
+describe('ratesLine', () => {
+  it('says what a plan costs for the first location and each more, both ways of paying', () => {
+    expect(ratesLine(PLANS.standard)).toBe(
+      'Standard: $49.95 a month for the first location and $14.95 for each more one. Yearly, $500 and $149.50.',
+    );
+  });
+
+  it('says where the early plan gets cheaper, monthly and yearly', () => {
+    expect(ratesLine(PLANS.early)).toBe(
+      'Early plan: $19 a month for the first location and $9 for each more one, up to 10, then $5 each. Yearly, $190 and $90, up to 10, then $50 each.',
+    );
+  });
+
+  it('leaves out a price agreed by email', () => {
+    expect(ratesLine(PLANS.enterprise)).toBeNull();
   });
 });

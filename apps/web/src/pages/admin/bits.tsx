@@ -1,4 +1,9 @@
-import type { AdminAccountStatus, AdminPlan, BillingState } from '@replypilot/shared';
+import {
+  PLANS,
+  type AdminAccountStatus,
+  type AdminPlan,
+  type BillingState,
+} from '@replypilot/shared';
 import { Chip, Link, Typography, type ChipProps } from '@mui/material';
 import type { ReactNode } from 'react';
 import { timeAgo } from '../../components/format';
@@ -75,11 +80,12 @@ export const planLabel = (state: BillingState) => PLAN[state].label;
 
 export function PlanTag({ plan }: { plan: AdminPlan }) {
   const { label, color } = PLAN[plan.state];
+  const tier = plan.tier ? `${PLANS[plan.tier].name} ` : '';
   const extra =
     plan.state === 'trial' && plan.trialEndsAt
       ? `ends ${day(plan.trialEndsAt)}`
       : plan.interval
-        ? `${plan.interval}${plan.quantity ? ` × ${plan.quantity}` : ''}${plan.cancelAtPeriodEnd ? ', cancelling' : ''}`
+        ? `${tier}${plan.interval}${plan.quantity ? ` × ${plan.quantity}` : ''}${plan.cancelAtPeriodEnd ? ', cancelling' : ''}`
         : null;
   return (
     <>

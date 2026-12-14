@@ -1,5 +1,6 @@
 import type { Stats } from '@replypilot/shared';
 import { prisma } from '../../lib/prisma';
+import { planLimits } from '../billing/service';
 import {
   accessibleLocationIds,
   assertLocationAccess,
@@ -98,6 +99,10 @@ export async function overview(
     }
   }
 
+  // Reviews are analysed on every plan, as drafting uses it, so the history is there the day a
+  // workspace moves to a plan that shows it.
+  const analysed = (await planLimits(member.workspaceId)).sentiment;
+
   const avgRating = average(reviews.map((r) => r.starRating));
   const prevAvg = average(previous.map((r) => r.starRating));
   return {
@@ -118,9 +123,13 @@ export async function overview(
       count: reviews.filter((r) => r.starRating === stars).length,
     })),
     weekly,
-    sentiment,
-    topics: [...topics.values()]
-      .sort((a, b) => b.positive + b.negative + b.neutral - (a.positive + a.negative + a.neutral))
-      .slice(0, 8),
+    sentiment: analysed ? sentiment : null,
+    topics: analysed
+      ? [...topics.values()]
+          .sort(
+            (a, b) => b.positive + b.negative + b.neutral - (a.positive + a.negative + a.neutral),
+          )
+          .slice(0, 8)
+      : null,
   };
 }

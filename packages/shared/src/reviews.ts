@@ -36,6 +36,7 @@ export const reviewSchema = z.object({
   media: z.array(z.unknown()),
   createTime: z.string(),
   language: z.string().nullable(),
+  // Empty until the review is analysed, and on a plan without sentiment analysis.
   sentiment: z.string().nullable(),
   topics: z.array(z.string()),
   status: reviewStatusSchema,
@@ -166,14 +167,19 @@ export const statsResponse = z.object({
       total: z.number(),
     }),
   ),
-  sentiment: z.object({ positive: z.number(), neutral: z.number(), negative: z.number() }),
-  topics: z.array(
-    z.object({
-      topic: z.string(),
-      positive: z.number(),
-      negative: z.number(),
-      neutral: z.number(),
-    }),
-  ),
+  // Both empty on a plan without sentiment analysis.
+  sentiment: z
+    .object({ positive: z.number(), neutral: z.number(), negative: z.number() })
+    .nullable(),
+  topics: z
+    .array(
+      z.object({
+        topic: z.string(),
+        positive: z.number(),
+        negative: z.number(),
+        neutral: z.number(),
+      }),
+    )
+    .nullable(),
 });
 export type Stats = z.infer<typeof statsResponse>;

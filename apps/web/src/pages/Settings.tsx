@@ -37,13 +37,20 @@ export default function Settings() {
 
   // Controls a role can't use aren't shown. The API refuses them regardless.
   const tabs = useMemo(() => {
-    const all: { key: string; label: string; el: ReactNode; show: boolean }[] = [
+    const all: { key: string; label: string; el: ReactNode; show: boolean; wide?: boolean }[] = [
       { key: 'voice', label: 'Reply voice', el: <VoiceTab />, show: true },
       { key: 'google', label: 'Google & locations', el: <GoogleTab />, show: isAdmin },
       { key: 'team', label: 'Team', el: <TeamTab />, show: emails },
       { key: 'activity', label: 'Activity', el: <ActivityTab />, show: isAdmin },
       { key: 'workspace', label: 'Workspace', el: <WorkspaceTab />, show: isAdmin },
-      { key: 'billing', label: 'Billing', el: <BillingTab />, show: isOwner && billingOn },
+      // Plans side by side and a table of invoices, rather than a form.
+      {
+        key: 'billing',
+        label: 'Billing',
+        el: <BillingTab />,
+        show: isOwner && billingOn,
+        wide: true,
+      },
       { key: 'account', label: 'Your account', el: <AccountTab />, show: true },
     ];
     return all.filter((t) => t.show);
@@ -65,7 +72,7 @@ export default function Settings() {
         onChange={(key) => setParams({ tab: key }, { replace: true })}
       />
       {/* Forms read best at this width; the title above keeps the same place as on every page. */}
-      <Box sx={{ maxWidth: 880 }}>{tab.el}</Box>
+      <Box sx={{ maxWidth: tab.wide ? 'none' : 880 }}>{tab.el}</Box>
     </Page>
   );
 }

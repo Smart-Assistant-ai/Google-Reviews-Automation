@@ -21,23 +21,6 @@ export const enter = (delay = 0) => ({
   'html[data-prerendered] &': { animation: 'none' },
 });
 
-// A slow wander for the glow behind the hero.
-export const drift = keyframes`
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(40px, 24px, 0) scale(1.08); }
-  100% { transform: translate3d(-24px, 12px, 0) scale(0.95); }
-`;
-
-// Slides a gradient along, for the coloured words in the headline.
-export const shimmer = keyframes`
-  to { background-position: 200% center; }
-`;
-
-// A ring that grows and fades from a dot, like a live indicator.
-export const ping = keyframes`
-  75%, 100% { transform: scale(2.6); opacity: 0; }
-`;
-
 // Grows past full size and settles, for stars and the status that appear in the sample review.
 export const pop = keyframes`
   0% { opacity: 0; transform: scale(0.4); }
@@ -61,10 +44,4 @@ export const press = keyframes`
   0%, 60% { transform: scale(1); }
   72% { transform: scale(0.93); }
   84%, 100% { transform: scale(1); }
-`;
-
-// A gentle bob up and down, for the notes beside the sample review.
-export const float = keyframes`
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
 `;

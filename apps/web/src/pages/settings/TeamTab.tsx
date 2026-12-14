@@ -1,4 +1,11 @@
-import { hasAtLeast, type Invitation, type Member } from '@replypilot/shared';
+import {
+  PLANS,
+  SALES_EMAIL,
+  hasAtLeast,
+  smallestPlanFor,
+  type Invitation,
+  type Member,
+} from '@replypilot/shared';
 import {
   Alert,
   Box,
@@ -20,8 +27,10 @@ import {
   Typography,
 } from '@mui/material';
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { api } from '../../api/client';
 import {
+  useBilling,
   useInvitations,
   useMembers,
   useRefreshWorkspaceData,
@@ -131,6 +140,7 @@ export default function TeamTab() {
   const titles = new Map((status?.locations ?? []).map((l) => [l.id, l.title]));
   const { data: members } = useMembers();
   const { data: invitations } = useInvitations(isAdmin);
+  const limits = useBilling().data?.limits;
 
   const [error, setError] = useState('');
   const [inviting, setInviting] = useState(false);
@@ -242,9 +252,45 @@ export default function TeamTab() {
     return member.locationIds.map((id) => titles.get(id) ?? 'Unknown location').join(', ');
   };
 
+  // Each member and each invitation still waiting takes one of the plan's places, as the API
+  // counts them. Counted here from the lists on screen, so it moves as soon as they do.
+  const waiting = (invitations ?? []).filter((invitation) => !invitation.declinedAt).length;
+  const people = members.length + waiting;
+  const allowed = limits?.users ?? null;
+  const full = allowed !== null && people >= allowed;
+  const planName = limits?.plan ? PLANS[limits.plan].name : null;
+  const bigger = full ? smallestPlanFor(people + 1) : null;
+
   return (
     <Stack spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
+      {isAdmin && full && planName && (
+        <Alert
+          severity="info"
+          action={
+            isOwner && bigger ? (
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to="/settings?tab=billing"
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                See plans
+              </Button>
+            ) : undefined
+          }
+        >
+          {limits?.trial ? 'The free trial' : `The ${planName} plan`} includes{' '}
+          {allowed === 1 ? 'one user' : `up to ${allowed} people`}, counting invitations still
+          waiting.{' '}
+          {bigger
+            ? isOwner
+              ? `Move to ${PLANS[bigger].name} to invite more.`
+              : `Ask the workspace owner to move to ${PLANS[bigger].name} to invite more.`
+            : `Write to ${SALES_EMAIL} about a Custom plan for a bigger team.`}
+        </Alert>
+      )}
       {notice && (
         <Alert severity="success">
           {notice}
@@ -255,8 +301,16 @@ export default function TeamTab() {
       <Box>
         <Stack direction="row" alignItems="center" sx={{ mb: 1.5 }}>
           <SectionTitle sx={{ flex: 1 }}>Team</SectionTitle>
+          {isAdmin && allowed !== null && (
+            <Typography variant="caption" color="text.secondary" sx={{ mr: 1.5 }}>
+              {/* A team bigger than its plan, after a move to a smaller one, keeps everyone. */}
+              {people > allowed
+                ? `${people} people, ${allowed} on this plan`
+                : `${people} of ${allowed} ${allowed === 1 ? 'user' : 'users'}`}
+            </Typography>
+          )}
           {isAdmin && (
-            <Button size="small" variant="contained" onClick={openInvite}>
+            <Button size="small" variant="contained" onClick={openInvite} disabled={full}>
               Invite someone
             </Button>
           )}

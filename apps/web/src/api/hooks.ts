@@ -174,13 +174,13 @@ export function useInvitations(enabled: boolean) {
   });
 }
 
-export function useActivity() {
+export function useActivity(enabled = true) {
   const id = useWorkspaceId();
   return useQuery({
     queryKey: ['activity', id],
     queryFn: () =>
       api.get<{ items: ActivityItem[] }>(wsPath(id, '/activity')).then((res) => res.items),
-    enabled: !!id,
+    enabled: !!id && enabled,
   });
 }
 

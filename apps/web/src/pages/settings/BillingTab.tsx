@@ -1,10 +1,12 @@
 import {
-  PRICING,
+  PLANS,
   type BillingInterval,
   type BillingStatus,
   type CancelReason,
+  type ChangePlanInput,
   type PlanDetails,
   type PortalFlow,
+  type SelfServePlan,
 } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import {
@@ -20,7 +22,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import {
   useBilling,
   useBillingDetails,
@@ -40,7 +42,8 @@ import { SectionTitle } from '../../components/Page';
 import BillingHelp, { HELP_ID } from './billing/BillingHelp';
 import BillingHistory from './billing/BillingHistory';
 import CancelPlanDialog from './billing/CancelPlanDialog';
-import { longDate } from './billing/format';
+import ChangePlanDialog, { type PlanChange } from './billing/ChangePlanDialog';
+import { longDate, ratesLine } from './billing/format';
 import PaymentMethodCard from './billing/PaymentMethodCard';
 import PlanCard, { LIVE, cancelDate } from './billing/PlanCard';
 import PlanChoice from './billing/PlanChoice';
@@ -61,6 +64,7 @@ export default function BillingTab() {
   const [notice, setNotice] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [switching, setSwitching] = useState<PlanChange | null>(null);
 
   // Back from Stripe's checkout or portal: read the result now rather than waiting for Stripe's
   // webhook, so a new plan, a switch to yearly or a cancellation shows straight away.
@@ -145,7 +149,31 @@ export default function BillingTab() {
     }
   };
   const openPortal = (flow?: PortalFlow) => void go('/billing/portal', flow ? { flow } : {});
-  const choose = (interval: BillingInterval) => void go('/billing/checkout', { interval });
+  const choose = (plan: SelfServePlan, interval: BillingInterval) =>
+    void go('/billing/checkout', { plan, interval });
+
+  // A live plan moving to another plan or billing period, once the owner has confirmed it.
+  const switchPlan = async (change: ChangePlanInput) => {
+    try {
+      const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/plan'), change);
+      setBillingTimeZone(status.timeZone);
+      queryClient.setQueryData(['billing', workspaceId], status);
+      void reloadFromStripe();
+      // What these show depends on the plan, so the pages that use them ask again rather than open
+      // on the old plan's answer. The sidebar's count of reviews is in use, and stays.
+      for (const key of ['stats', 'reviews', 'review', 'activity']) {
+        queryClient.removeQueries({ queryKey: [key, workspaceId], type: 'inactive' });
+      }
+      setSwitching(null);
+      const period = change.interval === 'year' ? 'yearly' : 'monthly';
+      setNotice(`You're now on ${PLANS[change.plan].name}, paid ${period}.`);
+      return null;
+    } catch (err) {
+      // The dialog stays open on the new price, with the reason, for the owner to confirm again.
+      if (err instanceof ApiError && err.code === 'locations_changed') await refetch();
+      return (err as Error).message;
+    }
+  };
 
   // Our copy of the plan, then everything else, read afresh from Stripe.
   const refresh = async () => {
@@ -236,6 +264,17 @@ export default function BillingTab() {
   const pastDue = billing.state === 'past_due' || !!payNowUrl;
   const ends = cancelDate(billing, details.data);
   const trialing = (details.data?.subscription?.status ?? plan?.status) === 'trialing';
+  const tier = plan?.tier ?? null;
+  // A live plan can move to another while it is paid up and renewing. An enterprise deal is changed by
+  // talking to us, not here.
+  const canChoose = live ? !pastDue && !ends && tier !== 'enterprise' : billing.state !== 'staff';
+  const rates = live && tier ? ratesLine(PLANS[tier]) : null;
+  const priceLine = () => {
+    if (rates) return rates;
+    if (live && tier === 'enterprise')
+      return `${PLANS.enterprise.name}: the price agreed with ReplyPilot.`;
+    return 'Each plan has a price for the first location and a lower one for each more. The plans above show what yours would cost.';
+  };
 
   return (
     <Stack spacing={3}>
@@ -308,6 +347,7 @@ export default function BillingTab() {
               onRefresh={() => void refresh()}
               busy={busy}
               onPortal={openPortal}
+              onSwitch={(next, interval) => setSwitching({ plan: next, interval })}
               onCancel={() => setCancelling(true)}
               onResume={() => void resume()}
             />
@@ -327,8 +367,13 @@ export default function BillingTab() {
         </Grid>
       </Box>
 
-      {!live && billing.state !== 'staff' && (
-        <PlanChoice locations={billing.locations} busy={busy} onChoose={choose} />
+      {canChoose && (
+        <PlanChoice
+          billing={billing}
+          busy={busy}
+          onChoose={choose}
+          onSwitch={(next, interval) => setSwitching({ plan: next, interval })}
+        />
       )}
 
       {plan && (
@@ -346,9 +391,9 @@ export default function BillingTab() {
       <Stack spacing={1}>
         <SectionTitle>How the price works</SectionTitle>
         {[
-          `$${PRICING.firstLocation} a month for the first location, $${PRICING.upToCutoff} for each location up to ${PRICING.cutoff}, and $${PRICING.afterCutoff} for each one after that.`,
+          priceLine(),
           `You're charged for the ${plural(billing.locations, 'location')} connected now. Adding or removing one changes the price straight away (within minutes if Stripe can't be reached just then), prorated to the day.`,
-          `A year costs ${PRICING.yearlyMonths} months. Cards are handled by Stripe, and you can cancel any time.`,
+          'Paying yearly gets you two months free. Cards are handled by Stripe, and you can cancel any time.',
           // Said, since an owner far from the Stripe account's zone may see a day before their own.
           ...(billingZoneName()
             ? [
@@ -366,6 +411,18 @@ export default function BillingTab() {
       </Stack>
 
       <BillingHelp />
+
+      {/* Priced for the locations connected now, which is what the switch charges for. */}
+      <ChangePlanDialog
+        change={switching}
+        current={{ plan: tier, interval: plan?.interval ?? null }}
+        locations={Math.max(1, billing.locations)}
+        trialEndsAt={
+          trialing ? (details.data?.subscription?.trialEndsAt ?? plan?.renewsAt ?? null) : null
+        }
+        onClose={() => setSwitching(null)}
+        onConfirm={switchPlan}
+      />
 
       <CancelPlanDialog
         open={cancelling}

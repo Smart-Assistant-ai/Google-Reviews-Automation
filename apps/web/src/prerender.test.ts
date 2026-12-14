@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGES, render } from './prerender';
+import { PAGE_TITLES, PAGES, render } from './prerender';
 
 // Google's verification reads these pages without running JavaScript. If one of them renders as
 // a spinner, or as something else, verification fails with "the home page is behind a login".
@@ -11,8 +11,28 @@ const text = (html: string) =>
     .replace(/\s+/g, ' ');
 
 describe('pages built ahead of time', () => {
-  it('builds the home page, privacy policy and terms', () => {
-    expect(Object.keys(PAGES).sort()).toEqual(['/', '/privacy', '/terms']);
+  it('builds the home page, pricing, privacy policy and terms', () => {
+    expect(Object.keys(PAGES).sort()).toEqual(['/', '/pricing', '/privacy', '/terms']);
+  });
+
+  it('gives each of them its own title', () => {
+    for (const path of Object.keys(PAGES)) expect(PAGE_TITLES[path]).toMatch(/ReplyPilot/);
+  });
+
+  it('pricing page shows every plan, its price and what is coming soon', () => {
+    const page = text(render('/pricing'));
+    for (const name of ['Basic', 'Standard', 'Premium', 'Enterprise']) expect(page).toContain(name);
+    expect(page).toContain('$19.95');
+    expect(page).toContain('$49.95');
+    expect(page).toContain('$99.95');
+    expect(page).toContain('Contact us');
+    expect(page).toContain('Coming soon');
+  });
+
+  it('home page shows the plans and answers common questions', () => {
+    const page = text(render('/'));
+    expect(page).toContain('Simple pricing that grows with your business');
+    expect(page).toContain('How does the free trial work?');
   });
 
   it('home page names the app, says what it does with Google data and links the policy', () => {
