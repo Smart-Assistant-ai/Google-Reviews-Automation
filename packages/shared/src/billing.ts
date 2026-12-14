@@ -94,7 +94,10 @@ export const checkoutBody = z.object({
 export const changePlanBody = z.object({
   plan: selfServePlanSchema,
   interval: billingIntervalSchema,
+  // The locations the price the owner agreed to was worked out for.
+  locations: z.number().int().min(1),
 });
+export type ChangePlanInput = z.infer<typeof changePlanBody>;
 export const confirmCheckoutBody = z.object({ sessionId: z.string().min(1).max(255) });
 export const billingRedirectSchema = z.object({ url: z.string().url() });
 

@@ -4,6 +4,7 @@ import {
   type BillingInterval,
   type BillingStatus,
   type CancelReason,
+  type ChangePlanInput,
   type PlanDetails,
   type PortalFlow,
   type SelfServePlan,
@@ -22,7 +23,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import {
   useBilling,
   useBillingDetails,
@@ -153,7 +154,7 @@ export default function BillingTab() {
     void go('/billing/checkout', { plan, interval });
 
   // A live plan moving to another plan or billing period, once the owner has confirmed it.
-  const switchPlan = async (change: PlanChange) => {
+  const switchPlan = async (change: ChangePlanInput) => {
     try {
       const status = await api.post<BillingStatus>(wsPath(workspaceId, '/billing/plan'), change);
       setBillingTimeZone(status.timeZone);
@@ -164,6 +165,8 @@ export default function BillingTab() {
       setNotice(`You're now on ${PLANS[change.plan].name}, paid ${period}.`);
       return null;
     } catch (err) {
+      // The dialog stays open on the new price, with the reason, for the owner to confirm again.
+      if (err instanceof ApiError && err.code === 'locations_changed') await refetch();
       return (err as Error).message;
     }
   };

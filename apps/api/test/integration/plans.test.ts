@@ -249,6 +249,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'standard',
       interval: 'year',
+      locations: 2,
     });
     expect(res.statusCode).toBe(200);
     expect(update.mock.calls[0]).toEqual([
@@ -279,8 +280,30 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'standard',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(200);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the locations changed since the price was shown', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'basic');
+    await addLocation(owner.workspaceId, 'North');
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription(owner.workspaceId, 'basic') as never,
+    );
+    const update = vi.spyOn(fake.subscriptions, 'update');
+    // Connected in another tab, after this one showed the price for one.
+    await addLocation(owner.workspaceId, 'South');
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'standard',
+      interval: 'month',
+      locations: 1,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: { code: 'locations_changed' } });
+    expect(res.json().error.message).toContain('2 locations');
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -292,6 +315,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'basic',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: { code: 'plan_too_small' } });
@@ -309,6 +333,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'premium',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: { code: 'past_due' } });
@@ -331,6 +356,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'standard',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: { code: 'plan_not_changeable' } });
@@ -342,6 +368,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
       plan: 'standard',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: { code: 'no_plan' } });
@@ -359,6 +386,7 @@ describe('changing plan', () => {
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, admin, {
       plan: 'premium',
       interval: 'month',
+      locations: 1,
     });
     expect(res.statusCode).toBe(403);
   });

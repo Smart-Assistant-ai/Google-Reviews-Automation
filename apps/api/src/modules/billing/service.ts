@@ -6,6 +6,7 @@ import {
   type BillingState,
   type BillingStatus,
   type CancelReason,
+  type ChangePlanInput,
   type PlanLimits,
   type PortalFlow,
   type SelfServePlan,
@@ -463,11 +464,13 @@ export async function cancelPlan(
 // the day, like a change of locations; a switch between monthly and yearly is charged at once,
 // less what is left of the time already paid. During the free trial nothing is charged until it
 // ends.
+//
+// The owner agreed to a price for a number of locations. If that number has changed since, such as
+// one connected in another tab, nothing is changed, so they never pay a price they weren't shown.
 export async function switchPlan(
   workspaceId: string,
   userId: string,
-  plan: SelfServePlan,
-  interval: BillingInterval,
+  { plan, interval, locations }: ChangePlanInput,
 ): Promise<void> {
   // Checked first so a plan too small is refused without asking Stripe, and again under the lock.
   assertPlanFits(plan, await peopleInWorkspace(workspaceId));
@@ -496,6 +499,13 @@ export async function switchPlan(
         409,
         "The last payment didn't go through. Update the card first, then change the plan.",
         'past_due',
+      );
+    }
+    if (quantity !== locations) {
+      throw new HttpError(
+        409,
+        `This workspace now has ${quantity === 1 ? 'one location' : `${quantity} locations`}, so the price has changed. Check it, then confirm again.`,
+        'locations_changed',
       );
     }
     return stripe().subscriptions.update(sub.id, {

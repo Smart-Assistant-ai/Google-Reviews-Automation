@@ -3,6 +3,7 @@ import {
   dollars,
   planCost,
   type BillingInterval,
+  type ChangePlanInput,
   type PlanId,
   type SelfServePlan,
 } from '@replypilot/shared';
@@ -63,8 +64,9 @@ export default function ChangePlanDialog({
   // The end of the free trial the plan is in, if it is.
   trialEndsAt: string | null;
   onClose: () => void;
-  // Gives back an error to show, or nothing once it worked.
-  onConfirm: (change: PlanChange) => Promise<string | null>;
+  // Gives back an error to show, or nothing once it worked. The locations are the ones the price
+  // here was worked out for.
+  onConfirm: (change: ChangePlanInput) => Promise<string | null>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -86,7 +88,7 @@ export default function ChangePlanDialog({
   const confirm = async () => {
     setBusy(true);
     setError('');
-    const failed = await onConfirm(change);
+    const failed = await onConfirm({ ...change, locations });
     setBusy(false);
     if (failed) setError(failed);
   };

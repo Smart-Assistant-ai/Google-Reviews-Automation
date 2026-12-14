@@ -147,7 +147,7 @@ export async function billingRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const { workspaceId, userId } = currentMember(request);
-      await switchPlan(workspaceId, userId, request.body.plan, request.body.interval);
+      await switchPlan(workspaceId, userId, request.body);
       return billingStatus(workspaceId);
     },
   );
