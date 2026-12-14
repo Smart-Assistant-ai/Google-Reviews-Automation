@@ -124,8 +124,8 @@ page. There is no comparison table: with lists this short it only repeated the c
    location.
 2. The yearly price for extra locations isn't in the sheet. This build uses 10 months
    ($99.50 / $149.50 / $249.50).
-3. Standard's main live difference is the team. With email off in production, invitations can't be
-   sent, so Standard sells on coming-soon features until Resend is set up.
+3. Standard's main live difference is the team. Production has had email on since December, so
+   invitations work there and the team features show as available.
 4. The trial gives every Premium feature. The alternative is a Standard trial.
 5. Premium's only live extra is more users (25 against 10). Its other four lines are coming soon, so
    it is hard to sell at twice Standard's price until one of them ships. Priority support needs no
