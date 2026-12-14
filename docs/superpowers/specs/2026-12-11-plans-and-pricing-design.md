@@ -43,7 +43,8 @@ feature cards and no way to compare. A visitor has to sign up to learn what it c
 | Users | 1 (the owner) | Up to 10 | Up to 25 | To fit the team |
 | Reply voice | One for all locations | One per location | One per location | One per location |
 | Team, roles, managers per location | | Yes | Yes | Yes |
-| Activity log | | Yes | Yes | Yes |
+| Sentiment and topics | | Yes | Yes | Yes |
+| Activity log | | | Yes | Yes |
 
 - Locations: any number on every plan. Every extra location costs the "each more location"
   price. The sheet's earlier "from the 11th location" price row was removed, so there is no third
@@ -63,14 +64,18 @@ Planned work stays in the list with a "Coming soon" tag, after what works today.
 
 | Plan | Works today | Coming soon |
 |---|---|---|
-| Basic | AI replies in your voice, multilingual replies, one-click posting to Google, one inbox for all locations, ratings and sentiment | New review alerts, review QR code |
-| Standard adds | A voice for each location, team roles and permissions, activity log | Auto-posting rules, approval workflow, reply templates, summary emails |
-| Premium adds | Up to 25 users | Review requests, monthly AI insights, report downloads, priority support |
+| Basic | AI replies in your voice, multilingual replies, one-click posting to Google, one inbox for all locations, ratings and trends | New review alerts |
+| Standard adds | A voice for each location, sentiment analysis, team roles and permissions | Auto-replies, reply templates, review QR code |
+| Premium adds | Up to 25 users, activity log | Weekly summary emails, AI summaries and actions, approval workflow, review requests, report downloads, priority support |
 | Enterprise adds | Users to fit the team, own price and contract, account manager, invoice billing | |
+
+Later on 14 December the sheet moved sentiment and the QR code from Basic to Standard, and the
+activity log, summary emails, alerts for a manager's own locations and the approval step from
+Standard to Premium. This table follows it.
 
 - The number of users and the price of an extra location sit in a box of their own on each card,
   as they are the two limits people compare.
-- Grouped: auto-posting covers star ratings, holds and waiting times; review requests cover email
+- Grouped: auto-replies cover star ratings, holds and waiting times; review requests cover email
   and the paid SMS add-on; alerts cover new reviews and each manager's own locations.
 - Left off, as they don't decide a sale: connecting Google, importing reviews, trial and yearly
   billing (said above the cards), email support, business facts, bulk posting, comparing locations.
@@ -90,7 +95,10 @@ dashboard) lands the same way.
   refused, naming how many to remove.
 - A voice per location: on Basic the location voices are kept but not used, and saving
   a new one is refused with an upgrade message.
-- Activity log: Basic sees an upgrade card instead of the log.
+- Sentiment and topics: Basic gets none from the API, on the dashboard or on a review, and the
+  dashboard shows an upgrade card in their place. Reviews are still analysed on every plan, as
+  drafting uses it, so the history is there after an upgrade.
+- Activity log: Basic and Standard see an upgrade card instead of the log.
 - Billing switched off on a server, staff workspaces and Enterprise: no limits, as before.
 - Plans bought on the old single price keep working. They show as "Early plan", keep every
   feature they had, no user limit, and pay the old price until they switch.
@@ -127,6 +135,6 @@ page. There is no comparison table: with lists this short it only repeated the c
 3. Standard's main live difference is the team. Production has had email on since December, so
    invitations work there and the team features show as available.
 4. The trial gives every Premium feature. The alternative is a Standard trial.
-5. Premium's only live extra is more users (25 against 10). Its other four lines are coming soon, so
-   it is hard to sell at twice Standard's price until one of them ships. Priority support needs no
-   code and could be offered first.
+5. Premium's live extras are the activity log and more users (25 against 10). Its other six lines
+   are coming soon, so it is hard to sell at twice Standard's price until one ships. Priority
+   support needs no code and could be offered first.

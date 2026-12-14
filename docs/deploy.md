@@ -163,7 +163,7 @@ The Billing tab reads the plan's dates, the card, the next charge and the invoic
 
 ### Plans
 
-There are four plans, set in `PLANS` in `packages/shared/src/plans.ts`: Basic, Standard, Premium and Enterprise. Each has a price for the first location and one for each more location, monthly and yearly, and its own limits: how many people can be in the workspace (members plus invitations still waiting), whether each location can have its own reply voice, and whether the activity log shows. The free trial has everything Premium has. The API enforces the limits; a plan change never removes anyone, it only stops new invitations, and a plan smaller than the team can't be chosen.
+There are four plans, set in `PLANS` in `packages/shared/src/plans.ts`: Basic, Standard, Premium and Enterprise. Each has a price for the first location and one for each more location, monthly and yearly, and its own limits: how many people can be in the workspace (members plus invitations still waiting), whether each location can have its own reply voice, and whether sentiment and the activity log show. The free trial has everything Premium has. The API enforces the limits; a plan change never removes anyone, it only stops new invitations, and a plan smaller than the team can't be chosen.
 
 The plan is read from the Stripe price (its `plan` metadata, or its lookup key `replypilot_<plan>_<interval>_v2`) every time a subscription is saved, so a change made in the app or in the Stripe dashboard lands the same way. Owners change plan in the Billing tab, which checks the team fits first. Plans bought on the old single price (`replypilot_month_v1` and `replypilot_year_v1`) show as the Early plan, keep every feature with no user limit, and keep their price until the owner switches.
 
