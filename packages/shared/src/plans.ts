@@ -44,7 +44,7 @@ export const PLANS: Record<PlanId, Plan> = {
   basic: {
     id: 'basic',
     name: 'Basic',
-    forWho: 'For owners who reply to reviews themselves.',
+    forWho: 'For owners who reply themselves.',
     rates: { month: { first: 1995, extra: 995 }, year: { first: 20000, extra: 9950 } },
     users: 1,
     voicePerLocation: false,
@@ -53,7 +53,7 @@ export const PLANS: Record<PlanId, Plan> = {
   standard: {
     id: 'standard',
     name: 'Standard',
-    forWho: 'For teams and businesses with several locations.',
+    forWho: 'For teams and several locations.',
     rates: { month: { first: 4995, extra: 1495 }, year: { first: 50000, extra: 14950 } },
     users: 10,
     voicePerLocation: true,
@@ -62,7 +62,7 @@ export const PLANS: Record<PlanId, Plan> = {
   premium: {
     id: 'premium',
     name: 'Premium',
-    forWho: 'For busy businesses that want to grow their reviews.',
+    forWho: 'For busy, growing businesses.',
     rates: { month: { first: 9995, extra: 2495 }, year: { first: 100000, extra: 24950 } },
     users: 25,
     voicePerLocation: true,
