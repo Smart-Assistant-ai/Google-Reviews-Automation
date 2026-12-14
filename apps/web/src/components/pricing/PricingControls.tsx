@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { useState } from 'react';
 
 export const MAX_LOCATIONS = 100;
 
@@ -84,6 +85,13 @@ export function LocationStepper({
 }) {
   const set = (next: number) =>
     onChange(Math.min(MAX_LOCATIONS, Math.max(1, Math.floor(next) || 1)));
+  // The field can be emptied on the way to another number. The prices keep the last one until then.
+  const [empty, setEmpty] = useState(false);
+  const type = (text: string) => {
+    const digits = text.replace(/\D/g, '');
+    setEmpty(!digits);
+    if (digits) set(Number(digits));
+  };
   return (
     <Stack direction="row" alignItems="center" spacing={1.5}>
       <Typography variant="body2" color="text.secondary" component="label" htmlFor="locations">
@@ -104,8 +112,9 @@ export function LocationStepper({
         </IconButton>
         <InputBase
           id="locations"
-          value={value}
-          onChange={(event) => set(Number(event.target.value.replace(/\D/g, '')))}
+          value={empty ? '' : value}
+          onChange={(event) => type(event.target.value)}
+          onBlur={() => setEmpty(false)}
           inputProps={{
             inputMode: 'numeric',
             'aria-label': 'Number of locations',
