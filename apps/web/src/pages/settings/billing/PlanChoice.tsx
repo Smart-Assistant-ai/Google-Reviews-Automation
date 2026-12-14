@@ -44,12 +44,12 @@ export default function PlanChoice({
   const fits = (id: ShownPlan) => (PLANS[id].users ?? Infinity) >= people;
 
   const action = (id: ShownPlan) => {
-    if (id === 'custom') {
+    if (id === 'enterprise') {
       return (
         <Button
           fullWidth
           variant="outlined"
-          href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Custom plan')}`}
+          href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Enterprise plan')}`}
         >
           Contact us
         </Button>
@@ -89,7 +89,7 @@ export default function PlanChoice({
 
   const note = (id: ShownPlan) => {
     const users = PLANS[id].users;
-    if (id === 'custom' || users === null || fits(id)) return null;
+    if (id === 'enterprise' || users === null || fits(id)) return null;
     return (
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
         {name(id)} is for {users === 1 ? 'one user' : `up to ${users} people`}. This workspace has{' '}
@@ -142,14 +142,14 @@ export default function PlanChoice({
         >
           <Box sx={{ flex: 1 }}>
             <Typography variant="subtitle1" component="h3">
-              {PLANS.custom.name}
+              {PLANS.enterprise.name}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {PLANS.custom.forWho} Your own price, contract and invoices, users to fit your team,
-              and a dedicated account manager.
+              {PLANS.enterprise.forWho} Your own price, contract and invoices, users to fit your
+              team, and a dedicated account manager.
             </Typography>
           </Box>
-          <Box sx={{ flexShrink: 0 }}>{action('custom')}</Box>
+          <Box sx={{ flexShrink: 0 }}>{action('enterprise')}</Box>
         </CardContent>
       </Card>
       {!live && (

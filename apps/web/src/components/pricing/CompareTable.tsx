@@ -42,7 +42,11 @@ const price = (
   which: 'first' | 'extra',
 ) => {
   const rate = PLANS[plan].rates?.[interval];
-  return rate ? dollars(rate[which]) : plan === 'custom' && which === 'first' ? 'Contact us' : '—';
+  return rate
+    ? dollars(rate[which])
+    : plan === 'enterprise' && which === 'first'
+      ? 'Contact us'
+      : '—';
 };
 
 // Every line of every plan, in a table, with what is coming soon marked as such.

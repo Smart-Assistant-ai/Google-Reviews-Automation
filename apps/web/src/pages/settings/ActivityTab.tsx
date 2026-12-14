@@ -1,3 +1,4 @@
+import { plansWith } from '@replypilot/shared';
 import {
   Button,
   Card,
@@ -68,7 +69,7 @@ function NotOnPlan({ owner }: { owner: boolean }) {
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
           The activity log records who replied, edited a draft, invited someone or changed a
-          setting. It comes with the Growth and Scale plans.
+          setting. It comes with the {plansWith('activityLog')} plans.
         </Typography>
         {owner ? (
           <Button variant="contained" component={RouterLink} to="/settings?tab=billing">
@@ -76,7 +77,7 @@ function NotOnPlan({ owner }: { owner: boolean }) {
           </Button>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            Ask the workspace owner to move to Growth or Scale.
+            Ask the workspace owner about changing plan.
           </Typography>
         )}
       </CardContent>

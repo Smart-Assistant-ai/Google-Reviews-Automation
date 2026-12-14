@@ -85,7 +85,7 @@ export type BillingStatus = z.infer<typeof billingStatusSchema>;
 
 // A page opened before there were plans sends no plan, and gets the one closest to what it showed.
 export const checkoutBody = z.object({
-  plan: selfServePlanSchema.default('small_business'),
+  plan: selfServePlanSchema.default('basic'),
   interval: billingIntervalSchema,
 });
 // A move to another plan, or between monthly and yearly, for a workspace that already pays.

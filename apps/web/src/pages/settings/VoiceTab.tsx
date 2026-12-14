@@ -1,4 +1,4 @@
-import { hasAtLeast, type Voice, type VoiceResponse } from '@replypilot/shared';
+import { hasAtLeast, plansWith, type Voice, type VoiceResponse } from '@replypilot/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -100,7 +100,7 @@ export default function VoiceTab() {
           }
         >
           This voice is used for every location. A different voice for each location comes with the
-          Growth and Scale plans.
+          {plansWith('voicePerLocation')} plans.
         </Alert>
       )}
       {perLocation && locations.length > 0 && (

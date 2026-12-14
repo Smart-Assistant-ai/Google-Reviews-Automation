@@ -1,35 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { PLANS, dollars, planCost, smallestPlanFor, yearlySaving } from '../src/plans';
+import { PLANS, dollars, planCost, plansWith, smallestPlanFor, yearlySaving } from '../src/plans';
 
 // The prices on the Plans tab of the "Reply Pilot Updated Product Sheet", so the app charges what
 // was agreed.
 describe('planCost', () => {
   it.each([
-    ['small_business', 1, 1995],
-    ['small_business', 2, 2990],
-    ['small_business', 10, 10950],
-    ['small_business', 11, 11945],
-    ['growth', 1, 4995],
-    ['growth', 3, 7985],
-    ['scale', 1, 9995],
-    ['scale', 5, 19975],
+    ['basic', 1, 1995],
+    ['basic', 2, 2990],
+    ['basic', 10, 10950],
+    ['basic', 11, 11945],
+    ['standard', 1, 4995],
+    ['standard', 3, 7985],
+    ['premium', 1, 9995],
+    ['premium', 5, 19975],
   ] as const)('%s for %i locations is %i cents a month', (plan, locations, cents) => {
     expect(planCost(plan, locations, 'month')).toBe(cents);
   });
 
   it('charges the sheet yearly price for the first location and 10 months for each other', () => {
-    expect(planCost('small_business', 1, 'year')).toBe(20000);
-    expect(planCost('growth', 1, 'year')).toBe(50000);
-    expect(planCost('scale', 1, 'year')).toBe(100000);
-    expect(planCost('growth', 2, 'year')).toBe(50000 + 14950);
+    expect(planCost('basic', 1, 'year')).toBe(20000);
+    expect(planCost('standard', 1, 'year')).toBe(50000);
+    expect(planCost('premium', 1, 'year')).toBe(100000);
+    expect(planCost('standard', 2, 'year')).toBe(50000 + 14950);
   });
 
   it('charges for at least one location', () => {
-    expect(planCost('growth', 0, 'month')).toBe(4995);
+    expect(planCost('standard', 0, 'month')).toBe(4995);
   });
 
-  it('has no published price for a custom plan', () => {
-    expect(planCost('custom', 3, 'month')).toBeNull();
+  it('has no published price for an enterprise plan', () => {
+    expect(planCost('enterprise', 3, 'month')).toBeNull();
   });
 
   it('keeps the early price exactly as it was sold', () => {
@@ -42,27 +42,32 @@ describe('planCost', () => {
 
 describe('the plans', () => {
   it('get more users as they go up', () => {
-    expect(PLANS.small_business.users).toBe(1);
-    expect(PLANS.growth.users).toBe(10);
-    expect(PLANS.scale.users).toBe(25);
-    expect(PLANS.custom.users).toBeNull();
+    expect(PLANS.basic.users).toBe(1);
+    expect(PLANS.standard.users).toBe(10);
+    expect(PLANS.premium.users).toBe(25);
+    expect(PLANS.enterprise.users).toBeNull();
   });
 
-  it('give a voice per location from Growth up', () => {
-    expect(PLANS.small_business.voicePerLocation).toBe(false);
-    expect(PLANS.growth.voicePerLocation).toBe(true);
+  it('give a voice per location from Standard up', () => {
+    expect(PLANS.basic.voicePerLocation).toBe(false);
+    expect(PLANS.standard.voicePerLocation).toBe(true);
   });
 
   it('point to the smallest plan with room for a team', () => {
-    expect(smallestPlanFor(1)).toBe('small_business');
-    expect(smallestPlanFor(2)).toBe('growth');
-    expect(smallestPlanFor(11)).toBe('scale');
+    expect(smallestPlanFor(1)).toBe('basic');
+    expect(smallestPlanFor(2)).toBe('standard');
+    expect(smallestPlanFor(11)).toBe('premium');
     expect(smallestPlanFor(26)).toBeNull();
   });
 
+  it('are named in messages about a feature they add', () => {
+    expect(plansWith('activityLog')).toBe('Standard and Premium');
+    expect(plansWith('voicePerLocation')).toBe('Standard and Premium');
+  });
+
   it('save two months, or more, by paying yearly', () => {
-    expect(yearlySaving('growth', 1)).toBe(4995 * 12 - 50000);
-    expect(yearlySaving('custom', 1)).toBe(0);
+    expect(yearlySaving('standard', 1)).toBe(4995 * 12 - 50000);
+    expect(yearlySaving('enterprise', 1)).toBe(0);
   });
 });
 

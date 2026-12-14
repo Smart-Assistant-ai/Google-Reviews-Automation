@@ -18,6 +18,7 @@ import {
   uuidSchema,
   workspaceListResponse,
   workspaceSchema,
+  plansWith,
 } from '@replypilot/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -234,7 +235,7 @@ export async function workspaceRoutes(instance: FastifyInstance): Promise<void> 
       if (!member.superAdmin && !(await planLimits(member.workspaceId)).activityLog) {
         throw new HttpError(
           403,
-          'The activity log comes with the Growth and Scale plans.',
+          `The activity log comes with the ${plansWith('activityLog')} plans.`,
           'plan_feature',
         );
       }

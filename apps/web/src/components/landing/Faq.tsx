@@ -9,7 +9,7 @@ export interface FaqItem {
   pricing?: boolean;
 }
 
-const sb = PLANS.small_business.name;
+const basic = PLANS.basic.name;
 
 export const FAQS: FaqItem[] = [
   {
@@ -24,12 +24,12 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: 'Can I change plans later?',
-    a: `Yes. The owner can move up or down from Settings, under Billing, at any time, and only pays the difference. A smaller plan needs to fit your team: ${sb} is for one user, so remove teammates first if you move down to it.`,
+    a: `Yes. The owner can move up or down from Settings, under Billing, at any time, and only pays the difference. A smaller plan needs to fit your team: ${basic} is for one user, so remove teammates first if you move down to it.`,
     pricing: true,
   },
   {
     q: 'Does ReplyPilot post replies without me?',
-    a: 'No. ReplyPilot drafts a reply to every review and you approve each one before it goes to Google. Auto-posting by star rating, with sensitive reviews held for a person, is coming to the Growth and Scale plans, and will be off until you switch it on.',
+    a: 'No. ReplyPilot drafts a reply to every review and you approve each one before it goes to Google. Auto-posting by star rating is coming soon, and will be off until you switch it on.',
   },
   {
     q: 'Is it safe to connect my Google Business Profile?',
@@ -51,7 +51,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: 'We have many locations, or we are an agency. Is there a plan for us?',
-    a: `Yes, the Custom plan: your own price, contract, invoices and a dedicated contact. Write to ${SALES_EMAIL} and tell us how many locations and people you have.`,
+    a: `Yes, the ${PLANS.enterprise.name} plan: your own price, contract, invoices and a dedicated contact. Write to ${SALES_EMAIL} and tell us how many locations and people you have.`,
     pricing: true,
   },
   {

@@ -6,7 +6,7 @@ import type { PlanId } from '@replypilot/shared';
 
 // The plans shown side by side on the pricing page.
 export type ShownPlan = Exclude<PlanId, 'early'>;
-export const SHOWN_PLANS: ShownPlan[] = ['small_business', 'growth', 'scale', 'custom'];
+export const SHOWN_PLANS: ShownPlan[] = ['basic', 'standard', 'premium', 'enterprise'];
 
 // true: included. false: not on this plan. A string: included, in the words given.
 export type Cell = boolean | string;
@@ -28,14 +28,14 @@ export interface CatalogGroup {
 }
 
 const every: Record<ShownPlan, Cell> = {
-  small_business: true,
-  growth: true,
-  scale: true,
-  custom: true,
+  basic: true,
+  standard: true,
+  premium: true,
+  enterprise: true,
 };
-const growthUp: Record<ShownPlan, Cell> = { ...every, small_business: false };
-const scaleUp: Record<ShownPlan, Cell> = { ...growthUp, growth: false };
-const customOnly: Record<ShownPlan, Cell> = { ...scaleUp, scale: false };
+const standardUp: Record<ShownPlan, Cell> = { ...every, basic: false };
+const premiumUp: Record<ShownPlan, Cell> = { ...standardUp, standard: false };
+const enterpriseOnly: Record<ShownPlan, Cell> = { ...premiumUp, premium: false };
 
 export const CATALOG: CatalogGroup[] = [
   {
@@ -53,24 +53,24 @@ export const CATALOG: CatalogGroup[] = [
       {
         text: 'Reply voice: tone, sign-off, words to always or never use',
         plans: {
-          small_business: 'One for all locations',
-          growth: 'One per location',
-          scale: 'One per location',
-          custom: 'One per location',
+          basic: 'One for all locations',
+          standard: 'One per location',
+          premium: 'One per location',
+          enterprise: 'One per location',
         },
         card: {
-          small_business: 'Your reply voice: tone, sign-off, words to use or avoid',
-          growth: 'A reply voice for each location',
+          basic: 'Your reply voice: tone, sign-off, words to use or avoid',
+          standard: 'A reply voice for each location',
         },
         lead: true,
       },
       {
         text: 'Business facts the AI can mention (services, offers, hours)',
-        plans: growthUp,
+        plans: standardUp,
         soon: true,
       },
-      { text: 'Saved reply templates', plans: growthUp, soon: true },
-      { text: 'Approve and post many replies at once', plans: growthUp, soon: true },
+      { text: 'Saved reply templates', plans: standardUp, soon: true },
+      { text: 'Approve and post many replies at once', plans: standardUp, soon: true },
     ],
   },
   {
@@ -78,15 +78,19 @@ export const CATALOG: CatalogGroup[] = [
     lines: [
       {
         text: 'Auto-post by star rating, e.g. post 4-5 stars, hold 1-3 for you',
-        plans: growthUp,
+        plans: standardUp,
         soon: true,
       },
       {
         text: 'Hold sensitive reviews for a person (legal, health, staff named)',
-        plans: growthUp,
+        plans: standardUp,
         soon: true,
       },
-      { text: 'Wait before posting, or post only in business hours', plans: growthUp, soon: true },
+      {
+        text: 'Wait before posting, or post only in business hours',
+        plans: standardUp,
+        soon: true,
+      },
     ],
   },
   {
@@ -94,8 +98,8 @@ export const CATALOG: CatalogGroup[] = [
     lines: [
       { text: 'Email if Google access is lost', plans: every, needsEmail: true },
       { text: 'Email for every new review, flagged if negative', plans: every, soon: true },
-      { text: 'Daily or weekly summary email', plans: growthUp, soon: true },
-      { text: 'Managers get alerts for their own locations only', plans: growthUp, soon: true },
+      { text: 'Daily or weekly summary email', plans: standardUp, soon: true },
+      { text: 'Managers get alerts for their own locations only', plans: standardUp, soon: true },
     ],
   },
   {
@@ -105,9 +109,9 @@ export const CATALOG: CatalogGroup[] = [
       { text: 'Rating trend and reviews per week', plans: every },
       { text: 'What customers praise and complain about', plans: every },
       { text: 'All locations in one view, or one at a time', plans: every },
-      { text: 'Compare locations side by side', plans: growthUp, soon: true },
-      { text: 'Monthly AI summary with suggested actions', plans: scaleUp, soon: true },
-      { text: 'Download reports (CSV and PDF)', plans: scaleUp, soon: true },
+      { text: 'Compare locations side by side', plans: standardUp, soon: true },
+      { text: 'Monthly AI summary with suggested actions', plans: premiumUp, soon: true },
+      { text: 'Download reports (CSV and PDF)', plans: premiumUp, soon: true },
     ],
   },
   {
@@ -116,26 +120,30 @@ export const CATALOG: CatalogGroup[] = [
       {
         text: 'Users',
         plans: {
-          small_business: '1 (the owner)',
-          growth: 'Up to 10',
-          scale: 'Up to 25',
-          custom: 'To fit your team',
+          basic: '1 (the owner)',
+          standard: 'Up to 10',
+          premium: 'Up to 25',
+          enterprise: 'To fit your team',
         },
         card: {
-          small_business: '1 user (the owner)',
-          growth: 'Up to 10 users',
-          scale: 'Up to 25 users',
-          custom: 'Users to fit your team',
+          basic: '1 user (the owner)',
+          standard: 'Up to 10 users',
+          premium: 'Up to 25 users',
+          enterprise: 'Users to fit your team',
         },
         lead: true,
       },
-      { text: 'Invite people by email', plans: growthUp, needsEmail: true },
-      { text: 'Roles: owner, admin and member', plans: growthUp, needsEmail: true },
-      { text: 'Managers see only the locations they are given', plans: growthUp, needsEmail: true },
-      { text: 'Activity log: who replied, edited or invited whom', plans: growthUp },
+      { text: 'Invite people by email', plans: standardUp, needsEmail: true },
+      { text: 'Roles: owner, admin and member', plans: standardUp, needsEmail: true },
+      {
+        text: 'Managers see only the locations they are given',
+        plans: standardUp,
+        needsEmail: true,
+      },
+      { text: 'Activity log: who replied, edited or invited whom', plans: standardUp },
       {
         text: 'Approval step: staff write the reply, a manager approves it',
-        plans: growthUp,
+        plans: standardUp,
         soon: true,
       },
     ],
@@ -144,12 +152,12 @@ export const CATALOG: CatalogGroup[] = [
     title: 'Get more reviews',
     lines: [
       { text: 'Review link and QR code to share with customers', plans: every, soon: true },
-      { text: 'Review requests by email, with one reminder', plans: scaleUp, soon: true },
+      { text: 'Review requests by email, with one reminder', plans: premiumUp, soon: true },
       {
         text: 'Review requests by SMS',
-        plans: { ...scaleUp, scale: 'Paid add-on', custom: 'By agreement' },
+        plans: { ...premiumUp, premium: 'Paid add-on', enterprise: 'By agreement' },
         soon: true,
-        card: { scale: 'Review requests by SMS, as a paid add-on', custom: null },
+        card: { premium: 'Review requests by SMS, as a paid add-on', enterprise: null },
       },
     ],
   },
@@ -158,18 +166,18 @@ export const CATALOG: CatalogGroup[] = [
     lines: [
       {
         text: 'Free trial, no card needed',
-        plans: { ...every, custom: 'By agreement' },
-        card: { custom: null },
+        plans: { ...every, enterprise: 'By agreement' },
+        card: { enterprise: null },
       },
       {
         text: 'Yearly billing with two months free',
-        plans: { ...every, custom: 'By agreement' },
-        card: { custom: null },
+        plans: { ...every, enterprise: 'By agreement' },
+        card: { enterprise: null },
       },
       { text: 'Email support', plans: every },
-      { text: 'Priority support and a setup call', plans: scaleUp, soon: true },
-      { text: 'Dedicated account manager', plans: customOnly },
-      { text: 'Own contract, price and invoice billing', plans: customOnly },
+      { text: 'Priority support and a setup call', plans: premiumUp, soon: true },
+      { text: 'Dedicated account manager', plans: enterpriseOnly },
+      { text: 'Own contract, price and invoice billing', plans: enterpriseOnly },
     ],
   },
 ];
@@ -180,10 +188,10 @@ export const isLive = (line: CatalogLine, emails: boolean) =>
 
 // The plan before this one, whose lines a card says it includes rather than repeating them.
 export const PREVIOUS: Record<ShownPlan, ShownPlan | null> = {
-  small_business: null,
-  growth: 'small_business',
-  scale: 'growth',
-  custom: 'scale',
+  basic: null,
+  standard: 'basic',
+  premium: 'standard',
+  enterprise: 'premium',
 };
 
 const has = (cell: Cell) => cell !== false;
@@ -222,12 +230,12 @@ export function planIncludes(plan: ShownPlan, emails: boolean): string[] {
       // The card's words for the plan, or for the first plan that changed them.
       const own =
         line.card?.[plan] ??
-        (cell === line.plans.growth ? line.card?.growth : undefined) ??
-        (cell === line.plans.small_business ? line.card?.small_business : undefined);
+        (cell === line.plans.standard ? line.card?.standard : undefined) ??
+        (cell === line.plans.basic ? line.card?.basic : undefined);
       if (own) return own;
       return typeof cell === 'string' ? `${line.text}: ${cell.toLowerCase()}` : line.text;
     });
 }
 
-// The early plan, sold before these four, has everything Growth has.
-export const shownPlan = (plan: PlanId): ShownPlan => (plan === 'early' ? 'growth' : plan);
+// The early plan, sold before these four, has everything Standard has.
+export const shownPlan = (plan: PlanId): ShownPlan => (plan === 'early' ? 'standard' : plan);

@@ -31,8 +31,8 @@ export const ALL_LOOKUP_KEYS: string[] = [
   ),
 ];
 
-// Which plan a price is for. stripe:setup writes it on each price; a custom deal's price, made by
-// hand, says custom there too. A ReplyPilot price without it is the early single price.
+// Which plan a price is for. stripe:setup writes it on each price; an enterprise deal's price, made by
+// hand, says enterprise there too. A ReplyPilot price without it is the early single price.
 export function planOfPrice(price: {
   lookup_key?: string | null;
   metadata?: Record<string, string> | null;

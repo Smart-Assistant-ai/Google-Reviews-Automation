@@ -127,15 +127,15 @@ function Lines({ plan, emails }: { plan: ShownPlan; emails: boolean }) {
   );
 }
 
-// Every plan starts with the free trial. Custom starts with an email.
+// Every plan starts with the free trial. Enterprise starts with an email.
 export function PublicAction({ plan }: { plan: ShownPlan }) {
-  if (plan === 'custom') {
+  if (plan === 'enterprise') {
     return (
       <Button
         fullWidth
         variant="outlined"
         size="large"
-        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Custom plan')}`}
+        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('ReplyPilot Enterprise plan')}`}
       >
         Contact us
       </Button>

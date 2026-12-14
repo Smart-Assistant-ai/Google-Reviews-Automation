@@ -4,19 +4,21 @@ import { ALL_LOOKUP_KEYS, planOfPrice } from '../../src/modules/billing/stripe';
 
 describe('planOfPrice', () => {
   it('reads the plan stripe:setup writes on each price', () => {
-    expect(planOfPrice({ lookup_key: null, metadata: { app: 'replypilot', plan: 'scale' } })).toBe(
-      'scale',
-    );
+    expect(
+      planOfPrice({ lookup_key: null, metadata: { app: 'replypilot', plan: 'premium' } }),
+    ).toBe('premium');
   });
 
   it('knows a plan by its lookup key when the metadata was removed', () => {
-    expect(planOfPrice({ lookup_key: 'replypilot_growth_year_v2', metadata: {} })).toBe('growth');
+    expect(planOfPrice({ lookup_key: 'replypilot_standard_year_v2', metadata: {} })).toBe(
+      'standard',
+    );
   });
 
-  it('takes a custom deal made by hand from its metadata', () => {
-    expect(planOfPrice({ lookup_key: null, metadata: { app: 'replypilot', plan: 'custom' } })).toBe(
-      'custom',
-    );
+  it('takes an enterprise deal made by hand from its metadata', () => {
+    expect(
+      planOfPrice({ lookup_key: null, metadata: { app: 'replypilot', plan: 'enterprise' } }),
+    ).toBe('enterprise');
   });
 
   it('calls the single price sold before plans the early plan', () => {
@@ -30,8 +32,8 @@ describe('planOfPrice', () => {
       expect.arrayContaining([
         'replypilot_month_v1',
         'replypilot_year_v1',
-        'replypilot_small_business_month_v2',
-        'replypilot_scale_year_v2',
+        'replypilot_basic_month_v2',
+        'replypilot_premium_year_v2',
       ]),
     );
     expect(ALL_LOOKUP_KEYS).toHaveLength(8);
@@ -40,13 +42,13 @@ describe('planOfPrice', () => {
 
 describe('rulesPlan', () => {
   it('limits nothing with billing off or for staff', () => {
-    expect(rulesPlan('free', 'small_business')).toBeNull();
+    expect(rulesPlan('free', 'basic')).toBeNull();
     expect(rulesPlan('staff', null)).toBeNull();
   });
 
-  it('gives the trial Scale, and a plan chosen during it its own rules', () => {
-    expect(rulesPlan('trial', null)).toBe('scale');
-    expect(rulesPlan('active', 'small_business')).toBe('small_business');
+  it('gives the trial Premium, and a plan chosen during it its own rules', () => {
+    expect(rulesPlan('trial', null)).toBe('premium');
+    expect(rulesPlan('active', 'basic')).toBe('basic');
   });
 
   it('treats a live plan saved before plans as the early one', () => {
@@ -55,7 +57,7 @@ describe('rulesPlan', () => {
   });
 
   it('keeps the last plan once it lapses, or the smallest without one', () => {
-    expect(rulesPlan('lapsed', 'growth')).toBe('growth');
-    expect(rulesPlan('lapsed', null)).toBe('small_business');
+    expect(rulesPlan('lapsed', 'standard')).toBe('standard');
+    expect(rulesPlan('lapsed', null)).toBe('basic');
   });
 });

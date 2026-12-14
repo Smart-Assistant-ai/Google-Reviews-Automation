@@ -168,7 +168,7 @@ export default function Landing() {
     event.preventDefault();
     document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
   };
-  const from = dollars(PLANS.small_business.rates!.month.first);
+  const from = dollars(PLANS.basic.rates!.month.first);
   return (
     <PublicLayout>
       {/* The glow may spill up behind the header, but is cut off at the sides and the bottom so it

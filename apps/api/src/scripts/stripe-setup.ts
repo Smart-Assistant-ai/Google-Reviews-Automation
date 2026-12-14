@@ -9,7 +9,7 @@ import { APP_TAG, priceLookupKey, stripe } from '../modules/billing/stripe';
 //   pnpm --filter @replypilot/api stripe:setup --webhook-url https://your-domain/api/v1/billing/webhook
 //
 // It makes a product for each plan, with a monthly and a yearly price from the numbers in PLANS, a
-// product for custom deals, and the customer portal settings. With --webhook-url it also adds the
+// product for enterprise deals, and the customer portal settings. With --webhook-url it also adds the
 // webhook endpoint and prints its signing secret, which Stripe shows only once.
 
 const WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
@@ -24,24 +24,29 @@ const WEBHOOK_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
 ];
 
 const DESCRIPTIONS: Record<Exclude<PlanId, 'early'>, string> = {
-  small_business: 'AI replies to Google reviews for one owner. Priced by connected location.',
-  growth: 'AI replies to Google reviews for a team of up to 10. Priced by connected location.',
-  scale: 'AI replies to Google reviews for a team of up to 25. Priced by connected location.',
-  custom: 'A price agreed with ReplyPilot. Give each price the metadata plan=custom.',
+  basic: 'AI replies to Google reviews for one owner. Priced by connected location.',
+  standard: 'AI replies to Google reviews for a team of up to 10. Priced by connected location.',
+  premium: 'AI replies to Google reviews for a team of up to 25. Priced by connected location.',
+  enterprise: 'A price agreed with ReplyPilot. Give each price the metadata plan=enterprise.',
 };
 
 // The products made before plans had none of this metadata, so each plan's product is told apart
-// by its plan.
+// by its plan. Its name is what customers read at checkout and on invoices, so a product made under
+// an older name is brought up to date.
 async function findOrCreateProduct(
   client: Stripe,
   plan: Exclude<PlanId, 'early'>,
 ): Promise<Stripe.Product> {
+  const name = `ReplyPilot ${PLANS[plan].name}`;
+  const description = DESCRIPTIONS[plan];
   for await (const product of client.products.list({ active: true, limit: 100 })) {
-    if (product.metadata?.app === APP_TAG && product.metadata?.plan === plan) return product;
+    if (product.metadata?.app !== APP_TAG || product.metadata?.plan !== plan) continue;
+    if (product.name === name && product.description === description) return product;
+    return client.products.update(product.id, { name, description });
   }
   return client.products.create({
-    name: `ReplyPilot ${PLANS[plan].name}`,
-    description: DESCRIPTIONS[plan],
+    name,
+    description,
     metadata: { app: APP_TAG, plan },
   });
 }
@@ -179,8 +184,8 @@ async function main(): Promise<void> {
       console.log(`  ${created ? 'Created' : 'Found'} ${interval}ly price ${price.id}`);
     }
   }
-  const custom = await findOrCreateProduct(client, 'custom');
-  console.log(`Product: ${custom.name} (${custom.id}), for prices agreed by hand`);
+  const enterprise = await findOrCreateProduct(client, 'enterprise');
+  console.log(`Product: ${enterprise.name} (${enterprise.id}), for prices agreed by hand`);
   const portal = await ensurePortal(client);
   console.log(`${portal.created ? 'Created' : 'Found'} customer portal settings ${portal.id}`);
   if (webhookUrl) await ensureWebhook(client, webhookUrl);

@@ -97,10 +97,10 @@ function subscription(workspaceId: string, plan: string, interval: 'month' | 'ye
 }
 
 describe('what a plan allows', () => {
-  it('gives the free trial every Scale feature', async () => {
+  it('gives the free trial every Premium feature', async () => {
     const owner = await signup(app);
     expect((await status(owner)).limits).toEqual({
-      plan: 'scale',
+      plan: 'premium',
       trial: true,
       users: 25,
       usersInWorkspace: 1,
@@ -122,11 +122,11 @@ describe('what a plan allows', () => {
 
   it('follows the plan paid for, and names it', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'small_business');
+    await onPlan(owner.workspaceId, 'basic');
     const billing = await status(owner);
-    expect(billing.plan.tier).toBe('small_business');
+    expect(billing.plan.tier).toBe('basic');
     expect(billing.limits).toMatchObject({
-      plan: 'small_business',
+      plan: 'basic',
       trial: false,
       users: 1,
       voicePerLocation: false,
@@ -150,21 +150,21 @@ describe('what a plan allows', () => {
 describe('the user limit', () => {
   it('stops invitations once every place is taken, counting ones still waiting', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'small_business');
+    await onPlan(owner.workspaceId, 'basic');
     const res = await invite(owner);
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ error: { code: 'plan_limit' } });
-    expect(res.json().error.message).toContain('Move to Growth');
+    expect(res.json().error.message).toContain('Move to Standard');
   });
 
   it('counts invitations still waiting as places taken', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'growth');
+    await onPlan(owner.workspaceId, 'standard');
     for (let i = 0; i < 9; i += 1) expect((await invite(owner)).statusCode).toBe(200);
     expect((await status(owner)).limits.usersInWorkspace).toBe(10);
     const full = await invite(owner);
     expect(full.statusCode).toBe(403);
-    expect(full.json().error.message).toContain('Move to Scale');
+    expect(full.json().error.message).toContain('Move to Premium');
   });
 
   it('lets the free trial invite a team', async () => {
@@ -176,7 +176,7 @@ describe('the user limit', () => {
     const owner = await signup(app);
     await invite(owner);
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
-      plan: 'small_business',
+      plan: 'basic',
       interval: 'month',
     });
     expect(res.statusCode).toBe(409);
@@ -194,16 +194,16 @@ describe('choosing a plan', () => {
       .spyOn(fake.checkout.sessions, 'create')
       .mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' } as never);
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
-      plan: 'scale',
+      plan: 'premium',
       interval: 'year',
     });
     expect(res.statusCode).toBe(200);
     expect(createSession.mock.calls[0]![0]).toMatchObject({
-      line_items: [{ price: 'price_replypilot_scale_year_v2', quantity: 1 }],
+      line_items: [{ price: 'price_replypilot_premium_year_v2', quantity: 1 }],
     });
   });
 
-  it('opens Small Business for a page sent before there were plans', async () => {
+  it('opens Basic for a page sent before there were plans', async () => {
     const owner = await signup(app);
     vi.spyOn(fake.customers, 'create').mockResolvedValue({ id: 'cus_1' } as never);
     const createSession = vi
@@ -213,14 +213,14 @@ describe('choosing a plan', () => {
       interval: 'month',
     });
     expect(createSession.mock.calls[0]![0]).toMatchObject({
-      line_items: [{ price: 'price_replypilot_small_business_month_v2' }],
+      line_items: [{ price: 'price_replypilot_basic_month_v2' }],
     });
   });
 
   it("refuses a plan that can't be chosen in the app", async () => {
     const owner = await signup(app);
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/checkout`, owner, {
-      plan: 'custom',
+      plan: 'enterprise',
       interval: 'month',
     });
     expect(res.statusCode).toBe(400);
@@ -230,18 +230,18 @@ describe('choosing a plan', () => {
 describe('changing plan', () => {
   it('moves the subscription to the new price, prorated, and logs who did it', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'small_business');
+    await onPlan(owner.workspaceId, 'basic');
     await addLocation(owner.workspaceId, 'North');
     await addLocation(owner.workspaceId, 'South');
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
-      subscription(owner.workspaceId, 'small_business') as never,
+      subscription(owner.workspaceId, 'basic') as never,
     );
     const update = vi
       .spyOn(fake.subscriptions, 'update')
-      .mockResolvedValue(subscription(owner.workspaceId, 'growth', 'year') as never);
+      .mockResolvedValue(subscription(owner.workspaceId, 'standard', 'year') as never);
 
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'growth',
+      plan: 'standard',
       interval: 'year',
     });
     expect(res.statusCode).toBe(200);
@@ -249,29 +249,29 @@ describe('changing plan', () => {
       'sub_1',
       {
         // Stripe would otherwise charge the new price for one location.
-        items: [{ id: 'si_1', price: 'price_replypilot_growth_year_v2', quantity: 2 }],
+        items: [{ id: 'si_1', price: 'price_replypilot_standard_year_v2', quantity: 2 }],
         proration_behavior: 'create_prorations',
       },
     ]);
-    expect(res.json().plan).toMatchObject({ tier: 'growth', interval: 'year' });
-    expect(res.json().limits).toMatchObject({ plan: 'growth', users: 10 });
+    expect(res.json().plan).toMatchObject({ tier: 'standard', interval: 'year' });
+    expect(res.json().limits).toMatchObject({ plan: 'standard', users: 10 });
 
     const logged = await prisma.auditLog.findFirst({ where: { action: 'billing.plan_changed' } });
     expect(logged).toMatchObject({
       actorUserId: owner.id,
-      meta: { from: 'small_business', plan: 'growth', interval: 'year', to: 'Growth, yearly' },
+      meta: { from: 'basic', plan: 'standard', interval: 'year', to: 'Standard, yearly' },
     });
   });
 
   it('changes nothing when the plan chosen is the one it has', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'growth');
+    await onPlan(owner.workspaceId, 'standard');
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
-      subscription(owner.workspaceId, 'growth') as never,
+      subscription(owner.workspaceId, 'standard') as never,
     );
     const update = vi.spyOn(fake.subscriptions, 'update');
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'growth',
+      plan: 'standard',
       interval: 'month',
     });
     expect(res.statusCode).toBe(200);
@@ -280,11 +280,11 @@ describe('changing plan', () => {
 
   it('refuses a plan smaller than the team, before asking Stripe', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'growth');
+    await onPlan(owner.workspaceId, 'standard');
     await invite(owner);
     const retrieve = vi.spyOn(fake.subscriptions, 'retrieve');
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'small_business',
+      plan: 'basic',
       interval: 'month',
     });
     expect(res.statusCode).toBe(409);
@@ -294,14 +294,14 @@ describe('changing plan', () => {
 
   it('waits for a failed payment to be settled first', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'growth');
+    await onPlan(owner.workspaceId, 'standard');
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue({
-      ...subscription(owner.workspaceId, 'growth'),
+      ...subscription(owner.workspaceId, 'standard'),
       status: 'past_due',
     } as never);
     const update = vi.spyOn(fake.subscriptions, 'update');
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'scale',
+      plan: 'premium',
       interval: 'month',
     });
     expect(res.statusCode).toBe(409);
@@ -311,9 +311,9 @@ describe('changing plan', () => {
 
   it("refuses to switch a plan whose price it doesn't recognise, rather than saying it did", async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'custom');
-    const sub = subscription(owner.workspaceId, 'custom');
-    // A custom price made by hand without ReplyPilot's metadata or lookup key.
+    await onPlan(owner.workspaceId, 'enterprise');
+    const sub = subscription(owner.workspaceId, 'enterprise');
+    // An enterprise price made by hand without ReplyPilot's metadata or lookup key.
     sub.items.data[0]!.price = {
       id: 'price_by_hand',
       lookup_key: null as unknown as string,
@@ -323,7 +323,7 @@ describe('changing plan', () => {
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(sub as never);
     const update = vi.spyOn(fake.subscriptions, 'update');
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'growth',
+      plan: 'standard',
       interval: 'month',
     });
     expect(res.statusCode).toBe(409);
@@ -334,7 +334,7 @@ describe('changing plan', () => {
   it('needs a plan to change', async () => {
     const owner = await signup(app);
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
-      plan: 'growth',
+      plan: 'standard',
       interval: 'month',
     });
     expect(res.statusCode).toBe(409);
@@ -343,7 +343,7 @@ describe('changing plan', () => {
 
   it('is for the owner only', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'growth');
+    await onPlan(owner.workspaceId, 'standard');
     const email = uniqueEmail('admin');
     await call('POST', `/workspaces/${owner.workspaceId}/invitations`, owner, {
       email,
@@ -351,7 +351,7 @@ describe('changing plan', () => {
     });
     const admin = await signup(app, { email, inviteToken: tokenFromEmail(email, '/invite') });
     const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, admin, {
-      plan: 'scale',
+      plan: 'premium',
       interval: 'month',
     });
     expect(res.statusCode).toBe(403);
@@ -359,14 +359,14 @@ describe('changing plan', () => {
 });
 
 describe('a voice for each location', () => {
-  it('is refused on Small Business, and one saved earlier is kept but not used', async () => {
+  it('is refused on Basic, and one saved earlier is kept but not used', async () => {
     const owner = await signup(app);
     const location = await addLocation(owner.workspaceId);
     const path = `/workspaces/${owner.workspaceId}/voice/locations/${location.id}`;
     // Saved during the trial, which has every feature.
     expect((await call('PUT', path, owner, { tone: 'playful' })).statusCode).toBe(200);
 
-    await onPlan(owner.workspaceId, 'small_business');
+    await onPlan(owner.workspaceId, 'basic');
     const refused = await call('PUT', path, owner, { tone: 'professional' });
     expect(refused.statusCode).toBe(403);
     expect(refused.json()).toMatchObject({ error: { code: 'plan_feature' } });
@@ -380,7 +380,7 @@ describe('a voice for each location', () => {
     // It comes back on a bigger plan.
     await prisma.subscription.update({
       where: { workspaceId: owner.workspaceId },
-      data: { plan: 'growth' },
+      data: { plan: 'standard' },
     });
     const back = await call(
       'GET',
@@ -392,9 +392,9 @@ describe('a voice for each location', () => {
 });
 
 describe('the activity log', () => {
-  it('comes with Growth and up, and support still sees it on any plan', async () => {
+  it('comes with Standard and up, and support still sees it on any plan', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'small_business');
+    await onPlan(owner.workspaceId, 'basic');
     const path = `/workspaces/${owner.workspaceId}/activity`;
     const refused = await call('GET', path, owner);
     expect(refused.statusCode).toBe(403);
@@ -406,7 +406,7 @@ describe('the activity log', () => {
 
     await prisma.subscription.update({
       where: { workspaceId: owner.workspaceId },
-      data: { plan: 'growth' },
+      data: { plan: 'standard' },
     });
     expect((await call('GET', path, owner)).statusCode).toBe(200);
   });

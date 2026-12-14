@@ -7,13 +7,13 @@ describe('the plan catalogue', () => {
   it('gives every line a value for every plan', () => {
     for (const line of lines) {
       expect(Object.keys(line.plans).sort()).toEqual(
-        ['custom', 'growth', 'scale', 'small_business'].sort(),
+        ['enterprise', 'standard', 'premium', 'basic'].sort(),
       );
     }
   });
 
   it('never takes a feature away on a bigger plan', () => {
-    const order = ['small_business', 'growth', 'scale', 'custom'] as const;
+    const order = ['basic', 'standard', 'premium', 'enterprise'] as const;
     for (const line of lines) {
       const from = order.findIndex((plan) => line.plans[plan] !== false);
       if (from === -1) continue;
@@ -29,8 +29,8 @@ describe('the plan catalogue', () => {
 });
 
 describe('cardLines', () => {
-  it('starts Small Business with its one user and one voice, and keeps planned work apart', () => {
-    const { included, soon } = cardLines('small_business', true);
+  it('starts Basic with its one user and one voice, and keeps planned work apart', () => {
+    const { included, soon } = cardLines('basic', true);
     expect(included.slice(0, 2)).toEqual([
       'Your reply voice: tone, sign-off, words to use or avoid',
       '1 user (the owner)',
@@ -41,8 +41,8 @@ describe('cardLines', () => {
     expect(soon).not.toContain('An AI-written reply for every review');
   });
 
-  it('lists only what Growth adds, with the team when email is on', () => {
-    const { included, soon } = cardLines('growth', true);
+  it('lists only what Standard adds, with the team when email is on', () => {
+    const { included, soon } = cardLines('standard', true);
     expect(included).toEqual(
       expect.arrayContaining([
         'A reply voice for each location',
@@ -56,13 +56,13 @@ describe('cardLines', () => {
   });
 
   it('moves the team to coming soon while email is off', () => {
-    const { included, soon } = cardLines('growth', false);
+    const { included, soon } = cardLines('standard', false);
     expect(included).not.toContain('Invite people by email');
     expect(soon).toContain('Invite people by email');
   });
 
-  it("shows Custom's own terms, not the trial it agrees separately", () => {
-    const { included } = cardLines('custom', true);
+  it("shows Enterprise's own terms, not the trial it agrees separately", () => {
+    const { included } = cardLines('enterprise', true);
     expect(included).toEqual(
       expect.arrayContaining([
         'Users to fit your team',

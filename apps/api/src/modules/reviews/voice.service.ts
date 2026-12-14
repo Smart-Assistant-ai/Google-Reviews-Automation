@@ -1,4 +1,4 @@
-import type { Voice } from '@replypilot/shared';
+import { plansWith, type Voice } from '@replypilot/shared';
 import type { VoiceProfile } from '@prisma/client';
 import { recordAudit } from '../../lib/audit';
 import { HttpError } from '../../lib/errors';
@@ -85,7 +85,7 @@ export async function updateLocationVoice(
   if (!(await planLimits(workspaceId)).voicePerLocation) {
     throw new HttpError(
       403,
-      'A voice for each location comes with the Growth and Scale plans. On this plan one voice is used for every location: change it under All locations.',
+      `A voice for each location comes with the ${plansWith('voicePerLocation')} plans. On this plan one voice is used for every location: change it under All locations.`,
       'plan_feature',
     );
   }

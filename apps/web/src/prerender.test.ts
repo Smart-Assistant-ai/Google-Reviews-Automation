@@ -21,8 +21,7 @@ describe('pages built ahead of time', () => {
 
   it('pricing page shows every plan, its price and what is coming soon', () => {
     const page = text(render('/pricing'));
-    for (const name of ['Small Business', 'Growth', 'Scale', 'Custom'])
-      expect(page).toContain(name);
+    for (const name of ['Basic', 'Standard', 'Premium', 'Enterprise']) expect(page).toContain(name);
     expect(page).toContain('$19.95');
     expect(page).toContain('$49.95');
     expect(page).toContain('$99.95');

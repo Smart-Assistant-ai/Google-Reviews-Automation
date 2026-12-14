@@ -258,9 +258,9 @@ export default function BillingTab() {
   const ends = cancelDate(billing, details.data);
   const trialing = (details.data?.subscription?.status ?? plan?.status) === 'trialing';
   const tier = plan?.tier ?? null;
-  // A live plan can move to another while it is paid up and renewing. A custom deal is changed by
+  // A live plan can move to another while it is paid up and renewing. An enterprise deal is changed by
   // talking to us, not here.
-  const canChoose = live ? !pastDue && !ends && tier !== 'custom' : billing.state !== 'staff';
+  const canChoose = live ? !pastDue && !ends && tier !== 'enterprise' : billing.state !== 'staff';
   const rates = tier ? PLANS[tier].rates : null;
   const priceLine = () => {
     if (live && tier && rates) {
@@ -271,7 +271,8 @@ export default function BillingTab() {
           : '';
       return `${PLANS[tier].name}: ${dollars(month.first)} a month for the first location and ${dollars(month.extra)} for each more one${band}. Yearly, ${dollars(year.first)} and ${dollars(year.extra)}.`;
     }
-    if (live && tier === 'custom') return 'Custom: the price agreed with ReplyPilot.';
+    if (live && tier === 'enterprise')
+      return `${PLANS.enterprise.name}: the price agreed with ReplyPilot.`;
     return 'Each plan has a price for the first location and a lower one for each more. The plans above show what yours would cost.';
   };
 

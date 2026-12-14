@@ -13,7 +13,7 @@ import { HttpError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 
 // The plan whose rules a workspace follows now. Empty when nothing is limited: billing is switched
-// off on this server, or ReplyPilot staff own the workspace. A free trial has every Scale feature.
+// off on this server, or ReplyPilot staff own the workspace. A free trial has every Premium feature.
 // A plan chosen during the trial applies from the moment it is chosen. A workspace whose plan or
 // trial has ended keeps the rules of the plan it had, or the smallest plan's.
 export function rulesPlan(state: BillingState, stored: string | null | undefined): PlanId | null {
@@ -22,7 +22,7 @@ export function rulesPlan(state: BillingState, stored: string | null | undefined
   const parsed = planIdSchema.safeParse(stored);
   if (parsed.success) return parsed.data;
   // A live plan saved before plans were stored is on the early price.
-  return state === 'lapsed' ? 'small_business' : 'early';
+  return state === 'lapsed' ? 'basic' : 'early';
 }
 
 export function limitsFor(state: BillingState, stored: string | null | undefined, people: number) {
@@ -82,7 +82,7 @@ export function assertRoomToInvite(limits: PlanLimits): void {
     : `The ${PLANS[plan].name} plan includes ${people(users)}`;
   const next = bigger
     ? `Move to ${PLANS[bigger].name} under Settings, Billing, to invite more.`
-    : `Write to ${SALES_EMAIL} about a Custom plan for a bigger team.`;
+    : `Write to ${SALES_EMAIL} about the ${PLANS.enterprise.name} plan for a bigger team.`;
   throw new HttpError(
     403,
     `${includes}, counting invitations still waiting. ${next}`,

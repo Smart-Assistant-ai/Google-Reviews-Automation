@@ -10,7 +10,7 @@ const status = (fields: Partial<BillingStatus>): BillingStatus => ({
   locations: 1,
   timeZone: null,
   limits: {
-    plan: 'scale',
+    plan: 'premium',
     trial: true,
     users: 25,
     usersInWorkspace: 1,
@@ -46,7 +46,7 @@ describe('billingLabel', () => {
       state: 'lapsed',
       canWrite: false,
       plan: {
-        tier: 'growth',
+        tier: 'standard',
         interval: 'month',
         quantity: 1,
         status: 'canceled',
