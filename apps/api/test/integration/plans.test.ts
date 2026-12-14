@@ -105,6 +105,7 @@ describe('what a plan allows', () => {
       users: 25,
       usersInWorkspace: 1,
       voicePerLocation: true,
+      sentiment: true,
       activityLog: true,
     });
   });
@@ -116,6 +117,7 @@ describe('what a plan allows', () => {
       plan: null,
       users: null,
       voicePerLocation: true,
+      sentiment: true,
       activityLog: true,
     });
   });
@@ -130,6 +132,7 @@ describe('what a plan allows', () => {
       trial: false,
       users: 1,
       voicePerLocation: false,
+      sentiment: false,
       activityLog: false,
     });
   });
@@ -392,13 +395,15 @@ describe('a voice for each location', () => {
 });
 
 describe('the activity log', () => {
-  it('comes with Standard and up, and support still sees it on any plan', async () => {
+  it('comes with Premium and up, and support still sees it on any plan', async () => {
     const owner = await signup(app);
-    await onPlan(owner.workspaceId, 'basic');
+    await onPlan(owner.workspaceId, 'standard');
     const path = `/workspaces/${owner.workspaceId}/activity`;
     const refused = await call('GET', path, owner);
     expect(refused.statusCode).toBe(403);
-    expect(refused.json()).toMatchObject({ error: { code: 'plan_feature' } });
+    expect(refused.json()).toMatchObject({
+      error: { code: 'plan_feature', message: 'The activity log comes with the Premium plan.' },
+    });
 
     const support = await signup(app);
     await grantSuperAdmin(support.email);
@@ -406,8 +411,54 @@ describe('the activity log', () => {
 
     await prisma.subscription.update({
       where: { workspaceId: owner.workspaceId },
-      data: { plan: 'standard' },
+      data: { plan: 'premium' },
     });
     expect((await call('GET', path, owner)).statusCode).toBe(200);
+  });
+});
+
+describe('sentiment analysis', () => {
+  it('is left out on Basic, and its history is there on a bigger plan', async () => {
+    const owner = await signup(app);
+    const location = await addLocation(owner.workspaceId);
+    const review = await prisma.review.create({
+      data: {
+        workspaceId: owner.workspaceId,
+        locationId: location.id,
+        googleReviewId: 'seed-1',
+        starRating: 5,
+        comment: 'Friendly staff.',
+        createTime: new Date(),
+        updateTime: new Date(),
+        sentiment: 'positive',
+        topics: ['staff'],
+      },
+    });
+    const base = `/workspaces/${owner.workspaceId}`;
+    const seen = async () => ({
+      stats: (await call('GET', `${base}/stats`, owner)).json(),
+      listed: (await call('GET', `${base}/reviews?tab=all`, owner)).json().reviews[0],
+      opened: (await call('GET', `${base}/reviews/${review.id}`, owner)).json(),
+    });
+
+    await onPlan(owner.workspaceId, 'basic');
+    const basic = await seen();
+    expect(basic.stats).toMatchObject({ sentiment: null, topics: null });
+    // Ratings are on every plan.
+    expect(basic.stats.kpis).toMatchObject({ avgRating: 5, totalReviews: 1 });
+    expect(basic.listed).toMatchObject({ id: review.id, sentiment: null, topics: [] });
+    expect(basic.opened).toMatchObject({ id: review.id, sentiment: null, topics: [] });
+
+    await prisma.subscription.update({
+      where: { workspaceId: owner.workspaceId },
+      data: { plan: 'standard' },
+    });
+    const standard = await seen();
+    expect(standard.stats.sentiment).toEqual({ positive: 1, neutral: 0, negative: 0 });
+    expect(standard.stats.topics).toEqual([
+      { topic: 'staff', positive: 1, negative: 0, neutral: 0 },
+    ]);
+    expect(standard.listed).toMatchObject({ sentiment: 'positive', topics: ['staff'] });
+    expect(standard.opened).toMatchObject({ sentiment: 'positive', topics: ['staff'] });
   });
 });

@@ -1,17 +1,8 @@
 import { plansWith } from '@replypilot/shared';
-import {
-  Button,
-  Card,
-  CardContent,
-  CircularProgress,
-  List,
-  ListItem,
-  ListItemText,
-  Typography,
-} from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Card, CircularProgress, List, ListItem, ListItemText, Typography } from '@mui/material';
 import { useActivity, useBilling } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
+import PlanUpsell from '../../components/PlanUpsell';
 import { timeAgo } from '../../components/format';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -59,38 +50,20 @@ function detailOf(meta: Record<string, unknown>): string | null {
   return null;
 }
 
-// On a plan without the activity log, says which plans have it. ReplyPilot support still sees it.
-function NotOnPlan({ owner }: { owner: boolean }) {
-  return (
-    <Card>
-      <CardContent>
-        <Typography variant="subtitle1" component="h3">
-          See who did what
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-          The activity log records who replied, edited a draft, invited someone or changed a
-          setting. It comes with the {plansWith('activityLog')} plans.
-        </Typography>
-        {owner ? (
-          <Button variant="contained" component={RouterLink} to="/settings?tab=billing">
-            See plans
-          </Button>
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            Ask the workspace owner about changing plan.
-          </Typography>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function ActivityTab() {
-  const { workspace, session } = useAuth();
+  const { session } = useAuth();
   const limits = useBilling().data?.limits;
+  // ReplyPilot support still sees it on any plan.
   const allowed = limits?.activityLog !== false || !!session?.user.superAdmin;
   const { data: rows } = useActivity(allowed);
-  if (!allowed) return <NotOnPlan owner={workspace?.role === 'owner'} />;
+  if (!allowed) {
+    return (
+      <PlanUpsell title="See who did what">
+        The activity log records who replied, edited a draft, invited someone or changed a setting.
+        It comes with the {plansWith('activityLog')}.
+      </PlanUpsell>
+    );
+  }
   if (!rows) return <CircularProgress />;
   if (!rows.length) return <Typography color="text.secondary">No activity yet.</Typography>;
   return (

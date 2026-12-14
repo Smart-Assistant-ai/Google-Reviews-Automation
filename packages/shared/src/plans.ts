@@ -36,9 +36,14 @@ export interface Plan {
   users: number | null;
   // A reply voice for each location, rather than one for all of them.
   voicePerLocation: boolean;
+  // How customers feel, and the topics they praise and complain about.
+  sentiment: boolean;
   // The record of who drafted, posted or changed what.
   activityLog: boolean;
 }
+
+// The features a plan either has or doesn't, each enforced by the API.
+export type PlanFeature = 'voicePerLocation' | 'sentiment' | 'activityLog';
 
 export const PLANS: Record<PlanId, Plan> = {
   basic: {
@@ -48,6 +53,7 @@ export const PLANS: Record<PlanId, Plan> = {
     rates: { month: { first: 1995, extra: 995 }, year: { first: 20000, extra: 9950 } },
     users: 1,
     voicePerLocation: false,
+    sentiment: false,
     activityLog: false,
   },
   standard: {
@@ -57,7 +63,8 @@ export const PLANS: Record<PlanId, Plan> = {
     rates: { month: { first: 4995, extra: 1495 }, year: { first: 50000, extra: 14950 } },
     users: 10,
     voicePerLocation: true,
-    activityLog: true,
+    sentiment: true,
+    activityLog: false,
   },
   premium: {
     id: 'premium',
@@ -66,6 +73,7 @@ export const PLANS: Record<PlanId, Plan> = {
     rates: { month: { first: 9995, extra: 2495 }, year: { first: 100000, extra: 24950 } },
     users: 25,
     voicePerLocation: true,
+    sentiment: true,
     activityLog: true,
   },
   enterprise: {
@@ -75,6 +83,7 @@ export const PLANS: Record<PlanId, Plan> = {
     rates: null,
     users: null,
     voicePerLocation: true,
+    sentiment: true,
     activityLog: true,
   },
   early: {
@@ -87,6 +96,7 @@ export const PLANS: Record<PlanId, Plan> = {
     },
     users: null,
     voicePerLocation: true,
+    sentiment: true,
     activityLog: true,
   },
 };
@@ -133,11 +143,11 @@ export function dollars(cents: number): string {
 }
 
 // The plans an owner can choose that include a feature, for a message about it: "Standard and
-// Premium". Taken from the plans, so renaming one never leaves an old name behind.
-export function plansWith(feature: 'voicePerLocation' | 'activityLog'): string {
-  return SELF_SERVE_PLANS.filter((id) => PLANS[id][feature])
-    .map((id) => PLANS[id].name)
-    .join(' and ');
+// Premium plans". Taken from the plans, so renaming one, or moving a feature to another, never
+// leaves the old words behind.
+export function plansWith(feature: PlanFeature): string {
+  const names = SELF_SERVE_PLANS.filter((id) => PLANS[id][feature]).map((id) => PLANS[id].name);
+  return `${names.join(' and ')} plan${names.length === 1 ? '' : 's'}`;
 }
 
 // The cheapest plan with places for this many people.

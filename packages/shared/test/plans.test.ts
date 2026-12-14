@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { PLANS, dollars, planCost, plansWith, smallestPlanFor, yearlySaving } from '../src/plans';
+import {
+  PLANS,
+  dollars,
+  planCost,
+  plansWith,
+  smallestPlanFor,
+  yearlySaving,
+  type PlanFeature,
+} from '../src/plans';
 
 // The prices on the Plans tab of the "Reply Pilot Updated Product Sheet", so the app charges what
 // was agreed.
@@ -48,9 +56,23 @@ describe('the plans', () => {
     expect(PLANS.enterprise.users).toBeNull();
   });
 
-  it('give a voice per location from Standard up', () => {
-    expect(PLANS.basic.voicePerLocation).toBe(false);
-    expect(PLANS.standard.voicePerLocation).toBe(true);
+  // Which plans have a feature, smallest first.
+  const having = (feature: PlanFeature) =>
+    (['basic', 'standard', 'premium', 'enterprise'] as const).filter((id) => PLANS[id][feature]);
+
+  it('add a voice per location and sentiment from Standard, and the activity log from Premium', () => {
+    expect(having('voicePerLocation')).toEqual(['standard', 'premium', 'enterprise']);
+    expect(having('sentiment')).toEqual(['standard', 'premium', 'enterprise']);
+    expect(having('activityLog')).toEqual(['premium', 'enterprise']);
+  });
+
+  it('leave everything on for plans bought before these', () => {
+    expect(PLANS.early).toMatchObject({
+      users: null,
+      voicePerLocation: true,
+      sentiment: true,
+      activityLog: true,
+    });
   });
 
   it('point to the smallest plan with room for a team', () => {
@@ -61,8 +83,8 @@ describe('the plans', () => {
   });
 
   it('are named in messages about a feature they add', () => {
-    expect(plansWith('activityLog')).toBe('Standard and Premium');
-    expect(plansWith('voicePerLocation')).toBe('Standard and Premium');
+    expect(plansWith('voicePerLocation')).toBe('Standard and Premium plans');
+    expect(plansWith('activityLog')).toBe('Premium plan');
   });
 
   it('save two months, or more, by paying yearly', () => {

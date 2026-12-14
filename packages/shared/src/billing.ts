@@ -48,6 +48,7 @@ export const planLimitsSchema = z.object({
   // People in the workspace now, counting invitations still waiting.
   usersInWorkspace: z.number().int(),
   voicePerLocation: z.boolean(),
+  sentiment: z.boolean(),
   activityLog: z.boolean(),
 });
 export type PlanLimits = z.infer<typeof planLimitsSchema>;

@@ -1,3 +1,4 @@
+import { plansWith } from '@replypilot/shared';
 import { useState, type ReactNode } from 'react';
 import {
   Box,
@@ -31,6 +32,7 @@ import LoadFailed from '../components/LoadFailed';
 import { useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
 import Page, { SectionTitle } from '../components/Page';
+import PlanUpsell from '../components/PlanUpsell';
 import SentimentCard from '../components/SentimentCard';
 import { downloadCsv, slug } from '../components/csv';
 import { capitalize, plural } from '../components/format';
@@ -195,7 +197,7 @@ export default function Dashboard() {
   return (
     <Page
       title="Dashboard"
-      subtitle="How customers feel, and how fast you respond."
+      subtitle="Your ratings, your reviews, and how fast you respond."
       actions={
         <>
           <Button
@@ -268,9 +270,11 @@ export default function Dashboard() {
             />
           </Grid>
 
-          <Grid item xs={12}>
-            <SentimentCard sentiment={data.sentiment} />
-          </Grid>
+          {data.sentiment && (
+            <Grid item xs={12}>
+              <SentimentCard sentiment={data.sentiment} />
+            </Grid>
+          )}
 
           <Grid item xs={12} md={7}>
             <ChartCard title="Average rating by week" subtitle="1–5 stars">
@@ -422,83 +426,90 @@ export default function Dashboard() {
           </Grid>
 
           <Grid item xs={12} md={5}>
-            <ChartCard
-              title="What customers talk about"
-              subtitle="Mentions in negative vs positive reviews"
-              legend={
-                <Legend
-                  items={[
-                    { label: 'Complained', color: c.negative },
-                    { label: 'Praised', color: c.positive },
-                  ]}
-                />
-              }
-            >
-              {topics.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  Topics appear once reviews are analysed.
-                </Typography>
-              ) : (
-                <ResponsiveContainer>
-                  <BarChart
-                    data={topics}
-                    layout="vertical"
-                    stackOffset="sign"
-                    margin={{ top: 0, right: 8, left: 8, bottom: 0 }}
-                    barCategoryGap="25%"
-                  >
-                    <CartesianGrid stroke={c.grid} horizontal={false} />
-                    <XAxis
-                      type="number"
-                      tick={axis}
-                      axisLine={false}
-                      tickLine={false}
-                      allowDecimals={false}
-                      tickFormatter={(v: number) => String(Math.abs(v))}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="topic"
-                      tick={axis}
-                      axisLine={false}
-                      tickLine={false}
-                      width={100}
-                    />
-                    <Tooltip
-                      content={({ active, payload, label }) => (
-                        <ChartTooltip
-                          active={active}
-                          label={String(label)}
-                          payload={payload?.map((p) => ({
-                            dataKey: p.dataKey as string,
-                            name: String(p.name),
-                            color: p.color,
-                            value: Math.abs(Number(p.value)),
-                          }))}
-                        />
-                      )}
-                      cursor={{ fill: theme.palette.action.hover }}
-                    />
-                    <Bar
-                      animationDuration={500}
-                      dataKey="complained"
-                      name="Complained"
-                      stackId="t"
-                      fill={c.negative}
-                      radius={[4, 0, 0, 4]}
-                    />
-                    <Bar
-                      animationDuration={500}
-                      dataKey="praised"
-                      name="Praised"
-                      stackId="t"
-                      fill={c.positive}
-                      radius={[0, 4, 4, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </ChartCard>
+            {data.topics ? (
+              <ChartCard
+                title="What customers talk about"
+                subtitle="Mentions in negative vs positive reviews"
+                legend={
+                  <Legend
+                    items={[
+                      { label: 'Complained', color: c.negative },
+                      { label: 'Praised', color: c.positive },
+                    ]}
+                  />
+                }
+              >
+                {topics.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    Topics appear once reviews are analysed.
+                  </Typography>
+                ) : (
+                  <ResponsiveContainer>
+                    <BarChart
+                      data={topics}
+                      layout="vertical"
+                      stackOffset="sign"
+                      margin={{ top: 0, right: 8, left: 8, bottom: 0 }}
+                      barCategoryGap="25%"
+                    >
+                      <CartesianGrid stroke={c.grid} horizontal={false} />
+                      <XAxis
+                        type="number"
+                        tick={axis}
+                        axisLine={false}
+                        tickLine={false}
+                        allowDecimals={false}
+                        tickFormatter={(v: number) => String(Math.abs(v))}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="topic"
+                        tick={axis}
+                        axisLine={false}
+                        tickLine={false}
+                        width={100}
+                      />
+                      <Tooltip
+                        content={({ active, payload, label }) => (
+                          <ChartTooltip
+                            active={active}
+                            label={String(label)}
+                            payload={payload?.map((p) => ({
+                              dataKey: p.dataKey as string,
+                              name: String(p.name),
+                              color: p.color,
+                              value: Math.abs(Number(p.value)),
+                            }))}
+                          />
+                        )}
+                        cursor={{ fill: theme.palette.action.hover }}
+                      />
+                      <Bar
+                        animationDuration={500}
+                        dataKey="complained"
+                        name="Complained"
+                        stackId="t"
+                        fill={c.negative}
+                        radius={[4, 0, 0, 4]}
+                      />
+                      <Bar
+                        animationDuration={500}
+                        dataKey="praised"
+                        name="Praised"
+                        stackId="t"
+                        fill={c.positive}
+                        radius={[0, 4, 4, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+            ) : (
+              <PlanUpsell title="What customers praise and complain about">
+                See how each review feels, and the topics that come up most in good and bad ones.
+                Sentiment analysis comes with the {plansWith('sentiment')}.
+              </PlanUpsell>
+            )}
           </Grid>
         </Grid>
       )}

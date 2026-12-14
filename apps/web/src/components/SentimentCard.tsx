@@ -23,7 +23,11 @@ const inkOn = (fill: string) => {
 const MIN_LABELLED = 0.08;
 
 // One whole split into negative, neutral and positive, in that order like the scale it is.
-export default function SentimentCard({ sentiment }: { sentiment: Stats['sentiment'] }) {
+export default function SentimentCard({
+  sentiment,
+}: {
+  sentiment: NonNullable<Stats['sentiment']>;
+}) {
   const theme = useTheme();
   const c = chartColors(theme.palette.mode);
   const total = sentiment.negative + sentiment.neutral + sentiment.positive;

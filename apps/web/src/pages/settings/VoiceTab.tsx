@@ -99,8 +99,7 @@ export default function VoiceTab() {
             ) : undefined
           }
         >
-          This voice is used for every location. A different voice for each location comes with the
-          {plansWith('voicePerLocation')} plans.
+          {`This voice is used for every location. A different voice for each location comes with the ${plansWith('voicePerLocation')}.`}
         </Alert>
       )}
       {perLocation && locations.length > 0 && (

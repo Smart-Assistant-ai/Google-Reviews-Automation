@@ -235,7 +235,7 @@ export async function workspaceRoutes(instance: FastifyInstance): Promise<void> 
       if (!member.superAdmin && !(await planLimits(member.workspaceId)).activityLog) {
         throw new HttpError(
           403,
-          `The activity log comes with the ${plansWith('activityLog')} plans.`,
+          `The activity log comes with the ${plansWith('activityLog')}.`,
           'plan_feature',
         );
       }

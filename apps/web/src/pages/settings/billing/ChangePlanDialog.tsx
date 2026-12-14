@@ -39,6 +39,7 @@ function losses(from: PlanId | null, to: SelfServePlan): string[] {
       'One reply voice is used for every location. Voices set for single locations are kept for if you move back.',
     );
   }
+  if (before.sentiment && !after.sentiment) lost.push('Sentiment and topics are hidden.');
   if (before.activityLog && !after.activityLog) lost.push('The activity log is hidden.');
   return lost;
 }
