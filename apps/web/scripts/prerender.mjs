@@ -7,8 +7,8 @@ const dist = new URL('../dist/', import.meta.url);
 const server = new URL('../dist-ssr/', import.meta.url);
 const EMPTY_ROOT = '<div id="root"></div>';
 
-const { PAGES, PAGE_TITLES, render } = await import(new URL('prerender.js', server).href);
-const TITLE = '<title>ReplyPilot</title>';
+const { APP_NAME, PAGES, PAGE_TITLES, render } = await import(new URL('prerender.js', server).href);
+const TITLE = `<title>${APP_NAME}</title>`;
 const shell = await readFile(new URL('index.html', dist), 'utf8');
 if (!shell.includes(EMPTY_ROOT)) throw new Error(`dist/index.html has no ${EMPTY_ROOT} to fill`);
 if (!shell.includes(TITLE)) throw new Error(`dist/index.html has no ${TITLE} to replace`);

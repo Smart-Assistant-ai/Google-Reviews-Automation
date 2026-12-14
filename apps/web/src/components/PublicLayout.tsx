@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import {
   Box,
   Button,
@@ -42,7 +43,7 @@ function Frame({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = PAGE_TITLES[pathname] ?? 'ReplyPilot';
+    document.title = PAGE_TITLES[pathname] ?? APP_NAME;
   }, [pathname]);
   usePageScroll();
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
@@ -80,7 +81,7 @@ function Frame({ children }: { children: ReactNode }) {
             to="/"
             underline="none"
             color="inherit"
-            aria-label="ReplyPilot home"
+            aria-label={`${APP_NAME} home`}
           >
             <Logo />
           </Link>
@@ -106,7 +107,7 @@ function Frame({ children }: { children: ReactNode }) {
           <Stack direction="row" spacing={1}>
             {session ? (
               <Button variant="contained" component={RouterLink} to="/inbox">
-                Open ReplyPilot
+                Open inbox
               </Button>
             ) : (
               <>
@@ -140,7 +141,7 @@ function Frame({ children }: { children: ReactNode }) {
         <Box>
           <Logo size={22} />
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            © {new Date().getFullYear()} {COMPANY}. ReplyPilot is not made or endorsed by Google.
+            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
           </Typography>
         </Box>
         <Stack
