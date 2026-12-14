@@ -1,6 +1,5 @@
 import {
   PLANS,
-  dollars,
   type BillingInterval,
   type BillingStatus,
   type CancelReason,
@@ -44,7 +43,7 @@ import BillingHelp, { HELP_ID } from './billing/BillingHelp';
 import BillingHistory from './billing/BillingHistory';
 import CancelPlanDialog from './billing/CancelPlanDialog';
 import ChangePlanDialog, { type PlanChange } from './billing/ChangePlanDialog';
-import { longDate } from './billing/format';
+import { longDate, ratesLine } from './billing/format';
 import PaymentMethodCard from './billing/PaymentMethodCard';
 import PlanCard, { LIVE, cancelDate } from './billing/PlanCard';
 import PlanChoice from './billing/PlanChoice';
@@ -264,16 +263,9 @@ export default function BillingTab() {
   // A live plan can move to another while it is paid up and renewing. An enterprise deal is changed by
   // talking to us, not here.
   const canChoose = live ? !pastDue && !ends && tier !== 'enterprise' : billing.state !== 'staff';
-  const rates = tier ? PLANS[tier].rates : null;
+  const rates = live && tier ? ratesLine(PLANS[tier]) : null;
   const priceLine = () => {
-    if (live && tier && rates) {
-      const { month, year } = rates;
-      const band =
-        month.cutoff && month.beyond
-          ? `, up to ${month.cutoff}, then ${dollars(month.beyond)} each`
-          : '';
-      return `${PLANS[tier].name}: ${dollars(month.first)} a month for the first location and ${dollars(month.extra)} for each more one${band}. Yearly, ${dollars(year.first)} and ${dollars(year.extra)}.`;
-    }
+    if (rates) return rates;
     if (live && tier === 'enterprise')
       return `${PLANS.enterprise.name}: the price agreed with ReplyPilot.`;
     return 'Each plan has a price for the first location and a lower one for each more. The plans above show what yours would cost.';
