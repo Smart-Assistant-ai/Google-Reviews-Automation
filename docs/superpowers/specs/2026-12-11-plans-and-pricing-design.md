@@ -101,8 +101,9 @@ dashboard) lands the same way.
   each with a monthly and a yearly graduated price: the first location, then every other one.
   Lookup keys `replypilot_<plan>_<interval>_v2`. Products and prices carry `app=replypilot` and
   `plan=<plan>` metadata. `pnpm stripe:setup` makes them and is safe to run again.
-- The customer portal settings list the new prices, so Stripe's page can still switch monthly
-  and yearly. Changing plan happens in ReplyPilot, where the user limit is checked first.
+- Plans, and monthly or yearly, change only in ReplyPilot's Billing tab, where the user limit is
+  checked first. `stripe:setup` turns plan changes off on Stripe's page, and brings a product's name
+  up to date if its plan was renamed.
 - Old `replypilot_month_v1` and `replypilot_year_v1` prices stay. Nobody is moved off them.
 
 ## Home page
