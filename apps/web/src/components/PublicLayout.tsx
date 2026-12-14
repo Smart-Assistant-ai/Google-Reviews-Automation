@@ -82,6 +82,8 @@ function Frame({ children }: { children: ReactNode }) {
             underline="none"
             color="inherit"
             aria-label={`${APP_NAME} home`}
+            // A little smaller on a phone, where the name shares the line with two buttons.
+            sx={{ '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } } }}
           >
             <Logo />
           </Link>
@@ -111,11 +113,26 @@ function Frame({ children }: { children: ReactNode }) {
               </Button>
             ) : (
               <>
-                <Button component={RouterLink} to="/login">
+                <Button
+                  component={RouterLink}
+                  to="/login"
+                  // The narrowest phones fit one button. The sign-up page links to logging in.
+                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { display: 'none' } }}
+                >
                   Log in
                 </Button>
-                <Button variant="contained" component={RouterLink} to="/signup">
-                  Start free trial
+                <Button
+                  variant="contained"
+                  component={RouterLink}
+                  to="/signup"
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    Start free trial
+                  </Box>
+                  <Box component="span" sx={{ display: { sm: 'none' } }}>
+                    Sign up
+                  </Box>
                 </Button>
               </>
             )}
