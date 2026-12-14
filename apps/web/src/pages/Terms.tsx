@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import { Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { LegalPage, Section } from '../components/PublicLayout';
@@ -8,14 +9,14 @@ export default function Terms() {
   return (
     <LegalPage title="Terms of service" updated={LEGAL_UPDATED}>
       <Typography>
-        These terms govern your use of ReplyPilot, a service from {COMPANY} (&ldquo;we&rdquo;,
-        &ldquo;us&rdquo;). By creating an account or using ReplyPilot, you agree to them. If you use
-        ReplyPilot for a business, you agree on its behalf and confirm you may do so.
+        These terms govern your use of {APP_NAME}, a service from {COMPANY} (&ldquo;we&rdquo;,
+        &ldquo;us&rdquo;). By creating an account or using {APP_NAME}, you agree to them. If you use{' '}
+        {APP_NAME} for a business, you agree on its behalf and confirm you may do so.
       </Typography>
 
       <Section title="1. The service">
         <Typography>
-          ReplyPilot connects to the Google Business Profiles you manage, shows their reviews,
+          {APP_NAME} connects to the Google Business Profiles you manage, shows their reviews,
           drafts replies with AI, and posts the replies you approve. We may improve or change
           features over time.
         </Typography>
@@ -33,7 +34,7 @@ export default function Terms() {
         <Typography>
           Connect only Business Profiles you own or are allowed to manage. You can disconnect at any
           time. Your use of Google&apos;s services remains subject to Google&apos;s own terms and
-          policies, including its rules for review replies. ReplyPilot is not made or endorsed by
+          policies, including its rules for review replies. {APP_NAME} is not made or endorsed by
           Google.
         </Typography>
       </Section>
@@ -47,7 +48,7 @@ export default function Terms() {
       </Section>
 
       <Section title="5. Acceptable use">
-        <Typography>Don&apos;t use ReplyPilot to:</Typography>
+        <Typography>Don&apos;t use {APP_NAME} to:</Typography>
         <ul>
           <li>
             post replies that are misleading, offensive, or break the law or Google&apos;s policies;
@@ -81,7 +82,7 @@ export default function Terms() {
             period is charged or credited on your next invoice.
           </li>
           <li>
-            If a payment fails, Stripe will try it again over the following days, and ReplyPilot
+            If a payment fails, Stripe will try it again over the following days, and {APP_NAME}{' '}
             shows a notice. If it still isn&apos;t paid, the workspace goes back to read-only until
             it is.
           </li>
@@ -94,7 +95,7 @@ export default function Terms() {
 
       <Section title="7. Your data">
         <Typography>
-          Your reviews, replies and settings stay yours. You let us use them only to run ReplyPilot
+          Your reviews, replies and settings stay yours. You let us use them only to run {APP_NAME}{' '}
           for you, as our{' '}
           <Link component={RouterLink} to="/privacy">
             privacy policy
@@ -105,7 +106,7 @@ export default function Terms() {
 
       <Section title="8. Availability and warranty">
         <Typography>
-          We work to keep ReplyPilot running and accurate, but it is provided &ldquo;as is&rdquo;.
+          We work to keep {APP_NAME} running and accurate, but it is provided &ldquo;as is&rdquo;.
           We can&apos;t promise it will always be available or error-free, and it depends on
           Google&apos;s services, which we don&apos;t control.
         </Typography>
