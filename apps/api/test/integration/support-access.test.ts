@@ -88,7 +88,7 @@ describe('support access', () => {
     const res = await call('GET', `${ws}/activity`, customer);
     expect(res.body).not.toContain(staff.email);
     const names = res.json().items.map((item: { actorName: string | null }) => item.actorName);
-    expect(names.slice(0, 2)).toEqual(['Test Owner', 'ReplyPilot support']);
+    expect(names.slice(0, 2)).toEqual(['Test Owner', 'AI Review Expert support']);
   });
 
   it("leaves out the Google account a support person connects, but not the customer's", async () => {
@@ -111,7 +111,7 @@ describe('support access', () => {
       .items.filter((item: { action: string }) => item.action === 'google.connected');
     expect(connected).toEqual([
       expect.objectContaining({ actorName: 'Test Owner', meta: { email: customerGoogle } }),
-      expect.objectContaining({ actorName: 'ReplyPilot support', meta: {} }),
+      expect.objectContaining({ actorName: 'AI Review Expert support', meta: {} }),
     ]);
   });
 

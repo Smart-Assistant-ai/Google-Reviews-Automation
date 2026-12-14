@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { Chip, IconButton, Tooltip } from '@mui/material';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
@@ -51,7 +52,7 @@ export default function AdminPage() {
   return (
     <Page
       title="Admin"
-      subtitle="Every workspace, person and Business Profile on this server. Only ReplyPilot staff can see this page."
+      subtitle={`Every workspace, person and Business Profile on this server. Only ${APP_NAME} staff can see this page.`}
       actions={
         <>
           <Chip size="small" color="secondary" variant="outlined" label="Staff only" />

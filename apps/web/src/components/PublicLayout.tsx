@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import {
   Box,
   Button,
@@ -42,7 +43,7 @@ function Frame({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = PAGE_TITLES[pathname] ?? 'ReplyPilot';
+    document.title = PAGE_TITLES[pathname] ?? APP_NAME;
   }, [pathname]);
   usePageScroll();
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
@@ -80,7 +81,9 @@ function Frame({ children }: { children: ReactNode }) {
             to="/"
             underline="none"
             color="inherit"
-            aria-label="ReplyPilot home"
+            aria-label={`${APP_NAME} home`}
+            // A little smaller on a phone, where the name shares the line with two buttons.
+            sx={{ '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } } }}
           >
             <Logo />
           </Link>
@@ -106,15 +109,30 @@ function Frame({ children }: { children: ReactNode }) {
           <Stack direction="row" spacing={1}>
             {session ? (
               <Button variant="contained" component={RouterLink} to="/inbox">
-                Open ReplyPilot
+                Open inbox
               </Button>
             ) : (
               <>
-                <Button component={RouterLink} to="/login">
+                <Button
+                  component={RouterLink}
+                  to="/login"
+                  // The narrowest phones fit one button. The sign-up page links to logging in.
+                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { display: 'none' } }}
+                >
                   Log in
                 </Button>
-                <Button variant="contained" component={RouterLink} to="/signup">
-                  Start free trial
+                <Button
+                  variant="contained"
+                  component={RouterLink}
+                  to="/signup"
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    Start free trial
+                  </Box>
+                  <Box component="span" sx={{ display: { sm: 'none' } }}>
+                    Sign up
+                  </Box>
                 </Button>
               </>
             )}
@@ -140,7 +158,7 @@ function Frame({ children }: { children: ReactNode }) {
         <Box>
           <Logo size={22} />
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            © {new Date().getFullYear()} {COMPANY}. ReplyPilot is not made or endorsed by Google.
+            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
           </Typography>
         </Box>
         <Stack

@@ -1,4 +1,6 @@
+import { APP_NAME } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
+import shell from '../index.html?raw';
 import { PAGE_TITLES, PAGES, render } from './prerender';
 
 // Google's verification reads these pages without running JavaScript. If one of them renders as
@@ -16,7 +18,7 @@ describe('pages built ahead of time', () => {
   });
 
   it('gives each of them its own title', () => {
-    for (const path of Object.keys(PAGES)) expect(PAGE_TITLES[path]).toMatch(/ReplyPilot/);
+    for (const path of Object.keys(PAGES)) expect(PAGE_TITLES[path]).toContain(APP_NAME);
   });
 
   it('pricing page shows every plan, its price and what is coming soon', () => {
@@ -38,8 +40,8 @@ describe('pages built ahead of time', () => {
   it('home page names the app, says what it does with Google data and links the policy', () => {
     const html = render('/');
     const page = text(html);
-    expect(page).toContain('ReplyPilot brings the reviews from your Google Business Profile');
-    expect(page).toContain('What ReplyPilot does with your Google data');
+    expect(page).toContain(`${APP_NAME} brings the reviews from your Google Business Profile`);
+    expect(page).toContain(`What ${APP_NAME} does with your Google data`);
     expect(page).toContain('It never creates or edits images');
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/terms"');
@@ -54,5 +56,15 @@ describe('pages built ahead of time', () => {
 
   it('terms page has its text', () => {
     expect(text(render('/terms'))).toContain('Terms of service');
+  });
+
+  it('uses the product name everywhere, and the old one nowhere', () => {
+    // The build swaps this title for each page's own (scripts/prerender.mjs).
+    expect(shell).toContain(`<title>${APP_NAME}</title>`);
+    const pages = Object.keys(PAGES).map((path) => render(path));
+    for (const html of [shell, ...pages]) {
+      expect(html).toContain(APP_NAME);
+      expect(html).not.toMatch(/reply\s?pilot/i);
+    }
   });
 });

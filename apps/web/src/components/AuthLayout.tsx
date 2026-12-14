@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import { Box, Container, Link } from '@mui/material';
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -13,7 +14,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           to="/"
           underline="none"
           color="inherit"
-          aria-label="ReplyPilot home"
+          aria-label={`${APP_NAME} home`}
         >
           <Logo />
         </Link>

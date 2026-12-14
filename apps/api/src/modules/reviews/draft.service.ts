@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/node';
 import OpenAI from 'openai';
 import { env } from '../../config';
 import { prisma } from '../../lib/prisma';
-import { analyze, cleanTopics, type Analysis } from './analysis';
+import { analyze, cleanTopics, COMMON_TOPICS, type Analysis } from './analysis';
 import { earlierSignOffs, signOffFor, withSignOff } from './sign-off';
 import { draftFromTemplate } from './template-drafter';
 import { effectiveVoice } from './voice.service';
@@ -33,7 +33,8 @@ function systemPrompt(voice: Voice): string {
     'never include phone numbers, emails or links; for negative reviews apologize and invite them to contact the business;',
     'do not assume what kind of business this is beyond what the review says;',
     'do not start with the same words as the recent replies provided.',
-    'Respond as JSON: {"reply": string, "sentiment": "positive"|"neutral"|"negative", "topics": string[] (max 3, short), "language": ISO 639-1 code}.',
+    'Respond as JSON: {"reply": string, "sentiment": "positive"|"neutral"|"negative", "topics": string[] (max 3), "language": ISO 639-1 code}.',
+    `Topics are the specific things the review praises or complains about, always in English whatever its language. For any of these, use exactly this name: ${COMMON_TOPICS.join(', ')}. Name anything else in one or two plain words, rather than stretching one of these to cover it.`,
   ]
     .filter(Boolean)
     .join('\n');

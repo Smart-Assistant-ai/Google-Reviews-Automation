@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import type { BillingStatus } from '@replypilot/shared';
 import { billingDate } from './billingZone';
 import { daysUntil, plural } from './format';
@@ -55,7 +56,7 @@ export function billingLabel(
       return {
         label: 'Staff workspace',
         tone: 'secondary',
-        hint: 'Owned by ReplyPilot staff, so it never needs a plan.',
+        hint: `Owned by ${APP_NAME} staff, so it never needs a plan.`,
       };
     default:
       return null;

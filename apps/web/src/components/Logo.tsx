@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import { Box, Typography } from '@mui/material';
 import { brand } from '../theme';
 
@@ -17,8 +18,11 @@ export default function Logo({ size = 28 }: { size?: number }) {
           fill={brand.star}
         />
       </Box>
-      <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: '-0.02em' }}>
-        ReplyPilot
+      <Typography
+        variant="h6"
+        sx={{ fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}
+      >
+        {APP_NAME}
       </Typography>
     </Box>
   );

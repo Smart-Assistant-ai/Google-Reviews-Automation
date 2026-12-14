@@ -1,4 +1,4 @@
-import { PLANS, PRICING, dollars } from '@replypilot/shared';
+import { APP_NAME, PLANS, PRICING, dollars } from '@replypilot/shared';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import { Box, Button, Card, CardContent, Container, Link, Stack, Typography } from '@mui/material';
@@ -102,7 +102,7 @@ export default function Landing() {
               color="text.secondary"
               sx={{ mt: 2.5, fontSize: '1.125rem', lineHeight: 1.6, ...enter(80) }}
             >
-              ReplyPilot brings the reviews from your Google Business Profile into one inbox and
+              {APP_NAME} brings the reviews from your Google Business Profile into one inbox and
               drafts a reply to each one with AI. Nothing is posted without your approval.
             </Typography>
             <Stack
@@ -196,15 +196,15 @@ export default function Landing() {
                 <Box>
                   {/* Google's verification reads this, so keep the wording exact. */}
                   <Typography variant="h6" component="h2">
-                    What ReplyPilot does with your Google data
+                    What {APP_NAME} does with your Google data
                   </Typography>
                   <Typography color="text.secondary" sx={{ mt: 1 }}>
-                    When you connect, Google asks you to let ReplyPilot manage your Business
+                    When you connect, Google asks you to let {APP_NAME} manage your Business
                     Profile. We use that permission only to list the profiles and locations you
                     manage, read their reviews, and post, edit or delete the replies you approve. We
                     don&apos;t sell your data, use it for advertising, or use it to train AI models.
-                    The AI in ReplyPilot only writes the text of replies. It never creates or edits
-                    images. You can disconnect at any time in Settings or from your Google Account.
+                    The AI only writes the text of replies. It never creates or edits images. You
+                    can disconnect at any time in Settings or from your Google Account.
                   </Typography>
                   <Link
                     component={RouterLink}

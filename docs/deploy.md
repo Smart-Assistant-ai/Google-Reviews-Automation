@@ -68,10 +68,10 @@ GOOGLE_CLIENT_SECRET=from-google-console
 # Without a Resend account, use EMAIL_PROVIDER=off and leave the key empty.
 EMAIL_PROVIDER=resend
 RESEND_API_KEY=from-resend
-EMAIL_FROM=ReplyPilot <hello@your-domain.com>
+EMAIL_FROM=AI Review Expert <hello@your-domain.com>
 OPENAI_API_KEY=from-openai
 OPENAI_MODEL=confirm-this-with-your-team
-# off keeps ReplyPilot free. stripe needs the steps in "Billing" below first.
+# off keeps the app free. stripe needs the steps in "Billing" below first.
 BILLING_PROVIDER=off
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
@@ -146,7 +146,7 @@ Billing stays off until `BILLING_PROVIDER=stripe`. With it on, every workspace g
 Try it with a test key first, then repeat with the live key at launch:
 
 1. In the Stripe dashboard, copy the secret key (Developers, API keys) into `apps/api/.env` as `STRIPE_SECRET_KEY`.
-2. Create a product for each plan (Basic, Standard, Premium), their monthly and yearly prices, a product for Enterprise deals, and the customer portal settings. Running it again changes nothing that already exists, except that the portal settings are brought up to date with the plans' prices:
+2. Create a product for each plan (Basic, Standard, Premium), their monthly and yearly prices, a product for Enterprise deals, and the customer portal settings. Running it again leaves existing prices alone, and brings the product names and the portal settings up to date:
 
    ```bash
    pnpm --filter @replypilot/api stripe:setup --webhook-url https://app.your-domain.com/api/v1/billing/webhook
@@ -167,9 +167,11 @@ There are four plans, set in `PLANS` in `packages/shared/src/plans.ts`: Basic, S
 
 The plan is read from the Stripe price (its `plan` metadata, or its lookup key `replypilot_<plan>_<interval>_v2`) every time a subscription is saved, so a change made in the app or in the Stripe dashboard lands the same way. Owners change plan in the Billing tab, which checks the team fits first. Plans bought on the old single price (`replypilot_month_v1` and `replypilot_year_v1`) show as the Early plan, keep every feature with no user limit, and keep their price until the owner switches.
 
+**To rename the product**, change `APP_NAME` in `packages/shared/src/brand.ts` and the same words in `apps/web/index.html` (a test checks they agree), deploy, and run `stripe:setup` again, which renames the products on checkout and invoices. Then change `EMAIL_FROM` in each server's `.env`, and the app name under Branding in the Google Console, as Google checks that its consent screen and the home page name the same app.
+
 To change a price, change it in `PLANS`, give the plan's prices a new lookup key version in `priceLookupKey` in `apps/api/src/modules/billing/stripe.ts` (keeping the old keys in `ALL_LOOKUP_KEYS`), and run `stripe:setup` again. Existing subscribers stay on the old price until moved. Discount codes, such as a founding-customer rate, are coupons and promotion codes made in the Stripe dashboard; checkout accepts them.
 
-**An Enterprise deal** is set up by hand in the Stripe dashboard: add a price to the "ReplyPilot Enterprise" product with the metadata `app=replypilot` and `plan=enterprise`, then create the subscription on the workspace's customer with the metadata `workspaceId=<the workspace's id>` (Admin shows the id). The webhook brings it into the app. Enterprise has no user limit.
+**An Enterprise deal** is set up by hand in the Stripe dashboard: add a price to the "AI Review Expert Enterprise" product with the metadata `app=replypilot` and `plan=enterprise`, then create the subscription on the workspace's customer with the metadata `workspaceId=<the workspace's id>` (Admin shows the id). The webhook brings it into the app. Enterprise has no user limit.
 
 **Releasing plans to a server that already bills:** deploy as usual (the migration adds `subscriptions.plan` and marks every existing subscription as the Early plan), then run `pnpm --filter @replypilot/api stripe:setup` once with that server's key to make the new products and prices and turn off plan changes on Stripe's page. Until it runs, choosing a plan says plans aren't set up in Stripe yet.
 
@@ -213,12 +215,12 @@ To see or remove entries, use `pnpm allow-signup --list` and `pnpm allow-signup 
 
 ## Super admins
 
-Super admins are ReplyPilot's own staff. They get an **Admin** item in the sidebar, which opens `/admin`: every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
+Super admins are our own staff. They get an **Admin** item in the sidebar, which opens `/admin`: every workspace, user, Business Profile, Google account, review and audit entry, plus what needs attention and background job health. Nobody else sees the item, and the API answers anyone else as if `/api/v1/admin` didn't exist.
 
 What a super admin can do, as in AI Apps:
 
 - **Open any workspace.** In Admin, Workspaces, click a workspace, then **Open workspace**. In a workspace they aren't a member of, they work with the owner's access without joining it, and a banner stays on screen until they click Leave. In one they're a member of, they keep their own role. Replies they post go live on the customer's Google profile.
-- **Show as ReplyPilot support.** In the customer's Activity, work by a super admin who has never been a member of that workspace shows as "ReplyPilot support", without their name or email. Someone who was a member before, even if removed since, shows by name, like any member. A Google account they connect there is listed in the customer's Google settings, since the workspace then runs on it.
+- **Show as AI Review Expert support.** In the customer's Activity, work by a super admin who has never been a member of that workspace shows as "AI Review Expert support", without their name or email. Someone who was a member before, even if removed since, shows by name, like any member. A Google account they connect there is listed in the customer's Google settings, since the workspace then runs on it.
 - **Never pay.** Billing never stops a super admin, and a workspace a super admin owns is a staff workspace: it never needs a plan, and the sidebar says "Staff workspace".
 
 The flag is set only in the database, never in the app. The person must have signed up first. Run this on the server, from the repo folder, after the release that adds it (`db:deploy` creates the column):

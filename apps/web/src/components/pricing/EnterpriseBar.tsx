@@ -1,4 +1,4 @@
-import { PLANS, SALES_EMAIL } from '@replypilot/shared';
+import { APP_NAME, PLANS, SALES_EMAIL } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { planAdds, usersLine } from './catalog';
@@ -56,7 +56,7 @@ export default function EnterpriseBar() {
       <Button
         variant="outlined"
         size="large"
-        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`ReplyPilot ${name} plan`)}`}
+        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} ${name} plan`)}`}
         sx={{ flexShrink: 0 }}
       >
         Contact us

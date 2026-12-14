@@ -1,4 +1,4 @@
-import { GOOGLE_REPLY_MAX_BYTES, byteLength } from '@replypilot/shared';
+import { APP_NAME, GOOGLE_REPLY_MAX_BYTES, byteLength } from '@replypilot/shared';
 import type { Reply, ReplyState } from '@prisma/client';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
@@ -35,7 +35,7 @@ const inProgress = () =>
 const reconnectFirst = () =>
   new HttpError(
     409,
-    'Google no longer lets ReplyPilot use the Google account connected to this location, so nothing was sent. Reconnect it in Settings → Google & locations, then try again.',
+    `Google no longer lets ${APP_NAME} use the Google account connected to this location, so nothing was sent. Reconnect it in Settings → Google & locations, then try again.`,
     'google_reconnect_needed',
   );
 
