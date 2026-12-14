@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import type { AdminAttention, AdminOverview } from '@replypilot/shared';
 import {
   Alert,
@@ -77,7 +78,7 @@ function Tiles({ data }: { data: AdminOverview }) {
     {
       label: 'Replies posted',
       value: replies.posted,
-      hint: `${replies.postedThroughApp} posted through ReplyPilot`,
+      hint: `${replies.postedThroughApp} posted through ${APP_NAME}`,
     },
     {
       label: 'AI drafts written',

@@ -1,3 +1,4 @@
+import { APP_NAME } from '@replypilot/shared';
 import type { InvitationPreview } from '@replypilot/shared';
 import {
   Alert,
@@ -82,7 +83,7 @@ export default function AcceptInvite() {
                 change your mind, ask them to invite you again.
               </Typography>
               <Button component={RouterLink} to="/" variant="outlined">
-                Go to ReplyPilot
+                Go to {APP_NAME}
               </Button>
             </Stack>
           </CardContent>
