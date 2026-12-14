@@ -9,6 +9,7 @@ import {
   refuseLocation,
   type MemberContext,
 } from '../workspaces/access';
+import { planLimits } from '../billing/service';
 import { needsReconnect, usesFakeData } from '../google/connection.service';
 import { cleanTopics } from './analysis';
 
@@ -39,7 +40,8 @@ function statusOf(review: ReviewRow): ReviewStatus {
   return review.createTime < backlogCutoff() ? 'backlog' : 'needs_reply';
 }
 
-export function reviewDto(review: ReviewRow): ReviewDto {
+// `analysed` is whether the workspace's plan shows how each review feels and what it is about.
+function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
   const { reply } = review;
   return {
     id: review.id,
@@ -51,9 +53,9 @@ export function reviewDto(review: ReviewRow): ReviewDto {
     media: review.media as unknown[],
     createTime: review.createTime.toISOString(),
     language: review.language,
-    sentiment: review.sentiment,
+    sentiment: analysed ? review.sentiment : null,
     // Saved before topics were checked, a review may hold something else, which would break the screen.
-    topics: cleanTopics(review.topics),
+    topics: analysed ? cleanTopics(review.topics) : [],
     status: statusOf(review),
     purged: review.purgedAt !== null,
     postingOff: !usesFakeData(review.location.connection) && !env.GOOGLE_POSTING_ENABLED,
@@ -131,7 +133,8 @@ export async function listReviews(
   };
 
   const count = (tab: ReviewTab) => prisma.review.count({ where: { ...base, ...tabFilter(tab) } });
-  const [rows, todo, posted, backlog, all] = await Promise.all([
+  const [limits, rows, todo, posted, backlog, all] = await Promise.all([
+    planLimits(member.workspaceId),
     prisma.review.findMany({
       where: { ...base, ...tabFilter(options.tab) },
       include: {
@@ -156,7 +159,7 @@ export async function listReviews(
 
   const counts = { todo, posted, backlog, all };
   return {
-    reviews: rows.map(reviewDto),
+    reviews: rows.map((row) => reviewDto(row, limits.sentiment)),
     counts,
     page: options.page,
     pageSize: options.pageSize,
@@ -180,5 +183,6 @@ export async function loadReview(member: MemberContext, reviewId: string) {
 }
 
 export async function getReview(member: MemberContext, reviewId: string): Promise<ReviewDto> {
-  return reviewDto(await loadReview(member, reviewId));
+  const review = await loadReview(member, reviewId);
+  return reviewDto(review, (await planLimits(member.workspaceId)).sentiment);
 }

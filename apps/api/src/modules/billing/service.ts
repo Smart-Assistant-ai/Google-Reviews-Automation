@@ -6,7 +6,12 @@ import {
   type BillingState,
   type BillingStatus,
   type CancelReason,
+  type ChangePlanInput,
+  type PlanLimits,
   type PortalFlow,
+  type SelfServePlan,
+  PLANS,
+  planIdSchema,
 } from '@replypilot/shared';
 import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/node';
@@ -19,12 +24,14 @@ import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
+import { assertPlanFits, holdPlaces, limitsFor, peopleInWorkspace } from './limits';
 import {
+  ALL_LOOKUP_KEYS,
   APP_TAG,
-  PRICE_LOOKUP_KEYS,
   accountTimeZone,
   idOf,
   isStripeError,
+  planOfPrice,
   portalConfiguration,
   priceId,
   stripe,
@@ -49,9 +56,9 @@ const customerLock = <T>(customerId: string, work: (tx: Prisma.TransactionClient
 // ReplyPilot's own line on a subscription. A subscription without one belongs to another product
 // sharing the Stripe account, even one on a customer ReplyPilot made.
 export function ourItem(sub: Stripe.Subscription): Stripe.SubscriptionItem | undefined {
-  const keys: string[] = Object.values(PRICE_LOOKUP_KEYS);
   return sub.items.data.find(
-    (item) => item.price.metadata?.app === APP_TAG || keys.includes(item.price.lookup_key ?? ''),
+    (item) =>
+      item.price.metadata?.app === APP_TAG || ALL_LOOKUP_KEYS.includes(item.price.lookup_key ?? ''),
   );
 }
 
@@ -145,8 +152,10 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
     trialEndsAt: workspace.trialEndsAt?.toISOString() ?? null,
     locations: await locationCount(workspaceId),
     timeZone: billingOn() && stripeAvailable() ? await accountTimeZone() : null,
+    limits: limitsFor(state, sub?.plan, await peopleInWorkspace(workspaceId)),
     plan: sub?.status
       ? {
+          tier: planIdSchema.safeParse(sub.plan).data ?? null,
           interval: sub.interval === 'month' || sub.interval === 'year' ? sub.interval : null,
           quantity: sub.quantity,
           status: sub.status,
@@ -155,6 +164,24 @@ export async function billingStatus(workspaceId: string): Promise<BillingStatus>
         }
       : null,
   };
+}
+
+// What the workspace may do on its plan now, read under the caller's transaction if it has one.
+export async function planLimits(
+  workspaceId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<PlanLimits> {
+  const workspace = await db.workspace.findUnique({
+    where: { id: workspaceId },
+    select: {
+      trialEndsAt: true,
+      subscription: { select: { status: true, plan: true } },
+      ...staffOwnerSelect,
+    },
+  });
+  if (!workspace) throw notFound();
+  const state = stateOf({ ...workspace, staffOwned: isStaffOwned(workspace) });
+  return limitsFor(state, workspace.subscription?.plan, await peopleInWorkspace(workspaceId, db));
 }
 
 // Called before anything that drafts or posts a reply. Reading stays open, and nothing is deleted.
@@ -214,6 +241,7 @@ async function ensureCustomer(
 export async function startCheckout(
   workspaceId: string,
   userId: string,
+  plan: SelfServePlan,
   interval: BillingInterval,
 ): Promise<string> {
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
@@ -234,6 +262,7 @@ export async function startCheckout(
         'already_subscribed',
       );
     }
+    assertPlanFits(plan, await peopleInWorkspace(workspaceId, tx));
     const customer = await ensureCustomer(tx, workspaceId, userId);
     // Only one checkout open at a time: one left open in another tab would otherwise let the owner
     // pay twice and end up with two subscriptions. Stripe refuses to expire a finished or already
@@ -247,7 +276,7 @@ export async function startCheckout(
         .checkout.sessions.expire(open.checkoutSessionId)
         .catch(() => undefined);
     }
-    const price = await priceId(interval);
+    const price = await priceId(plan, interval);
     const quantity = Math.max(1, await locationCount(workspaceId, tx));
     // Choosing a plan during the trial doesn't cut it short: the first charge waits for its end.
     // Stripe can't hold it for less than two days, so a plan chosen in the trial's last two days
@@ -286,7 +315,7 @@ export async function startCheckout(
         action: 'billing.checkout_started',
         workspaceId,
         actorUserId: userId,
-        meta: { interval, quantity },
+        meta: { plan, interval, quantity },
       },
       tx,
     );
@@ -363,7 +392,10 @@ async function portalSession(
 async function changePlan(
   workspaceId: string,
   userId: string,
-  change: (sub: Stripe.Subscription) => Promise<Stripe.Subscription | null>,
+  change: (
+    sub: Stripe.Subscription,
+    tx: Prisma.TransactionClient,
+  ) => Promise<Stripe.Subscription | null>,
 ): Promise<void> {
   if (!billingOn()) throw new HttpError(409, 'Billing is switched off', 'billing_off');
   const row = await prisma.subscription.findUnique({ where: { workspaceId } });
@@ -378,7 +410,7 @@ async function changePlan(
         await saveSubscription(tx, sub, userId);
         return;
       }
-      const changed = await change(sub);
+      const changed = await change(sub, tx);
       // What Stripe had before this change, which our copy may not have heard of yet, such as a
       // cancellation made on Stripe's page. It is saved first, by nobody named, so the history
       // shows it before the owner's change.
@@ -423,6 +455,63 @@ export async function cancelPlan(
             },
           }
         : {}),
+    });
+  });
+}
+
+// Moves a live plan to another plan, or between monthly and yearly. It happens here rather than on
+// Stripe's page so a plan too small for the team is refused first. The difference is prorated to
+// the day, like a change of locations; a switch between monthly and yearly is charged at once,
+// less what is left of the time already paid. During the free trial nothing is charged until it
+// ends.
+//
+// The owner agreed to a price for a number of locations. If that number has changed since, such as
+// one connected in another tab, nothing is changed, so they never pay a price they weren't shown.
+export async function switchPlan(
+  workspaceId: string,
+  userId: string,
+  { plan, interval, locations }: ChangePlanInput,
+): Promise<void> {
+  // Checked first so a plan too small is refused without asking Stripe, and again under the lock.
+  assertPlanFits(plan, await peopleInWorkspace(workspaceId));
+  let price: string;
+  try {
+    price = await priceId(plan, interval);
+  } catch (err) {
+    throw isStripeError(err) ? stripeFailed(err, 'Finding the price of a plan') : err;
+  }
+  await changePlan(workspaceId, userId, async (sub, tx) => {
+    const item = ourItem(sub);
+    if (!item) {
+      throw new HttpError(
+        409,
+        "This plan can't be changed here. Write to us and we'll change it for you.",
+        'plan_not_changeable',
+      );
+    }
+    if (item.price.id === price) return null;
+    await holdPlaces(workspaceId, tx);
+    assertPlanFits(plan, await peopleInWorkspace(workspaceId, tx));
+    // Stripe puts a line whose price changes back to one of it unless told otherwise, so the
+    // locations connected now go with the new price. Counted under the lock, as syncQuantity does.
+    const quantity = Math.max(1, await locationCount(workspaceId, tx));
+    if (sub.status === 'past_due') {
+      throw new HttpError(
+        409,
+        "The last payment didn't go through. Update the card first, then change the plan.",
+        'past_due',
+      );
+    }
+    if (quantity !== locations) {
+      throw new HttpError(
+        409,
+        `This workspace now has ${quantity === 1 ? 'one location' : `${quantity} locations`}, so the price has changed. Check it, then confirm again.`,
+        'locations_changed',
+      );
+    }
+    return stripe().subscriptions.update(sub.id, {
+      items: [{ id: item.id, price, quantity }],
+      proration_behavior: 'create_prorations',
     });
   });
 }
@@ -578,6 +667,7 @@ async function saveSubscription(
   const fields = {
     stripeSubscriptionId: sub.id,
     status: sub.status,
+    plan: planOfPrice(item.price),
     interval: item.price.recurring?.interval ?? null,
     quantity: item.quantity ?? null,
     currentPeriodEnd: new Date(item.current_period_end * 1000),
@@ -606,6 +696,30 @@ async function saveSubscription(
             },
           }
         : { action: 'billing.resumed', workspaceId, actorUserId },
+      db,
+    );
+  }
+  // A move to another plan, or between monthly and yearly, made here or on Stripe's page. Those
+  // made on Stripe's page have nobody to name.
+  if (
+    row?.stripeSubscriptionId === sub.id &&
+    live &&
+    row.plan &&
+    (row.plan !== fields.plan || row.interval !== fields.interval)
+  ) {
+    const name = planIdSchema.safeParse(fields.plan).data;
+    await recordAudit(
+      {
+        action: 'billing.plan_changed',
+        workspaceId,
+        actorUserId,
+        meta: {
+          from: row.plan,
+          plan: fields.plan,
+          interval: fields.interval,
+          to: `${name ? PLANS[name].name : fields.plan}, ${fields.interval === 'year' ? 'yearly' : 'monthly'}`,
+        },
+      },
       db,
     );
   }

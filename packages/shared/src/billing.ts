@@ -1,17 +1,10 @@
 import { z } from 'zod';
+import { planIdSchema, selfServePlanSchema } from './plans';
 
-// The prices ReplyPilot charges, in US dollars. The Stripe prices are made from these numbers
-// (pnpm --filter @replypilot/api stripe:setup), and the web app shows them, so both say the same.
-// A business pays by the number of locations it connects: the first at one price, the next few
-// at a lower one, and every one after that at the lowest.
+// What every plan shares. The plans and their prices are in plans.ts.
 export const PRICING = {
   trialDays: 14,
-  firstLocation: 19,
-  upToCutoff: 9,
-  afterCutoff: 5,
-  // The last location charged the middle price.
-  cutoff: 10,
-  // A year costs this many months.
+  // A year costs about this many months: two months free.
   yearlyMonths: 10,
 } as const;
 
@@ -28,15 +21,6 @@ export const TRIAL_HOLD_MIN_HOURS = 49;
 export const billingIntervalSchema = z.enum(['month', 'year']);
 export type BillingInterval = z.infer<typeof billingIntervalSchema>;
 
-// What a workspace pays for this many locations, in whole dollars.
-export function planTotal(locations: number, interval: BillingInterval): number {
-  const count = Math.max(1, Math.floor(locations));
-  const middle = Math.min(count, PRICING.cutoff) - 1;
-  const after = Math.max(0, count - PRICING.cutoff);
-  const monthly = PRICING.firstLocation + middle * PRICING.upToCutoff + after * PRICING.afterCutoff;
-  return interval === 'year' ? monthly * PRICING.yearlyMonths : monthly;
-}
-
 // free: billing is switched off on this server, so everything is allowed, as before billing.
 // trial: inside the free trial. active: a paid plan, or one chosen during the trial that starts
 // billing when the trial ends. past_due: a payment failed and Stripe is retrying; still allowed.
@@ -52,6 +36,24 @@ export const billingStateSchema = z.enum([
 ]);
 export type BillingState = z.infer<typeof billingStateSchema>;
 
+// What a workspace may do on its plan now. The API enforces it; the app uses it to explain.
+export const planLimitsSchema = z.object({
+  // The plan whose rules apply: the one paid for, or the free trial's. Empty when nothing is
+  // limited: billing is switched off on this server, or ReplyPilot staff own the workspace.
+  plan: planIdSchema.nullable(),
+  // In the free trial, which has every feature of TRIAL_PLAN.
+  trial: z.boolean(),
+  // People allowed, the owner included. Empty for no limit.
+  users: z.number().int().nullable(),
+  // People in the workspace now, counting invitations still waiting.
+  usersInWorkspace: z.number().int(),
+  voicePerLocation: z.boolean(),
+  sentiment: z.boolean(),
+  activityLog: z.boolean(),
+  reportDownloads: z.boolean(),
+});
+export type PlanLimits = z.infer<typeof planLimitsSchema>;
+
 export const billingStatusSchema = z.object({
   state: billingStateSchema,
   // Whether replies can be drafted and posted.
@@ -64,8 +66,11 @@ export const billingStatusSchema = z.object({
   // billing page date everything in it, so the Billing tab does too. Empty with billing off, or
   // before Stripe has said, and then dates show in the browser's own zone.
   timeZone: z.string().nullable(),
+  limits: planLimitsSchema,
   plan: z
     .object({
+      // Which plan the price is for. Empty only for a plan Stripe hasn't confirmed yet.
+      tier: planIdSchema.nullable(),
       interval: billingIntervalSchema.nullable(),
       // Locations Stripe is charging for. Brought in line with `locations` as soon as they change, or
       // at the next regular check if Stripe could not be reached then.
@@ -80,7 +85,19 @@ export const billingStatusSchema = z.object({
 });
 export type BillingStatus = z.infer<typeof billingStatusSchema>;
 
-export const checkoutBody = z.object({ interval: billingIntervalSchema });
+// A page opened before there were plans sends no plan, and gets the one closest to what it showed.
+export const checkoutBody = z.object({
+  plan: selfServePlanSchema.default('basic'),
+  interval: billingIntervalSchema,
+});
+// A move to another plan, or between monthly and yearly, for a workspace that already pays.
+export const changePlanBody = z.object({
+  plan: selfServePlanSchema,
+  interval: billingIntervalSchema,
+  // The locations the price the owner agreed to was worked out for.
+  locations: z.number().int().min(1),
+});
+export type ChangePlanInput = z.infer<typeof changePlanBody>;
 export const confirmCheckoutBody = z.object({ sessionId: z.string().min(1).max(255) });
 export const billingRedirectSchema = z.object({ url: z.string().url() });
 

@@ -1,8 +1,11 @@
-import type {
-  BillingInvoice,
-  InvoiceKind,
-  InvoiceState,
-  SavedPaymentMethod,
+import {
+  dollars,
+  type BillingInvoice,
+  type InvoiceKind,
+  type InvoiceState,
+  type Plan,
+  type PlanRate,
+  type SavedPaymentMethod,
 } from '@replypilot/shared';
 import { billingDate } from '../../../components/billingZone';
 import { capitalize, plural } from '../../../components/format';
@@ -23,6 +26,19 @@ export function money(amount: number, currency: string): string {
     style: 'currency',
     currency: currency.toUpperCase(),
   }).format(toUnits(amount, currency));
+}
+
+// A plan's prices in a sentence, the cheaper ones past a number of locations included. Empty for a
+// price agreed by email.
+export function ratesLine({ name, rates }: Plan): string | null {
+  if (!rates) return null;
+  const { month, year } = rates;
+  const past = ({ cutoff, beyond }: PlanRate) =>
+    cutoff && beyond ? `, up to ${cutoff}, then ${dollars(beyond)} each` : '';
+  return (
+    `${name}: ${dollars(month.first)} a month for the first location and ${dollars(month.extra)} for each more one${past(month)}. ` +
+    `Yearly, ${dollars(year.first)} and ${dollars(year.extra)}${past(year)}.`
+  );
 }
 
 // In Stripe's time zone, so the days match its invoices (see billingZone.ts).

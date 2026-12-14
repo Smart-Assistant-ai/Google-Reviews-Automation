@@ -74,12 +74,11 @@ const TOPICS: { id: string; title: string; body: ReactNode }[] = [
     title: 'How is my price worked out?',
     body: (
       <Body>
-        By the locations you have connected: ${PRICING.firstLocation} a month for the first, $
-        {PRICING.upToCutoff} each for the next ones up to {PRICING.cutoff}, and $
-        {PRICING.afterCutoff} each after that. Yearly costs {PRICING.yearlyMonths} months. Connect
-        or remove a location and the price changes straight away, or within minutes if Stripe can't
-        be reached just then, prorated to the day, so a location added mid-month costs only the rest
-        of that month. That shows as a Plan change on the next invoice.
+        By your plan and the locations you have connected: each plan has a price for the first
+        location and a lower one for each more, and paying yearly gets two months free. Connect or
+        remove a location and the price changes straight away, or within minutes if Stripe can't be
+        reached just then, prorated to the day, so a location added mid-month costs only the rest of
+        that month. That shows as a Plan change on the next invoice.
       </Body>
     ),
   },
@@ -97,12 +96,15 @@ const TOPICS: { id: string; title: string; body: ReactNode }[] = [
   },
   {
     id: 'switch',
-    title: 'How do I switch between monthly and yearly?',
+    title: 'How do I change plan, or switch between monthly and yearly?',
     body: (
       <Body>
-        Use Switch to yearly or Switch to monthly under Your plan. Stripe shows the new price, and
-        what is credited for the time already paid, before you confirm. Moving to yearly is charged
-        straight away, less that credit.
+        Choose a plan under Change plan, or use Switch to yearly or Switch to monthly under Your
+        plan, and confirm the new price. Moving to a bigger or smaller plan adds or takes off the
+        difference on your next invoice, prorated to the day. Moving between monthly and yearly is
+        charged straight away, less what is left of the time already paid. During the free trial
+        nothing is charged until it ends. A plan with fewer users than your team can&apos;t be
+        chosen until people are removed under Team.
       </Body>
     ),
   },

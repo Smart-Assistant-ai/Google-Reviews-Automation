@@ -6,6 +6,8 @@ import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config';
 import { sendEmailSafely } from '../../providers/email';
+import { assertRoomToInvite, holdPlaces } from '../billing/limits';
+import { planLimits } from '../billing/service';
 import { renderEmail } from '../../providers/email/template';
 import type { MemberContext } from './access';
 import { findUsableInvitation, joinFromInvitation } from './invitations-core';
@@ -91,8 +93,9 @@ export async function createInvitation(
   await assertLocationsInWorkspace(workspaceId, locationIds);
 
   const token = randomToken();
-  // Under a lock for this address, so two quick clicks can't both find nothing waiting.
-  const invitation = await withLock(`invitation:${workspaceId}:${input.email}`, async (tx) => {
+  // Under a lock for the workspace, so two quick clicks can't both find nothing waiting, and two
+  // invitations sent together can't both take the plan's last place.
+  const invitation = await withLock(`invitations:${workspaceId}`, async (tx) => {
     const waiting = await tx.workspaceInvitation.findFirst({
       where: {
         workspaceId,
@@ -110,6 +113,9 @@ export async function createInvitation(
         'invitation_pending',
       );
     }
+    // Each person in the workspace, and each invitation waiting, takes one of the plan's places.
+    await holdPlaces(workspaceId, tx);
+    assertRoomToInvite(await planLimits(workspaceId, tx));
     // Someone who turned down an earlier invitation can be asked again. The new one replaces the
     // declined one in the list.
     await tx.workspaceInvitation.updateMany({
