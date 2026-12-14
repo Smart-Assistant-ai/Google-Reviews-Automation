@@ -36,6 +36,7 @@ export function limitsFor(state: BillingState, stored: string | null | undefined
     voicePerLocation: rules?.voicePerLocation ?? true,
     sentiment: rules?.sentiment ?? true,
     activityLog: rules?.activityLog ?? true,
+    reportDownloads: rules?.reportDownloads ?? true,
   } satisfies PlanLimits;
 }
 

@@ -27,7 +27,7 @@ import {
 } from 'recharts';
 import { chartColors } from '../theme/chartColors';
 import { brand } from '../theme';
-import { useStats } from '../api/hooks';
+import { useBilling, useStats } from '../api/hooks';
 import LoadFailed from '../components/LoadFailed';
 import { useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
@@ -148,9 +148,11 @@ export default function Dashboard() {
   const [days, setDays] = useState(90);
   const { locationId, status } = useShell();
   const { data, error, isError, isFetching, refetch } = useStats(days, locationId);
+  // Waits for the plan, so the button never shows and then goes on a plan without it.
+  const canDownload = useBilling().data?.limits.reportDownloads === true;
 
   // The weekly numbers behind the charts, for a spreadsheet or a report.
-  const exportCsv = () => {
+  const downloadReport = () => {
     if (!data) return;
     const place = status?.locations.find((l) => l.id === locationId)?.title;
     const range = RANGES.find((r) => r.value === days)?.label ?? `${days}d`;
@@ -200,15 +202,17 @@ export default function Dashboard() {
       subtitle="Your ratings, your reviews, and how fast you respond."
       actions={
         <>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<FileDownloadRoundedIcon />}
-            onClick={exportCsv}
-            disabled={!data?.weekly.length}
-          >
-            Export CSV
-          </Button>
+          {canDownload && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<FileDownloadRoundedIcon />}
+              onClick={downloadReport}
+              disabled={!data?.weekly.length}
+            >
+              Download report
+            </Button>
+          )}
           <ToggleButtonGroup
             size="small"
             exclusive

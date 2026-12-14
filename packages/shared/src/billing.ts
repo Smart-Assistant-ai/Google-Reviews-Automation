@@ -50,6 +50,7 @@ export const planLimitsSchema = z.object({
   voicePerLocation: z.boolean(),
   sentiment: z.boolean(),
   activityLog: z.boolean(),
+  reportDownloads: z.boolean(),
 });
 export type PlanLimits = z.infer<typeof planLimitsSchema>;
 

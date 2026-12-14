@@ -107,6 +107,7 @@ describe('what a plan allows', () => {
       voicePerLocation: true,
       sentiment: true,
       activityLog: true,
+      reportDownloads: true,
     });
   });
 
@@ -119,6 +120,7 @@ describe('what a plan allows', () => {
       voicePerLocation: true,
       sentiment: true,
       activityLog: true,
+      reportDownloads: true,
     });
   });
 
@@ -134,6 +136,7 @@ describe('what a plan allows', () => {
       voicePerLocation: false,
       sentiment: false,
       activityLog: false,
+      reportDownloads: false,
     });
   });
 

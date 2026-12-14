@@ -41,6 +41,9 @@ function losses(from: PlanId | null, to: SelfServePlan): string[] {
   }
   if (before.sentiment && !after.sentiment) lost.push('Sentiment and topics are hidden.');
   if (before.activityLog && !after.activityLog) lost.push('The activity log is hidden.');
+  if (before.reportDownloads && !after.reportDownloads) {
+    lost.push('Dashboard reports can no longer be downloaded.');
+  }
   return lost;
 }
 

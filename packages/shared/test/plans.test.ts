@@ -60,10 +60,11 @@ describe('the plans', () => {
   const having = (feature: PlanFeature) =>
     (['basic', 'standard', 'premium', 'enterprise'] as const).filter((id) => PLANS[id][feature]);
 
-  it('add a voice per location and sentiment from Standard, and the activity log from Premium', () => {
+  it('add a voice per location and sentiment from Standard, and the activity log and reports from Premium', () => {
     expect(having('voicePerLocation')).toEqual(['standard', 'premium', 'enterprise']);
     expect(having('sentiment')).toEqual(['standard', 'premium', 'enterprise']);
     expect(having('activityLog')).toEqual(['premium', 'enterprise']);
+    expect(having('reportDownloads')).toEqual(['premium', 'enterprise']);
   });
 
   it('leave everything on for plans bought before these', () => {
@@ -72,6 +73,7 @@ describe('the plans', () => {
       voicePerLocation: true,
       sentiment: true,
       activityLog: true,
+      reportDownloads: true,
     });
   });
 

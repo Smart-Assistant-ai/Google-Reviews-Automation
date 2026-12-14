@@ -40,10 +40,13 @@ export interface Plan {
   sentiment: boolean;
   // The record of who drafted, posted or changed what.
   activityLog: boolean;
+  // The dashboard's numbers as a file. The browser makes it from what the dashboard already shows,
+  // so only the app checks this one.
+  reportDownloads: boolean;
 }
 
-// The features a plan either has or doesn't, each enforced by the API.
-export type PlanFeature = 'voicePerLocation' | 'sentiment' | 'activityLog';
+// The features a plan either has or doesn't.
+export type PlanFeature = 'voicePerLocation' | 'sentiment' | 'activityLog' | 'reportDownloads';
 
 export const PLANS: Record<PlanId, Plan> = {
   basic: {
@@ -55,6 +58,7 @@ export const PLANS: Record<PlanId, Plan> = {
     voicePerLocation: false,
     sentiment: false,
     activityLog: false,
+    reportDownloads: false,
   },
   standard: {
     id: 'standard',
@@ -65,6 +69,7 @@ export const PLANS: Record<PlanId, Plan> = {
     voicePerLocation: true,
     sentiment: true,
     activityLog: false,
+    reportDownloads: false,
   },
   premium: {
     id: 'premium',
@@ -75,6 +80,7 @@ export const PLANS: Record<PlanId, Plan> = {
     voicePerLocation: true,
     sentiment: true,
     activityLog: true,
+    reportDownloads: true,
   },
   enterprise: {
     id: 'enterprise',
@@ -85,6 +91,7 @@ export const PLANS: Record<PlanId, Plan> = {
     voicePerLocation: true,
     sentiment: true,
     activityLog: true,
+    reportDownloads: true,
   },
   early: {
     id: 'early',
@@ -98,6 +105,7 @@ export const PLANS: Record<PlanId, Plan> = {
     voicePerLocation: true,
     sentiment: true,
     activityLog: true,
+    reportDownloads: true,
   },
 };
 

@@ -17,6 +17,7 @@ const status = (fields: Partial<BillingStatus>): BillingStatus => ({
     voicePerLocation: true,
     sentiment: true,
     activityLog: true,
+    reportDownloads: true,
   },
   plan: null,
   ...fields,
