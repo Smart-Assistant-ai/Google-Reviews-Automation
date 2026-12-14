@@ -307,6 +307,31 @@ describe('changing plan', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('holds back an invitation sent during the change, which then goes by the new plan', async () => {
+    const owner = await signup(app);
+    await onPlan(owner.workspaceId, 'premium');
+    vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(
+      subscription(owner.workspaceId, 'premium') as never,
+    );
+    let invited: ReturnType<typeof invite> | undefined;
+    vi.spyOn(fake.subscriptions, 'update').mockImplementation((async () => {
+      // Stripe is still answering when the invitation arrives.
+      invited = invite(owner);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return subscription(owner.workspaceId, 'basic');
+    }) as never);
+    const res = await call('POST', `/workspaces/${owner.workspaceId}/billing/plan`, owner, {
+      plan: 'basic',
+      interval: 'month',
+      locations: 1,
+    });
+    expect(res.statusCode).toBe(200);
+    const late = await invited!;
+    expect(late.statusCode).toBe(403);
+    expect(late.json()).toMatchObject({ error: { code: 'plan_limit' } });
+    expect((await status(owner)).limits).toMatchObject({ users: 1, usersInWorkspace: 1 });
+  });
+
   it('refuses a plan smaller than the team, before asking Stripe', async () => {
     const owner = await signup(app);
     await onPlan(owner.workspaceId, 'standard');

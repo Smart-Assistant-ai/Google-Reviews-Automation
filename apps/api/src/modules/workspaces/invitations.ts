@@ -6,7 +6,7 @@ import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config';
 import { sendEmailSafely } from '../../providers/email';
-import { assertRoomToInvite } from '../billing/limits';
+import { assertRoomToInvite, holdPlaces } from '../billing/limits';
 import { planLimits } from '../billing/service';
 import { renderEmail } from '../../providers/email/template';
 import type { MemberContext } from './access';
@@ -114,6 +114,7 @@ export async function createInvitation(
       );
     }
     // Each person in the workspace, and each invitation waiting, takes one of the plan's places.
+    await holdPlaces(workspaceId, tx);
     assertRoomToInvite(await planLimits(workspaceId, tx));
     // Someone who turned down an earlier invitation can be asked again. The new one replaces the
     // declined one in the list.

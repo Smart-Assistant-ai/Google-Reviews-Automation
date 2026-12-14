@@ -59,6 +59,13 @@ export async function peopleInWorkspace(
   return members + waiting;
 }
 
+// Held, until the caller's transaction ends, by an invitation and by a move to another plan. Each
+// counts the people in the workspace against a plan, so they take turns: otherwise an invitation
+// could pass on the old plan while the move passes without counting it.
+export async function holdPlaces(workspaceId: string, tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`places:${workspaceId}`}, 0))`;
+}
+
 const people = (n: number) => (n === 1 ? 'one user' : `up to ${n} people`);
 
 // A plan smaller than the team already in the workspace is refused. Nobody is ever removed by a

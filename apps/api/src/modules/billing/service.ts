@@ -24,7 +24,7 @@ import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
 import type { MemberContext } from '../workspaces/access';
 import { onWorkspaceDeleted, workspaceLock } from '../workspaces/lifecycle';
-import { assertPlanFits, limitsFor, peopleInWorkspace } from './limits';
+import { assertPlanFits, holdPlaces, limitsFor, peopleInWorkspace } from './limits';
 import {
   ALL_LOOKUP_KEYS,
   APP_TAG,
@@ -490,6 +490,7 @@ export async function switchPlan(
       );
     }
     if (item.price.id === price) return null;
+    await holdPlaces(workspaceId, tx);
     assertPlanFits(plan, await peopleInWorkspace(workspaceId, tx));
     // Stripe puts a line whose price changes back to one of it unless told otherwise, so the
     // locations connected now go with the new price. Counted under the lock, as syncQuantity does.
