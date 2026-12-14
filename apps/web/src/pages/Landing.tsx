@@ -1,20 +1,9 @@
 import { PLANS, PRICING, dollars } from '@replypilot/shared';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Container,
-  Link,
-  Stack,
-  Typography,
-  useMediaQuery,
-} from '@mui/material';
+import { Box, Button, Card, CardContent, Container, Link, Stack, Typography } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
-import { useEffect, type MouseEvent } from 'react';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import { useAuthConfig } from '../api/hooks';
 import PublicLayout from '../components/PublicLayout';
 import ClosingCta from '../components/landing/ClosingCta';
@@ -27,7 +16,7 @@ import Reveal from '../components/landing/Reveal';
 import SectionHeading from '../components/landing/SectionHeading';
 import SignUpButton from '../components/landing/SignUpButton';
 import Steps from '../components/landing/Steps';
-import { EASE_OUT, enter, REDUCED_MOTION } from '../components/landing/motion';
+import { EASE_OUT, enter } from '../components/landing/motion';
 import PricingSection from '../components/pricing/PricingSection';
 
 // The public home page. Google's verification reads it to learn what the app does, so it says
@@ -68,26 +57,8 @@ const band = {
 // Lands just below the header that stays at the top.
 const SECTION = { py: { xs: 8, md: 12 }, scrollMarginTop: 64 };
 
-// A link such as /#pricing, followed from another page, lands on its section once the page is
-// drawn. The browser does this by itself only for a page it loaded.
-function useScrollToHash() {
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (!hash) return;
-    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
-  }, [hash]);
-}
-
 export default function Landing() {
   const emails = useAuthConfig().data?.emails === true;
-  const reduced = useMediaQuery(REDUCED_MOTION, { noSsr: true });
-  useScrollToHash();
-  // Glides down to a section rather than jumping, unless the visitor prefers less motion. The
-  // link still works as a plain jump if this never runs.
-  const glideTo = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
-  };
   const from = dollars(PLANS.basic.rates!.month.first);
   return (
     <PublicLayout>
@@ -141,7 +112,7 @@ export default function Landing() {
             >
               <SignUpButton />
               {/* Log in stays in the header, which is always on screen. */}
-              <Button variant="outlined" size="large" href="#pricing" onClick={glideTo('pricing')}>
+              <Button variant="outlined" size="large" component={RouterLink} to="/#pricing">
                 See pricing
               </Button>
             </Stack>

@@ -16,6 +16,7 @@ import { COMPANY, CONTACT_EMAIL } from '../legal';
 import { PAGE_TITLES } from '../pageTitles';
 import { buildPublicTheme } from '../theme/publicTheme';
 import Logo from './Logo';
+import { usePageScroll } from './usePageScroll';
 
 // Sections of the home page, and the pricing page, linked from the header on wider screens.
 const NAV = [
@@ -43,6 +44,7 @@ function Frame({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.title = PAGE_TITLES[pathname] ?? 'ReplyPilot';
   }, [pathname]);
+  usePageScroll();
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
   return (
     <Box
