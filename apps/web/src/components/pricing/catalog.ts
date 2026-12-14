@@ -1,8 +1,8 @@
-import { PLANS, type PlanId } from '@replypilot/shared';
+import { PLANS, type PlanFeature, type PlanId } from '@replypilot/shared';
 
 // What each plan includes, boiled down from the Plans tab of the "Reply Pilot Updated Product
 // Sheet" to the few things people choose a plan by. One line may stand for several rows of the
-// sheet: "Auto-posting rules" covers star ratings, reviews held for a person and waiting times.
+// sheet: "Auto-replies" covers star ratings, reviews held for a person and waiting times.
 // What every review tool does, such as connecting Google, isn't listed.
 
 // The plans a visitor sees, cheapest first. Each has everything in the ones before it.
@@ -13,6 +13,8 @@ export interface Feature {
   text: string;
   // The smallest plan that has it.
   from: ShownPlan;
+  // The limit the API enforces it by, which says which plans have it. Planned work has none yet.
+  limit?: PlanFeature;
   // Being built: shown with a "Coming soon" tag, never as included.
   soon?: boolean;
   // Invitations go out by email, so on a server with email switched off this is coming soon too.
@@ -25,20 +27,21 @@ export const FEATURES: Feature[] = [
   { from: 'basic', text: 'Multilingual replies' },
   { from: 'basic', text: 'One-click posting to Google' },
   { from: 'basic', text: 'One inbox for all locations' },
-  { from: 'basic', text: 'Ratings and sentiment' },
+  { from: 'basic', text: 'Ratings and trends' },
   { from: 'basic', text: 'New review alerts', soon: true },
-  { from: 'basic', text: 'Review QR code', soon: true },
 
-  { from: 'standard', text: 'A voice for each location' },
+  { from: 'standard', text: 'A voice for each location', limit: 'voicePerLocation' },
+  { from: 'standard', text: 'Sentiment analysis', limit: 'sentiment' },
   { from: 'standard', text: 'Team roles and permissions', needsEmail: true },
-  { from: 'standard', text: 'Activity log' },
-  { from: 'standard', text: 'Auto-posting rules', soon: true },
-  { from: 'standard', text: 'Approval workflow', soon: true },
+  { from: 'standard', text: 'Auto-replies', soon: true },
   { from: 'standard', text: 'Reply templates', soon: true },
-  { from: 'standard', text: 'Summary emails', soon: true },
+  { from: 'standard', text: 'Review QR code', soon: true },
 
+  { from: 'premium', text: 'Activity log', limit: 'activityLog' },
+  { from: 'premium', text: 'Weekly summary emails', soon: true },
+  { from: 'premium', text: 'AI summaries and actions', soon: true },
+  { from: 'premium', text: 'Approval workflow', soon: true },
   { from: 'premium', text: 'Review requests', soon: true },
-  { from: 'premium', text: 'Monthly AI insights', soon: true },
   { from: 'premium', text: 'Report downloads', soon: true },
   { from: 'premium', text: 'Priority support', soon: true },
 
@@ -70,13 +73,15 @@ export function usersLine(plan: PlanId): string {
 }
 
 // Everything a workspace has today on its plan, the smaller plans' features included. The early
-// plan, sold before these four, has what Standard has.
+// plan, sold before these four, has what Standard has and every feature it was sold with.
 export function planIncludes(plan: PlanId, emails: boolean): string[] {
   const rank = SHOWN_PLANS.indexOf(plan === 'early' ? 'standard' : plan);
+  const has = ({ from, limit }: Feature) =>
+    limit ? PLANS[plan][limit] : SHOWN_PLANS.indexOf(from) <= rank;
   return [
     usersLine(plan),
-    ...FEATURES.filter(
-      (feature) => SHOWN_PLANS.indexOf(feature.from) <= rank && isLive(feature, emails),
-    ).map((feature) => feature.text),
+    ...FEATURES.filter((feature) => has(feature) && isLive(feature, emails)).map(
+      (feature) => feature.text,
+    ),
   ];
 }

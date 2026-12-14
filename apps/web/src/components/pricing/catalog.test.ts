@@ -1,3 +1,4 @@
+import { PLANS } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import { FEATURES, planAdds, planIncludes, previousPlan, SHOWN_PLANS, usersLine } from './catalog';
 
@@ -12,6 +13,22 @@ describe('the feature list', () => {
     for (const plan of SHOWN_PLANS) expect(planAdds(plan, true).length).toBeLessThanOrEqual(7);
     expect(new Set(texts(FEATURES)).size).toBe(FEATURES.length);
   });
+
+  it('puts each feature on the plan the API first allows it on', () => {
+    for (const { text, from, limit } of FEATURES) {
+      if (limit)
+        expect(
+          SHOWN_PLANS.find((plan) => PLANS[plan][limit]),
+          text,
+        ).toBe(from);
+    }
+    // And says so for every one of them.
+    expect(FEATURES.flatMap((feature) => feature.limit ?? []).sort()).toEqual([
+      'activityLog',
+      'sentiment',
+      'voicePerLocation',
+    ]);
+  });
 });
 
 describe('planAdds', () => {
@@ -24,7 +41,7 @@ describe('planAdds', () => {
 
   it('marks planned work as coming soon', () => {
     expect(planAdds('standard', true)).toContainEqual({
-      text: 'Auto-posting rules',
+      text: 'Auto-replies',
       soon: true,
     });
     expect(planAdds('basic', true)).toContainEqual({
@@ -50,15 +67,19 @@ describe('planIncludes', () => {
   it('adds up the smaller plans, without anything still being built', () => {
     const lines = planIncludes('standard', true);
     expect(lines).toEqual(
-      expect.arrayContaining(['Up to 10 users', 'AI replies in your voice', 'Activity log']),
+      expect.arrayContaining(['Up to 10 users', 'AI replies in your voice', 'Sentiment analysis']),
     );
-    expect(lines).not.toContain('Auto-posting rules');
+    expect(lines).not.toContain('Auto-replies');
+    expect(lines).not.toContain('Activity log');
+    expect(planIncludes('premium', true)).toContain('Activity log');
+    expect(planIncludes('basic', true)).not.toContain('Sentiment analysis');
   });
 
-  it('gives the early plan what Standard has, with no limit on users', () => {
+  it('gives the early plan all it was sold with, and no limit on users', () => {
     expect(planIncludes('early', true)).toEqual([
       'No limit on users',
       ...planIncludes('standard', true).slice(1),
+      'Activity log',
     ]);
   });
 });
