@@ -32,7 +32,7 @@ feature cards and no way to compare. A visitor has to sign up to learn what it c
 
 ## Plans
 
-| | Small Business | Growth | Scale | Custom |
+| | Basic | Standard | Premium | Enterprise |
 |---|---|---|---|---|
 | For | One owner replying to their own reviews | Teams, managers, several locations | Busy businesses wanting reports and priority help | Chains, franchises, agencies |
 | First location | $19.95 / month | $49.95 / month | $99.95 / month | Contact us |
@@ -48,10 +48,10 @@ feature cards and no way to compare. A visitor has to sign up to learn what it c
   price. The sheet's earlier "from the 11th location" price row was removed, so there is no third
   band. If a lower price past 10 is wanted later, it is a new Stripe price (v3).
 - Yearly extra locations cost 10 months, the same "two months free" rule as the sheet.
-- Free trial: 14 days, no card, with every Scale feature, so owners try the team tools before
+- Free trial: 14 days, no card, with every Premium feature, so owners try the team tools before
   choosing. Choosing a plan smaller than the team they built is refused until people are removed.
-- Custom has no self-serve price. "Contact us" opens an email to info@aiassistant.co. A custom
-  deal is a Stripe price on the "ReplyPilot Custom" product, made by hand (see docs/deploy.md).
+- Enterprise has no self-serve price. "Contact us" opens an email to info@aiassistant.co. An enterprise
+  deal is a Stripe price on the "ReplyPilot Enterprise" product, made by hand (see docs/deploy.md).
 
 ### Features shown as live
 
@@ -62,7 +62,7 @@ lost (when email is on), rating, response rate and response time, rating trend a
 week, sentiment and topics, all locations or one at a time, free trial, yearly billing, email
 support.
 
-Growth and up add: a voice per location, invite people by email, roles, managers who see only
+Standard and up add: a voice per location, invite people by email, roles, managers who see only
 their locations, the activity log.
 
 ### Features shown as coming soon
@@ -86,16 +86,16 @@ dashboard) lands the same way.
   a plan change; the limit only stops new people.
 - Choosing or switching to a plan whose user limit is below the people in the workspace is
   refused, naming how many to remove.
-- A voice per location: on Small Business the location voices are kept but not used, and saving
+- A voice per location: on Basic the location voices are kept but not used, and saving
   a new one is refused with an upgrade message.
-- Activity log: Small Business sees an upgrade card instead of the log.
-- Billing switched off on a server, staff workspaces and Custom: no limits, as before.
+- Activity log: Basic sees an upgrade card instead of the log.
+- Billing switched off on a server, staff workspaces and Enterprise: no limits, as before.
 - Plans bought on the old single price keep working. They show as "Early plan", keep every
   feature they had, no user limit, and pay the old price until they switch.
 
 ## Stripe
 
-- One product per plan ("ReplyPilot Small Business", "ReplyPilot Growth", "ReplyPilot Scale"),
+- One product per plan ("ReplyPilot Basic", "ReplyPilot Standard", "ReplyPilot Premium"),
   each with a monthly and a yearly graduated price: the first location, then every other one.
   Lookup keys `replypilot_<plan>_<interval>_v2`. Products and prices carry `app=replypilot` and
   `plan=<plan>` metadata. `pnpm stripe:setup` makes them and is safe to run again.
@@ -119,6 +119,6 @@ and the pricing FAQ, and is built ahead of time like the home page.
    location.
 2. The yearly price for extra locations isn't in the sheet. This build uses 10 months
    ($99.50 / $149.50 / $249.50).
-3. Growth's main live difference is the team. With email off in production, invitations can't be
-   sent, so Growth sells on coming-soon features until Resend is set up.
-4. The trial gives every Scale feature. The alternative is a Growth trial.
+3. Standard's main live difference is the team. With email off in production, invitations can't be
+   sent, so Standard sells on coming-soon features until Resend is set up.
+4. The trial gives every Premium feature. The alternative is a Standard trial.
