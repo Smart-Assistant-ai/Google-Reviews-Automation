@@ -1,4 +1,4 @@
-import { WORKSPACE_NAME_MAX, type InvitationPreview } from '@replypilot/shared';
+import { APP_NAME, WORKSPACE_NAME_MAX, type InvitationPreview } from '@replypilot/shared';
 import {
   Alert,
   Box,
@@ -108,7 +108,17 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         }}
       >
         <Box sx={{ maxWidth: 400, width: '100%', mx: 'auto' }}>
-          <Logo />
+          {/* The way back to the home page, as on every other page. */}
+          <Link
+            component={RouterLink}
+            to="/"
+            underline="none"
+            color="inherit"
+            aria-label={`${APP_NAME} home`}
+            sx={{ display: 'inline-flex' }}
+          >
+            <Logo />
+          </Link>
           <Typography variant="h4" sx={{ mt: 5, mb: 1 }}>
             {signup ? 'Create your account' : 'Welcome back'}
           </Typography>
