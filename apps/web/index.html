@@ -97,11 +97,9 @@
         font-weight: 600;
         text-decoration: none;
       }
-      @media (prefers-color-scheme: dark) {
-        #boot-fallback {
-          background: #0e1014;
-          color: #e9eaec;
-        }
+      html[data-mode='dark'] #boot-fallback {
+        background: #0e1014;
+        color: #e9eaec;
       }
     </style>
   </head>

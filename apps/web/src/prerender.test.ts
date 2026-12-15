@@ -68,6 +68,10 @@ describe('pages built ahead of time', () => {
     expect(shell.match(/<meta name="theme-color"/g)).toHaveLength(1);
   });
 
+  it('takes light or dark from the mode in use, never from the device', () => {
+    expect(shell).not.toContain('prefers-color-scheme');
+  });
+
   it('uses the product name everywhere, and the old one nowhere', () => {
     // The build swaps this title for each page's own (scripts/prerender.mjs).
     expect(shell).toContain(`<title>${APP_NAME}</title>`);
