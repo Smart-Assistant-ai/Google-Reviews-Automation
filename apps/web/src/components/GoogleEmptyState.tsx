@@ -89,21 +89,15 @@ export default function GoogleEmptyState({
         useFlexGap
         sx={{ flexWrap: 'wrap', '& .MuiButton-root': { whiteSpace: 'nowrap' } }}
       >
-        <Button variant="contained" disabled={!!busy} onClick={run('sample', '/sample-data')}>
-          {busy === 'sample' ? 'Loading…' : 'Use sample data'}
-        </Button>
-        <Button variant="outlined" disabled={!!busy} onClick={run('rescan', '/rescan')}>
+        <Button variant="contained" disabled={!!busy} onClick={run('rescan', '/rescan')}>
           {busy === 'rescan' ? 'Checking…' : 'Check Google again'}
         </Button>
         {connection.locationCount === 0 && (
-          <Button disabled={!!busy} onClick={() => void switchAccount()}>
+          <Button variant="outlined" disabled={!!busy} onClick={() => void switchAccount()}>
             {busy === 'switch' ? 'Opening Google…' : 'Use another Google account'}
           </Button>
         )}
       </Stack>
-      <Typography variant="caption" color="text.secondary">
-        Sample data is a fictional business. Replies you post to it never reach Google.
-      </Typography>
       <Snackbar
         open={checked}
         autoHideDuration={4000}
