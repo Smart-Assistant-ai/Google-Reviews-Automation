@@ -171,8 +171,19 @@ function Frame({ children }: { children: ReactNode }) {
               sx={{ display: { xs: 'none', md: 'inline-flex' }, color: 'text.secondary' }}
             />
             {session ? (
-              <Button variant="contained" component={RouterLink} to="/inbox">
-                Open inbox
+              <Button
+                variant="contained"
+                component={RouterLink}
+                to="/inbox"
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {/* Shorter on a phone, where it shares the line with the menu. */}
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Open inbox
+                </Box>
+                <Box component="span" sx={{ display: { sm: 'none' } }}>
+                  Inbox
+                </Box>
               </Button>
             ) : (
               <>
