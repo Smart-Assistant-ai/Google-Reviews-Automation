@@ -525,29 +525,17 @@ describe('sample data', () => {
     expect(await reviewCount(user.workspaceId)).toBe(0);
   });
 
-  it('turning it on twice keeps existing replies', async () => {
+  // It made up locations under the owner's own Google account, and billing charged for them.
+  it('can no longer be turned on', async () => {
     const user = await verifiedOwner();
     mockGbp.failReads('blocked@sample.test', 429);
     await connectGoogle(app, user, { email: 'blocked@sample.test' });
     const connection = (await googleStatus(app, user)).connections[0]!;
-    await api('POST', user, `/connections/${connection.id}/sample-data`);
-    const review = await prisma.review.findFirstOrThrow({
-      where: { workspaceId: user.workspaceId },
-    });
-    await api('POST', user, `/connections/${connection.id}/sample-data`);
-    expect(await prisma.review.count({ where: { id: review.id } })).toBe(1);
-  });
 
-  it('is refused on an account with real reviews', async () => {
-    const user = await verifiedOwner();
-    await connectGoogle(app, user);
-    const connection = (await googleStatus(app, user)).connections[0]!;
-    await prisma.googleConnection.update({
-      where: { id: connection.id },
-      data: { provider: 'live' },
-    });
     const res = await api('POST', user, `/connections/${connection.id}/sample-data`);
-    expect(res.statusCode).toBe(409);
+    expect(res.statusCode).toBe(404);
+    expect((await googleStatus(app, user)).connections[0]?.sample).toBe(false);
+    expect(await reviewCount(user.workspaceId)).toBe(0);
   });
 });
 
