@@ -69,7 +69,10 @@ export default function PublicMenu({
         anchor="right"
         open={open}
         onClose={close}
+        // Announced as a dialog, as its button says it opens one.
         PaperProps={{
+          role: 'dialog',
+          'aria-modal': true,
           'aria-label': 'Menu',
           sx: { width: 'min(320px, 86vw)', p: 2, display: 'flex', flexDirection: 'column' },
         }}
