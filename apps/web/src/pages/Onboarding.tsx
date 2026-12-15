@@ -108,13 +108,21 @@ export default function Onboarding() {
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 3, md: 6 } }}>
       <Container maxWidth="sm">
-        <Stack direction="row" alignItems="center">
+        <Stack direction="row" alignItems="center" flexWrap="wrap" rowGap={2}>
           <Box sx={{ flex: 1 }}>
             <Logo />
           </Box>
-          {/* Someone who just made a new workspace can still get back to their others from here. */}
+          {/* Someone who just made a new workspace can still get back to their others from here.
+              On phones it takes a line of its own under the logo, as the row can't hold it too. */}
           {session && session.workspaces.length > 1 && (
-            <Box sx={{ minWidth: 180, mr: 1 }}>
+            <Box
+              sx={{
+                minWidth: 180,
+                mr: { sm: 1 },
+                order: { xs: 1, sm: 0 },
+                width: { xs: '100%', sm: 'auto' },
+              }}
+            >
               <WorkspaceSwitcher />
             </Box>
           )}
