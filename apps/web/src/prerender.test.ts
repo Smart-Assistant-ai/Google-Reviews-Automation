@@ -2,6 +2,7 @@ import { APP_NAME } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import shell from '../index.html?raw';
 import { PAGE_TITLES, PAGES, render } from './prerender';
+import { MODE_KEY } from './theme/colorMode';
 
 // Google's verification reads these pages without running JavaScript. If one of them renders as
 // a spinner, or as something else, verification fails with "the home page is behind a login".
@@ -56,6 +57,19 @@ describe('pages built ahead of time', () => {
 
   it('terms page has its text', () => {
     expect(text(render('/terms'))).toContain('Terms of service');
+  });
+
+  it('reads the mode someone picked before the page draws, under the key the app saves it to', () => {
+    // Pages built ahead of time are drawn light, so without this a dark page flashes light first.
+    expect(shell).toContain(`localStorage.getItem('${MODE_KEY}')`);
+  });
+
+  it("colours the phone's browser bar from one setting the app changes, not the device's mode", () => {
+    expect(shell.match(/<meta name="theme-color"/g)).toHaveLength(1);
+  });
+
+  it('takes light or dark from the mode in use, never from the device', () => {
+    expect(shell).not.toContain('prefers-color-scheme');
   });
 
   it('uses the product name everywhere, and the old one nowhere', () => {

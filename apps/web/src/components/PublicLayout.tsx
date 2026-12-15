@@ -10,21 +10,27 @@ import {
   useScrollTrigger,
 } from '@mui/material';
 import { alpha, ThemeProvider, useTheme } from '@mui/material/styles';
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { COMPANY, CONTACT_EMAIL } from '../legal';
 import { PAGE_TITLES } from '../pageTitles';
+import ColorModeButton from '../theme/ColorModeButton';
 import { buildPublicTheme } from '../theme/publicTheme';
+import BackToTop from './BackToTop';
 import Logo from './Logo';
+import PublicMenu, { type Current, type NavItem } from './PublicMenu';
+import { useActiveSection } from './useActiveSection';
 import { usePageScroll } from './usePageScroll';
 
-// Sections of the home page, and the pricing page, linked from the header on wider screens.
-const NAV = [
-  { label: 'Features', to: '/#features' },
-  { label: 'Pricing', to: '/pricing' },
-  { label: 'Questions', to: '/#faq' },
+// Sections of the home page, and the pricing page, linked from the header on wider screens and
+// from the menu on phones.
+const NAV: NavItem[] = [
+  { label: 'Features', to: '/#features', section: 'features' },
+  { label: 'Pricing', to: '/pricing', section: 'pricing', page: '/pricing' },
+  { label: 'Questions', to: '/#faq', section: 'faq' },
 ];
+const SECTIONS = NAV.map((item) => item.section);
 
 // The pages anyone can read without an account: the home page, pricing, the privacy policy and the
 // terms. They share a look of their own, set here for everything inside.
@@ -38,6 +44,14 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   );
 }
 
+// Moves keyboard focus past the header to the page itself, without changing the address.
+function skipToContent(event: MouseEvent) {
+  event.preventDefault();
+  const main = document.getElementById('main');
+  main?.focus({ preventScroll: true });
+  main?.scrollIntoView();
+}
+
 // The header, the page and the footer.
 function Frame({ children }: { children: ReactNode }) {
   const { session } = useAuth();
@@ -47,6 +61,12 @@ function Frame({ children }: { children: ReactNode }) {
   }, [pathname]);
   usePageScroll();
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
+  // The header marks where you are: the page, or on the home page the section on screen.
+  const section = useActiveSection(SECTIONS, pathname === '/');
+  const current = (item: NavItem): Current => {
+    if (item.page === pathname) return 'page';
+    return pathname === '/' && item.section === section ? 'location' : undefined;
+  };
   return (
     <Box
       sx={{
@@ -57,6 +77,31 @@ function Frame({ children }: { children: ReactNode }) {
         color: 'text.primary',
       }}
     >
+      {/* The first thing the Tab key reaches, and hidden until then, so people using a keyboard
+          can go straight to the page rather than through every link in the header. */}
+      <Box
+        component="a"
+        href="#main"
+        onClick={skipToContent}
+        sx={(theme) => ({
+          position: 'fixed',
+          left: 16,
+          top: 12,
+          zIndex: theme.zIndex.tooltip,
+          px: 2,
+          py: 1,
+          borderRadius: 2,
+          bgcolor: 'background.paper',
+          color: 'text.primary',
+          fontWeight: 600,
+          textDecoration: 'none',
+          boxShadow: theme.shadows[4],
+          transform: 'translateY(-200%)',
+          '&:focus': { transform: 'none' },
+        })}
+      >
+        Skip to content
+      </Box>
       {/* Stays at the top. Clear while the page is at the top, then frosted with a line under it
           once something scrolls beneath. */}
       <Box
@@ -82,8 +127,13 @@ function Frame({ children }: { children: ReactNode }) {
             underline="none"
             color="inherit"
             aria-label={`${APP_NAME} home`}
-            // A little smaller on a phone, where the name shares the line with two buttons.
-            sx={{ '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } } }}
+            // A little smaller on a phone, where the name shares the line with two buttons, and
+            // smaller again on the narrowest ones.
+            sx={{
+              minWidth: 0,
+              '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } },
+              '@media (max-width: 359px)': { '& h6': { fontSize: '1rem' } },
+            }}
           >
             <Logo />
           </Link>
@@ -100,24 +150,48 @@ function Frame({ children }: { children: ReactNode }) {
                 component={RouterLink}
                 to={item.to}
                 color="inherit"
-                sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                aria-current={current(item)}
+                sx={(theme) => ({
+                  color: 'text.secondary',
+                  transition: 'color 150ms ease, background-color 150ms ease',
+                  '&:hover': { color: 'text.primary' },
+                  '&[aria-current]': {
+                    color: 'text.primary',
+                    bgcolor: alpha(theme.palette.text.primary, 0.06),
+                  },
+                })}
               >
                 {item.label}
               </Button>
             ))}
           </Stack>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <ColorModeButton
+              size="medium"
+              sx={{ display: { xs: 'none', md: 'inline-flex' }, color: 'text.secondary' }}
+            />
             {session ? (
-              <Button variant="contained" component={RouterLink} to="/inbox">
-                Open inbox
+              <Button
+                variant="contained"
+                component={RouterLink}
+                to="/inbox"
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {/* Shorter on a phone, where it shares the line with the menu. */}
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Open inbox
+                </Box>
+                <Box component="span" sx={{ display: { sm: 'none' } }}>
+                  Inbox
+                </Box>
               </Button>
             ) : (
               <>
                 <Button
                   component={RouterLink}
                   to="/login"
-                  // The narrowest phones fit one button. The sign-up page links to logging in.
-                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { display: 'none' } }}
+                  // On phones it is in the menu.
+                  sx={{ whiteSpace: 'nowrap', display: { xs: 'none', sm: 'inline-flex' } }}
                 >
                   Log in
                 </Button>
@@ -125,7 +199,7 @@ function Frame({ children }: { children: ReactNode }) {
                   variant="contained"
                   component={RouterLink}
                   to="/signup"
-                  sx={{ whiteSpace: 'nowrap' }}
+                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { px: 1.5 } }}
                 >
                   <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
                     Start free trial
@@ -136,56 +210,93 @@ function Frame({ children }: { children: ReactNode }) {
                 </Button>
               </>
             )}
+            <PublicMenu items={NAV} current={current} signedIn={!!session} />
           </Stack>
         </Container>
       </Box>
-      <Box component="main" sx={{ flex: 1 }}>
+      <Box component="main" id="main" tabIndex={-1} sx={{ flex: 1, outline: 'none' }}>
         {children}
       </Box>
-      <Divider />
-      <Container
-        component="footer"
-        maxWidth="lg"
-        sx={{
-          py: 4,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 3,
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Box>
-          <Logo size={22} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
-          </Typography>
-        </Box>
-        <Stack
-          direction="row"
-          spacing={2.5}
-          useFlexGap
-          flexWrap="wrap"
+      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider' }}>
+        <Container
+          maxWidth="lg"
           sx={{
-            '& a': { transition: 'color 150ms ease' },
-            '& a:hover': { color: 'primary.main' },
+            pt: { xs: 5, md: 7 },
+            pb: 4,
+            display: 'grid',
+            gap: { xs: 4, md: 6 },
+            gridTemplateColumns: { xs: '1fr 1fr', md: '2fr 1fr 1fr 1fr' },
           }}
         >
-          <Link component={RouterLink} to="/pricing" variant="body2" color="text.secondary">
-            Pricing
-          </Link>
-          <Link component={RouterLink} to="/privacy" variant="body2" color="text.secondary">
-            Privacy policy
-          </Link>
-          <Link component={RouterLink} to="/terms" variant="body2" color="text.secondary">
-            Terms of service
-          </Link>
-          <Link href={`mailto:${CONTACT_EMAIL}`} variant="body2" color="text.secondary">
-            {CONTACT_EMAIL}
-          </Link>
-        </Stack>
-      </Container>
+          <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, maxWidth: 320 }}>
+            <Logo size={24} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, lineHeight: 1.6 }}>
+              Replies to your Google reviews, in your voice. You check every one before it is
+              posted.
+            </Typography>
+          </Box>
+          <FooterColumn title="Product">
+            {NAV.map((item) => (
+              <FooterLink key={item.to} to={item.to}>
+                {item.label}
+              </FooterLink>
+            ))}
+          </FooterColumn>
+          <FooterColumn title="Legal">
+            <FooterLink to="/privacy">Privacy policy</FooterLink>
+            <FooterLink to="/terms">Terms of service</FooterLink>
+          </FooterColumn>
+          <FooterColumn title="Contact">
+            <Link
+              href={`mailto:${CONTACT_EMAIL}`}
+              variant="body2"
+              color="text.secondary"
+              underline="hover"
+              sx={{ overflowWrap: 'anywhere' }}
+            >
+              {CONTACT_EMAIL}
+            </Link>
+          </FooterColumn>
+        </Container>
+        <Divider />
+        {/* Space on the right for the back to top button, which sits over this line on a phone. */}
+        <Container maxWidth="lg" sx={{ py: 3, pr: { xs: 9, md: 3 } }}>
+          <Typography variant="body2" color="text.secondary">
+            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
+          </Typography>
+        </Container>
+      </Box>
+      <BackToTop />
     </Box>
+  );
+}
+
+// A titled list of links in the footer.
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Box component="nav" aria-label={title}>
+      <Typography variant="subtitle2" component="h2" sx={{ mb: 1.5 }}>
+        {title}
+      </Typography>
+      <Stack spacing={1.25} alignItems="flex-start">
+        {children}
+      </Stack>
+    </Box>
+  );
+}
+
+function FooterLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link
+      component={RouterLink}
+      to={to}
+      variant="body2"
+      color="text.secondary"
+      underline="none"
+      sx={{ transition: 'color 150ms ease', '&:hover': { color: 'primary.main' } }}
+    >
+      {children}
+    </Link>
   );
 }
 
