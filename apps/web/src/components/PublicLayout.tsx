@@ -15,6 +15,7 @@ import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { COMPANY, CONTACT_EMAIL } from '../legal';
 import { PAGE_TITLES } from '../pageTitles';
+import ColorModeButton from '../theme/ColorModeButton';
 import { buildPublicTheme } from '../theme/publicTheme';
 import Logo from './Logo';
 import { usePageScroll } from './usePageScroll';
@@ -106,7 +107,11 @@ function Frame({ children }: { children: ReactNode }) {
               </Button>
             ))}
           </Stack>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <ColorModeButton
+              size="medium"
+              sx={{ display: { xs: 'none', md: 'inline-flex' }, color: 'text.secondary' }}
+            />
             {session ? (
               <Button variant="contained" component={RouterLink} to="/inbox">
                 Open inbox
