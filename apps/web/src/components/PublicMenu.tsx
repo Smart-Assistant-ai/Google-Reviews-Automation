@@ -18,14 +18,29 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useColorMode } from '../theme/ColorModeContext';
 import Logo from './Logo';
 
+// How a link relates to what is on screen: its own page, its section of the page, or neither.
+export type Current = 'page' | 'location' | undefined;
+
 export interface NavItem {
   label: string;
   to: string;
+  // The id of the home page section it leads to.
+  section: string;
+  // The page it leads to, when it has one of its own.
+  page?: string;
 }
 
 // On phones the header has space for the logo and one button, so the page links, logging in, and
 // light or dark sit behind this menu. Wider screens show them in the header and never see it.
-export default function PublicMenu({ items, signedIn }: { items: NavItem[]; signedIn: boolean }) {
+export default function PublicMenu({
+  items,
+  current,
+  signedIn,
+}: {
+  items: NavItem[];
+  current: (item: NavItem) => Current;
+  signedIn: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { mode, toggle } = useColorMode();
   const close = () => setOpen(false);
@@ -64,6 +79,8 @@ export default function PublicMenu({ items, signedIn }: { items: NavItem[]; sign
               component={RouterLink}
               to={item.to}
               onClick={close}
+              selected={!!current(item)}
+              aria-current={current(item)}
               sx={{ borderRadius: 2 }}
             >
               <ListItemText primary={item.label} primaryTypographyProps={{ fontWeight: 600 }} />

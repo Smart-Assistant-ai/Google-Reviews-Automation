@@ -18,16 +18,18 @@ import { PAGE_TITLES } from '../pageTitles';
 import ColorModeButton from '../theme/ColorModeButton';
 import { buildPublicTheme } from '../theme/publicTheme';
 import Logo from './Logo';
-import PublicMenu, { type NavItem } from './PublicMenu';
+import PublicMenu, { type Current, type NavItem } from './PublicMenu';
+import { useActiveSection } from './useActiveSection';
 import { usePageScroll } from './usePageScroll';
 
 // Sections of the home page, and the pricing page, linked from the header on wider screens and
 // from the menu on phones.
 const NAV: NavItem[] = [
-  { label: 'Features', to: '/#features' },
-  { label: 'Pricing', to: '/pricing' },
-  { label: 'Questions', to: '/#faq' },
+  { label: 'Features', to: '/#features', section: 'features' },
+  { label: 'Pricing', to: '/pricing', section: 'pricing', page: '/pricing' },
+  { label: 'Questions', to: '/#faq', section: 'faq' },
 ];
+const SECTIONS = NAV.map((item) => item.section);
 
 // The pages anyone can read without an account: the home page, pricing, the privacy policy and the
 // terms. They share a look of their own, set here for everything inside.
@@ -58,6 +60,12 @@ function Frame({ children }: { children: ReactNode }) {
   }, [pathname]);
   usePageScroll();
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 });
+  // The header marks where you are: the page, or on the home page the section on screen.
+  const section = useActiveSection(SECTIONS, pathname === '/');
+  const current = (item: NavItem): Current => {
+    if (item.page === pathname) return 'page';
+    return pathname === '/' && item.section === section ? 'location' : undefined;
+  };
   return (
     <Box
       sx={{
@@ -141,7 +149,16 @@ function Frame({ children }: { children: ReactNode }) {
                 component={RouterLink}
                 to={item.to}
                 color="inherit"
-                sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+                aria-current={current(item)}
+                sx={(theme) => ({
+                  color: 'text.secondary',
+                  transition: 'color 150ms ease, background-color 150ms ease',
+                  '&:hover': { color: 'text.primary' },
+                  '&[aria-current]': {
+                    color: 'text.primary',
+                    bgcolor: alpha(theme.palette.text.primary, 0.06),
+                  },
+                })}
               >
                 {item.label}
               </Button>
@@ -181,7 +198,7 @@ function Frame({ children }: { children: ReactNode }) {
                 </Button>
               </>
             )}
-            <PublicMenu items={NAV} signedIn={!!session} />
+            <PublicMenu items={NAV} current={current} signedIn={!!session} />
           </Stack>
         </Container>
       </Box>
