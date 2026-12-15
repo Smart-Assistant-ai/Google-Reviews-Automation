@@ -205,50 +205,84 @@ function Frame({ children }: { children: ReactNode }) {
       <Box component="main" id="main" tabIndex={-1} sx={{ flex: 1, outline: 'none' }}>
         {children}
       </Box>
-      <Divider />
-      <Container
-        component="footer"
-        maxWidth="lg"
-        sx={{
-          py: 4,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 3,
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Box>
-          <Logo size={22} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
-          </Typography>
-        </Box>
-        <Stack
-          direction="row"
-          spacing={2.5}
-          useFlexGap
-          flexWrap="wrap"
+      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider' }}>
+        <Container
+          maxWidth="lg"
           sx={{
-            '& a': { transition: 'color 150ms ease' },
-            '& a:hover': { color: 'primary.main' },
+            pt: { xs: 5, md: 7 },
+            pb: 4,
+            display: 'grid',
+            gap: { xs: 4, md: 6 },
+            gridTemplateColumns: { xs: '1fr 1fr', md: '2fr 1fr 1fr 1fr' },
           }}
         >
-          <Link component={RouterLink} to="/pricing" variant="body2" color="text.secondary">
-            Pricing
-          </Link>
-          <Link component={RouterLink} to="/privacy" variant="body2" color="text.secondary">
-            Privacy policy
-          </Link>
-          <Link component={RouterLink} to="/terms" variant="body2" color="text.secondary">
-            Terms of service
-          </Link>
-          <Link href={`mailto:${CONTACT_EMAIL}`} variant="body2" color="text.secondary">
-            {CONTACT_EMAIL}
-          </Link>
-        </Stack>
-      </Container>
+          <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, maxWidth: 320 }}>
+            <Logo size={24} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, lineHeight: 1.6 }}>
+              Replies to your Google reviews, in your voice. You check every one before it is
+              posted.
+            </Typography>
+          </Box>
+          <FooterColumn title="Product">
+            {NAV.map((item) => (
+              <FooterLink key={item.to} to={item.to}>
+                {item.label}
+              </FooterLink>
+            ))}
+          </FooterColumn>
+          <FooterColumn title="Legal">
+            <FooterLink to="/privacy">Privacy policy</FooterLink>
+            <FooterLink to="/terms">Terms of service</FooterLink>
+          </FooterColumn>
+          <FooterColumn title="Contact">
+            <Link
+              href={`mailto:${CONTACT_EMAIL}`}
+              variant="body2"
+              color="text.secondary"
+              underline="hover"
+              sx={{ overflowWrap: 'anywhere' }}
+            >
+              {CONTACT_EMAIL}
+            </Link>
+          </FooterColumn>
+        </Container>
+        <Divider />
+        <Container maxWidth="lg" sx={{ py: 3 }}>
+          <Typography variant="body2" color="text.secondary">
+            © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
+          </Typography>
+        </Container>
+      </Box>
     </Box>
+  );
+}
+
+// A titled list of links in the footer.
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Box component="nav" aria-label={title}>
+      <Typography variant="subtitle2" component="h2" sx={{ mb: 1.5 }}>
+        {title}
+      </Typography>
+      <Stack spacing={1.25} alignItems="flex-start">
+        {children}
+      </Stack>
+    </Box>
+  );
+}
+
+function FooterLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link
+      component={RouterLink}
+      to={to}
+      variant="body2"
+      color="text.secondary"
+      underline="none"
+      sx={{ transition: 'color 150ms ease', '&:hover': { color: 'primary.main' } }}
+    >
+      {children}
+    </Link>
   );
 }
 
