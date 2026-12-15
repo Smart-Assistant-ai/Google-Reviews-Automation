@@ -248,7 +248,8 @@ function Frame({ children }: { children: ReactNode }) {
           </FooterColumn>
         </Container>
         <Divider />
-        <Container maxWidth="lg" sx={{ py: 3 }}>
+        {/* Space on the right for the back to top button, which sits over this line on a phone. */}
+        <Container maxWidth="lg" sx={{ py: 3, pr: { xs: 9, md: 3 } }}>
           <Typography variant="body2" color="text.secondary">
             © {new Date().getFullYear()} {COMPANY}. {APP_NAME} is not made or endorsed by Google.
           </Typography>
