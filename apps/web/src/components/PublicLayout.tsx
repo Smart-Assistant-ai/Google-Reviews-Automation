@@ -17,6 +17,7 @@ import { COMPANY, CONTACT_EMAIL } from '../legal';
 import { PAGE_TITLES } from '../pageTitles';
 import ColorModeButton from '../theme/ColorModeButton';
 import { buildPublicTheme } from '../theme/publicTheme';
+import BackToTop from './BackToTop';
 import Logo from './Logo';
 import PublicMenu, { type Current, type NavItem } from './PublicMenu';
 import { useActiveSection } from './useActiveSection';
@@ -253,6 +254,7 @@ function Frame({ children }: { children: ReactNode }) {
           </Typography>
         </Container>
       </Box>
+      <BackToTop />
     </Box>
   );
 }
