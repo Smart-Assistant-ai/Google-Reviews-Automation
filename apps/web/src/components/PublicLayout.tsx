@@ -18,10 +18,12 @@ import { PAGE_TITLES } from '../pageTitles';
 import ColorModeButton from '../theme/ColorModeButton';
 import { buildPublicTheme } from '../theme/publicTheme';
 import Logo from './Logo';
+import PublicMenu, { type NavItem } from './PublicMenu';
 import { usePageScroll } from './usePageScroll';
 
-// Sections of the home page, and the pricing page, linked from the header on wider screens.
-const NAV = [
+// Sections of the home page, and the pricing page, linked from the header on wider screens and
+// from the menu on phones.
+const NAV: NavItem[] = [
   { label: 'Features', to: '/#features' },
   { label: 'Pricing', to: '/pricing' },
   { label: 'Questions', to: '/#faq' },
@@ -83,8 +85,13 @@ function Frame({ children }: { children: ReactNode }) {
             underline="none"
             color="inherit"
             aria-label={`${APP_NAME} home`}
-            // A little smaller on a phone, where the name shares the line with two buttons.
-            sx={{ '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } } }}
+            // A little smaller on a phone, where the name shares the line with two buttons, and
+            // smaller again on the narrowest ones.
+            sx={{
+              minWidth: 0,
+              '& h6': { fontSize: { xs: '1.0625rem', sm: '1.25rem' } },
+              '@media (max-width: 359px)': { '& h6': { fontSize: '1rem' } },
+            }}
           >
             <Logo />
           </Link>
@@ -121,8 +128,8 @@ function Frame({ children }: { children: ReactNode }) {
                 <Button
                   component={RouterLink}
                   to="/login"
-                  // The narrowest phones fit one button. The sign-up page links to logging in.
-                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { display: 'none' } }}
+                  // On phones it is in the menu.
+                  sx={{ whiteSpace: 'nowrap', display: { xs: 'none', sm: 'inline-flex' } }}
                 >
                   Log in
                 </Button>
@@ -130,7 +137,7 @@ function Frame({ children }: { children: ReactNode }) {
                   variant="contained"
                   component={RouterLink}
                   to="/signup"
-                  sx={{ whiteSpace: 'nowrap' }}
+                  sx={{ whiteSpace: 'nowrap', '@media (max-width: 359px)': { px: 1.5 } }}
                 >
                   <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
                     Start free trial
@@ -141,6 +148,7 @@ function Frame({ children }: { children: ReactNode }) {
                 </Button>
               </>
             )}
+            <PublicMenu items={NAV} signedIn={!!session} />
           </Stack>
         </Container>
       </Box>
