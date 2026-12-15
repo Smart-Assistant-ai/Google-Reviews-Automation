@@ -30,6 +30,15 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
       ?.setAttribute('content', theme.palette.background.default);
   }, [mode, theme]);
 
+  // A change in another tab of the site comes here too, so every open tab shows the same mode.
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key === MODE_KEY) setMode(savedMode(event.newValue));
+    };
+    window.addEventListener('storage', follow);
+    return () => window.removeEventListener('storage', follow);
+  }, []);
+
   const toggle = () => {
     const next = mode === 'dark' ? 'light' : 'dark';
     try {
