@@ -1,5 +1,6 @@
 import { APP_NAME, PLANS, PRICING, dollars } from '@replypilot/shared';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import { Box, Button, Card, CardContent, Container, Link, Stack, Typography } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
@@ -116,9 +117,28 @@ export default function Landing() {
                 See pricing
               </Button>
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2, ...enter(240) }}>
-              {PRICING.trialDays} days free, no card needed. Then from {from} a month.
-            </Typography>
+            <Stack
+              component="ul"
+              direction="row"
+              useFlexGap
+              flexWrap="wrap"
+              columnGap={2.5}
+              rowGap={1}
+              sx={{ listStyle: 'none', p: 0, m: 0, mt: 2.5, ...enter(240) }}
+            >
+              {[
+                `${PRICING.trialDays}-day free trial`,
+                'No card needed',
+                `Plans from ${from} a month`,
+              ].map((fact) => (
+                <Stack component="li" key={fact} direction="row" spacing={0.75} alignItems="center">
+                  <CheckCircleRoundedIcon sx={{ fontSize: 18, color: 'primary.main' }} />
+                  <Typography variant="body2" color="text.secondary">
+                    {fact}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
           </Box>
           <Box sx={{ minWidth: 0, ...enter(200) }}>
             <HeroWindow />
