@@ -27,7 +27,6 @@ import {
   rescan,
   startUrl,
   stopSampleData,
-  useSampleData,
 } from './connect.service';
 import {
   deactivateLocation,
@@ -97,18 +96,8 @@ export async function googleRoutes(instance: FastifyInstance): Promise<void> {
     },
   );
 
-  app.post(
-    '/connections/:connectionId/sample-data',
-    {
-      config: { access: 'admin' },
-      schema: { params: connectionParams, response: { 200: googleStatusResponse } },
-    },
-    async (request) => {
-      await useSampleData(currentMember(request), request.params.connectionId, request.ip);
-      return googleStatus(currentMember(request));
-    },
-  );
-
+  // Sample data can no longer be turned on. A connection that turned it on before keeps it until
+  // an admin stops it here.
   app.delete(
     '/connections/:connectionId/sample-data',
     {

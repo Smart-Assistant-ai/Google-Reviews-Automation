@@ -436,8 +436,8 @@ export default function Inbox() {
 
   const showLocation = managed.length > 1 && !locationId;
 
-  // Connected, but Google is refusing to send reviews, so there's nothing to read. Admins get the
-  // choice of sample data, as before. Everyone else is told what they're waiting for.
+  // Connected, but Google is refusing to send reviews, so there's nothing to read. Admins can check
+  // Google again or try another account. Everyone else is told what they're waiting for.
   const { workspace } = useAuth();
   const waitingOn = status?.connections.find((c) => c.apiError && !c.sample);
   const noReviewsAtAll = data?.counts.all === 0 && !q && !stars;
