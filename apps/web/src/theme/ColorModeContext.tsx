@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import { MODE_KEY, savedMode, type Mode } from './colorMode';
 import { buildTheme } from './index';
@@ -19,6 +19,12 @@ function readStored(): Mode {
 export function ColorModeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState(readStored);
   const theme = useMemo(() => buildTheme(mode), [mode]);
+  // index.html reads this before the app loads. Keeping it in step lets the page around the app,
+  // such as the area shown when it bounces past its end, follow a change.
+  useEffect(() => {
+    if (mode === 'dark') document.documentElement.dataset.mode = 'dark';
+    else delete document.documentElement.dataset.mode;
+  }, [mode]);
 
   const toggle = () => {
     const next = mode === 'dark' ? 'light' : 'dark';

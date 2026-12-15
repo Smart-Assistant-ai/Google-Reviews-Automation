@@ -28,12 +28,37 @@
       rel="stylesheet"
     />
     <title>AI Review Expert</title>
+    <!-- Someone who picked dark mode gets it before anything draws. Pages built ahead of time are
+         drawn light, so in dark mode they stay hidden until the app draws them dark, or for three
+         seconds at most, in case its code never arrives. The app keeps data-mode up to date. -->
+    <script>
+      try {
+        if (localStorage.getItem('rp_mode') === 'dark') {
+          document.documentElement.dataset.mode = 'dark';
+        }
+      } catch (e) {
+        // Storage can be blocked. The page opens light.
+      }
+    </script>
     <!-- The note below shows only if the app still hasn't drawn anything 12 seconds after the page
          opened, such as when its code failed to download on a dropped connection. That left a blank
          white page before, with nothing to do but guess to reload. It is plain HTML and CSS, as
          there's no app to show it, and the app removes it once it has drawn. Pages built ahead of time
          already fill the root, so it never covers them. -->
     <style>
+      html[data-mode='dark'] {
+        background: #0e1014;
+        color-scheme: dark;
+      }
+      html[data-mode='dark'] #root:not([data-drawn]) {
+        visibility: hidden;
+        animation: boot-reveal 0s 3s forwards;
+      }
+      @keyframes boot-reveal {
+        to {
+          visibility: visible;
+        }
+      }
       #boot-fallback {
         position: fixed;
         inset: 0;
