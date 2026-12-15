@@ -494,16 +494,25 @@ describe('disconnecting', () => {
   });
 });
 
+// Puts a connection on sample data the way the old "Use sample data" button did, for the accounts
+// that turned it on before the button was removed. They keep it until an admin stops it.
+async function onSampleData(user: TestUser, connectionId: string): Promise<void> {
+  await prisma.location.deleteMany({ where: { connectionId } });
+  await prisma.googleConnection.update({
+    where: { id: connectionId },
+    data: { dataSource: 'sample', apiError: null },
+  });
+  expect((await api('POST', user, `/connections/${connectionId}/rescan`)).statusCode).toBe(200);
+}
+
 describe('sample data', () => {
-  it('turns on for a blocked account, and can be turned off again', async () => {
+  it('an account already on it can turn it off again', async () => {
     const user = await verifiedOwner();
     mockGbp.failReads('blocked@sample.test', 429);
     await connectGoogle(app, user, { email: 'blocked@sample.test' });
     const connection = (await googleStatus(app, user)).connections[0]!;
 
-    expect((await api('POST', user, `/connections/${connection.id}/sample-data`)).statusCode).toBe(
-      200,
-    );
+    await onSampleData(user, connection.id);
     const on = await googleStatus(app, user);
     expect(on.connections[0]?.sample).toBe(true);
     expect(on.connections[0]?.apiError).toBeNull();
@@ -649,14 +658,12 @@ describe('an API the app needs being switched off', () => {
     expect((await googleStatus(app, user)).connections[0]?.apiError).toBeNull();
   });
 
-  it('offers sample data meanwhile, and gives the real location back when it stops', async () => {
+  it('gives the real location back when sample data stops', async () => {
     const user = await verifiedOwner();
     mockGbp.failReviews('one@sample.test', disabled);
     await connectGoogle(app, user, { email: 'one@sample.test' });
     const connection = (await googleStatus(app, user)).connections[0]!;
-    expect((await api('POST', user, `/connections/${connection.id}/sample-data`)).statusCode).toBe(
-      200,
-    );
+    await onSampleData(user, connection.id);
     expect(await reviewCount(user.workspaceId)).toBeGreaterThan(0);
 
     mockGbp.failReviews('one@sample.test', null);
