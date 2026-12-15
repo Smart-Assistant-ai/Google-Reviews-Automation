@@ -12,8 +12,10 @@ import {
   ListItemIcon,
   ListItemText,
   Stack,
+  useMediaQuery,
+  type Theme,
 } from '@mui/material';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useColorMode } from '../theme/ColorModeContext';
 import Logo from './Logo';
@@ -44,6 +46,12 @@ export default function PublicMenu({
   const [open, setOpen] = useState(false);
   const { mode, toggle } = useColorMode();
   const close = () => setOpen(false);
+  // A screen that turns wide with the menu open, such as a tablet turned on its side, closes it.
+  // The header then shows everything the menu holds, so the menu would only cover the page.
+  const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up('md'));
+  useEffect(() => {
+    if (wide) setOpen(false);
+  }, [wide]);
   return (
     <>
       <IconButton
