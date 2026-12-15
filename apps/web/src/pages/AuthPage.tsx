@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 import Logo from '../components/Logo';
 import PasswordField from '../components/PasswordField';
 import Stars from '../components/Stars';
+import ColorModeButton from '../theme/ColorModeButton';
 
 // Browsers fill these boxes in from saved details without telling the page, so a label inside the
 // box could end up on top of the filled-in text. Kept above the box, it never can.
@@ -108,17 +109,20 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         }}
       >
         <Box sx={{ maxWidth: 400, width: '100%', mx: 'auto' }}>
-          {/* The way back to the home page, as on every other page. */}
-          <Link
-            component={RouterLink}
-            to="/"
-            underline="none"
-            color="inherit"
-            aria-label={`${APP_NAME} home`}
-            sx={{ display: 'inline-flex' }}
-          >
-            <Logo />
-          </Link>
+          <Stack direction="row" alignItems="center" justifyContent="space-between">
+            {/* The way back to the home page, as on every other page. */}
+            <Link
+              component={RouterLink}
+              to="/"
+              underline="none"
+              color="inherit"
+              aria-label={`${APP_NAME} home`}
+              sx={{ display: 'inline-flex' }}
+            >
+              <Logo />
+            </Link>
+            <ColorModeButton size="medium" sx={{ color: 'text.secondary' }} />
+          </Stack>
           <Typography variant="h4" sx={{ mt: 5, mb: 1 }}>
             {signup ? 'Create your account' : 'Welcome back'}
           </Typography>

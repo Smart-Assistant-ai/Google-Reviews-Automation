@@ -26,6 +26,7 @@ import { useAuth } from '../auth/AuthContext';
 import GoogleEmptyState from '../components/GoogleEmptyState';
 import LocationPicker from '../components/LocationPicker';
 import Logo from '../components/Logo';
+import ColorModeButton from '../theme/ColorModeButton';
 import OutboxLink from '../components/OutboxLink';
 import ResendVerificationButton from '../components/ResendVerificationButton';
 import { usePageRestored } from '../components/pageRestored';
@@ -117,6 +118,7 @@ export default function Onboarding() {
               <WorkspaceSwitcher />
             </Box>
           )}
+          <ColorModeButton sx={{ mr: 0.5, color: 'text.secondary' }} />
           <Button size="small" onClick={() => void logout()}>
             Log out
           </Button>
