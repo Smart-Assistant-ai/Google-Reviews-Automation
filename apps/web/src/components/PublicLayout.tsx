@@ -10,7 +10,7 @@ import {
   useScrollTrigger,
 } from '@mui/material';
 import { alpha, ThemeProvider, useTheme } from '@mui/material/styles';
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { COMPANY, CONTACT_EMAIL } from '../legal';
@@ -41,6 +41,14 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   );
 }
 
+// Moves keyboard focus past the header to the page itself, without changing the address.
+function skipToContent(event: MouseEvent) {
+  event.preventDefault();
+  const main = document.getElementById('main');
+  main?.focus({ preventScroll: true });
+  main?.scrollIntoView();
+}
+
 // The header, the page and the footer.
 function Frame({ children }: { children: ReactNode }) {
   const { session } = useAuth();
@@ -60,6 +68,31 @@ function Frame({ children }: { children: ReactNode }) {
         color: 'text.primary',
       }}
     >
+      {/* The first thing the Tab key reaches, and hidden until then, so people using a keyboard
+          can go straight to the page rather than through every link in the header. */}
+      <Box
+        component="a"
+        href="#main"
+        onClick={skipToContent}
+        sx={(theme) => ({
+          position: 'fixed',
+          left: 16,
+          top: 12,
+          zIndex: theme.zIndex.tooltip,
+          px: 2,
+          py: 1,
+          borderRadius: 2,
+          bgcolor: 'background.paper',
+          color: 'text.primary',
+          fontWeight: 600,
+          textDecoration: 'none',
+          boxShadow: theme.shadows[4],
+          transform: 'translateY(-200%)',
+          '&:focus': { transform: 'none' },
+        })}
+      >
+        Skip to content
+      </Box>
       {/* Stays at the top. Clear while the page is at the top, then frosted with a line under it
           once something scrolls beneath. */}
       <Box
@@ -152,7 +185,7 @@ function Frame({ children }: { children: ReactNode }) {
           </Stack>
         </Container>
       </Box>
-      <Box component="main" sx={{ flex: 1 }}>
+      <Box component="main" id="main" tabIndex={-1} sx={{ flex: 1, outline: 'none' }}>
         {children}
       </Box>
       <Divider />
