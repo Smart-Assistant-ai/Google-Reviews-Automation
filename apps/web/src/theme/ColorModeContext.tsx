@@ -31,9 +31,11 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
   }, [mode, theme]);
 
   // A change in another tab of the site comes here too, so every open tab shows the same mode.
+  // It reads what is saved now rather than the value the change carried, because changes can
+  // arrive late: one made here in the meantime would otherwise be undone by an older one.
   useEffect(() => {
     const follow = (event: StorageEvent) => {
-      if (event.key === MODE_KEY) setMode(savedMode(event.newValue));
+      if (event.key === MODE_KEY) setMode(readStored());
     };
     window.addEventListener('storage', follow);
     return () => window.removeEventListener('storage', follow);
