@@ -37,6 +37,6 @@ export function classifyGoogleFailure(err: unknown): GoogleFailure {
 export function projectProblem(err: unknown): string {
   const { reason, message } = err as { reason?: string; message?: string };
   return apiSwitchedOff(reason, message)
-    ? `A Google API that ${APP_NAME} needs is switched off, so reviews can't be read yet. They load once it's on, and you can use sample data meanwhile.`
-    : `Google is limiting ${APP_NAME}'s requests, so reviews can't be read right now. ${APP_NAME} keeps trying, and you can use sample data meanwhile.`;
+    ? `A Google API that ${APP_NAME} needs is switched off, so reviews can't be read yet. They load once it's on.`
+    : `Google is limiting ${APP_NAME}'s requests, so reviews can't be read right now. ${APP_NAME} keeps trying.`;
 }
