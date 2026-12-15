@@ -12,10 +12,12 @@ import { ColorModeProvider } from './theme/ColorModeContext';
 //
 // The error boundary sits around the sign-in state as well as the pages, so a failure in either
 // shows a way back. The note for an app that never draws (see index.html) goes only once the app
-// has drawn, so a failure before that still leaves it to show.
+// has drawn, so a failure before that still leaves it to show. So does the cover over a page built
+// light while dark mode is on.
 export default function AppRoot({ queryClient }: { queryClient: QueryClient }) {
   useEffect(() => {
     document.getElementById('boot-fallback')?.remove();
+    document.getElementById('root')?.setAttribute('data-drawn', '');
   }, []);
   return (
     <StrictMode>

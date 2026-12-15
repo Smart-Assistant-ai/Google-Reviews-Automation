@@ -1,9 +1,7 @@
 import { APP_NAME, hasAtLeast } from '@replypilot/shared';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
-import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
-import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
@@ -41,7 +39,7 @@ import PlanStatus from '../components/PlanStatus';
 import ResendVerificationButton from '../components/ResendVerificationButton';
 import { daysUntil, plural } from '../components/format';
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
-import { useColorMode } from '../theme/ColorModeContext';
+import ColorModeButton from '../theme/ColorModeButton';
 import { ShellContext, managedLocations } from './ShellContext';
 
 const WIDTH = 256;
@@ -213,7 +211,6 @@ export default function AppShell() {
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
   const [open, setOpen] = useState(false);
   const { session, workspace, logout } = useAuth();
-  const { mode, toggle } = useColorMode();
   const location = useLocation();
   const { data: status, isLoading, refetch: refetchStatus } = useGoogleStatus();
   const [locationId, setLocationId] = useState<string | undefined>();
@@ -350,15 +347,7 @@ export default function AppShell() {
             {session?.user.email}
           </Typography>
         </Box>
-        <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-          <IconButton size="small" onClick={toggle}>
-            {mode === 'dark' ? (
-              <LightModeRoundedIcon fontSize="small" />
-            ) : (
-              <DarkModeRoundedIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
+        <ColorModeButton />
         <Tooltip title="Log out">
           <IconButton size="small" onClick={() => void logout()} aria-label="Log out">
             <LogoutRoundedIcon fontSize="small" />
