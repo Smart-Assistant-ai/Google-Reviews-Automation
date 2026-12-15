@@ -109,7 +109,13 @@ export default function Onboarding() {
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 3, md: 6 } }}>
       <Container maxWidth="sm">
         <Stack direction="row" alignItems="center" flexWrap="wrap" rowGap={2}>
-          <Box sx={{ flex: 1 }}>
+          <Box
+            sx={{
+              flex: 1,
+              // A smaller name keeps Log out beside it on the narrowest phones.
+              '@media (max-width: 359px)': { '& h6': { fontSize: '1rem' } },
+            }}
+          >
             <Logo />
           </Box>
           {/* Someone who just made a new workspace can still get back to their others from here.
