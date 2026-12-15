@@ -21,10 +21,14 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
   const theme = useMemo(() => buildTheme(mode), [mode]);
   // index.html reads this before the app loads. Keeping it in step lets the page around the app,
   // such as the area shown when it bounces past its end, follow a change.
+  // So does the colour of a phone browser's bar.
   useEffect(() => {
     if (mode === 'dark') document.documentElement.dataset.mode = 'dark';
     else delete document.documentElement.dataset.mode;
-  }, [mode]);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme.palette.background.default);
+  }, [mode, theme]);
 
   const toggle = () => {
     const next = mode === 'dark' ? 'light' : 'dark';

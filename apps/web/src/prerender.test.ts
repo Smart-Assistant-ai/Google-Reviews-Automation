@@ -64,6 +64,10 @@ describe('pages built ahead of time', () => {
     expect(shell).toContain(`localStorage.getItem('${MODE_KEY}')`);
   });
 
+  it("colours the phone's browser bar from one setting the app changes, not the device's mode", () => {
+    expect(shell.match(/<meta name="theme-color"/g)).toHaveLength(1);
+  });
+
   it('uses the product name everywhere, and the old one nowhere', () => {
     // The build swaps this title for each page's own (scripts/prerender.mjs).
     expect(shell).toContain(`<title>${APP_NAME}</title>`);

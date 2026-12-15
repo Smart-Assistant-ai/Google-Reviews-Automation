@@ -15,9 +15,8 @@
       property="og:description"
       content="AI Review Expert brings your Google reviews into one inbox and drafts a reply to each one with AI. You check every draft before it is posted."
     />
-    <!-- Phone browsers colour their bars to match the page in light and dark mode. -->
-    <meta name="theme-color" content="#F6F6F3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)" />
+    <!-- Phone browsers colour their bars to match the page. The app sets it for the mode in use. -->
+    <meta name="theme-color" content="#F6F6F3" />
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230F8B6F'/><path d='M9 10h14v9H15l-4 4v-4H9z' fill='white'/><path d='M16 12.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z' fill='%23F5A524'/></svg>"
@@ -35,6 +34,7 @@
       try {
         if (localStorage.getItem('rp_mode') === 'dark') {
           document.documentElement.dataset.mode = 'dark';
+          document.querySelector('meta[name="theme-color"]').content = '#0E1014';
         }
       } catch (e) {
         // Storage can be blocked. The page opens light.
