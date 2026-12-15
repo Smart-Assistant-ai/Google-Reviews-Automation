@@ -146,39 +146,7 @@ export async function rescan(member: MemberContext, connectionId: string): Promi
   await locationsChanged(member.workspaceId);
 }
 
-export async function useSampleData(
-  member: MemberContext,
-  connectionId: string,
-  ip?: string,
-): Promise<void> {
-  const connection = await findConnection(member.workspaceId, connectionId);
-  const locations = await prisma.location.count({ where: { connectionId } });
-  // Already on sample data: keep its replies. No location means an earlier setup failed, so run it again.
-  if (connection.dataSource === 'sample' && locations > 0) return;
-  const realReviews = await prisma.review.count({ where: { location: { connectionId } } });
-  if (connection.dataSource !== 'sample' && realReviews > 0) {
-    throw new HttpError(
-      409,
-      'This account already has real reviews, so sample data is not available',
-      'has_real_reviews',
-    );
-  }
-  await prisma.location.deleteMany({ where: { connectionId } });
-  await prisma.googleConnection.update({
-    where: { id: connectionId },
-    data: { dataSource: 'sample', apiError: null },
-  });
-  const { activated } = await scanConnection(connectionId);
-  await syncFirst(activated);
-  await locationsChanged(member.workspaceId);
-  await recordAudit({
-    action: 'google.sample_enabled',
-    workspaceId: member.workspaceId,
-    actorUserId: member.userId,
-    ip,
-  });
-}
-
+// Sample data can no longer be turned on. Connections that turned it on before can still stop it.
 export async function stopSampleData(
   member: MemberContext,
   connectionId: string,
