@@ -1,3 +1,4 @@
+import { PRICING } from '@replypilot/shared';
 import * as Sentry from '@sentry/node';
 import type { FastifyInstance } from 'fastify';
 import Stripe from 'stripe';
@@ -237,10 +238,12 @@ describe('the free trial', () => {
     env.BILLING_PROVIDER = 'stripe';
     const body = await status(owner);
     expect(body.state).toBe('trial');
-    expect((Date.parse(body.trialEndsAt) - Date.now()) / DAY).toBeGreaterThan(13.9);
+    expect((Date.parse(body.trialEndsAt) - Date.now()) / DAY).toBeGreaterThan(
+      PRICING.trialDays - 0.1,
+    );
   });
 
-  it('gives every workspace waiting for a trial its 14 days, and leaves started ones alone', async () => {
+  it('gives every workspace waiting for a trial its full trial, and leaves started ones alone', async () => {
     const waiting = await signup(app);
     const started = await signup(app);
     const end = new Date(Date.now() + 3 * DAY);
@@ -254,7 +257,7 @@ describe('the free trial', () => {
       prisma.workspace.findUniqueOrThrow({ where: { id: waiting.workspaceId } }),
       prisma.workspace.findUniqueOrThrow({ where: { id: started.workspaceId } }),
     ]);
-    expect((a.trialEndsAt!.getTime() - Date.now()) / DAY).toBeGreaterThan(13.9);
+    expect((a.trialEndsAt!.getTime() - Date.now()) / DAY).toBeGreaterThan(PRICING.trialDays - 0.1);
     expect(b.trialEndsAt).toEqual(end);
   });
 
@@ -267,14 +270,14 @@ describe('the free trial', () => {
     );
   });
 
-  it('gives a new workspace 14 days', async () => {
+  it('gives a new workspace the full trial', async () => {
     const owner = await signup(app);
     const body = await status(owner);
     expect(body.state).toBe('trial');
     expect(body.canWrite).toBe(true);
     const days = (Date.parse(body.trialEndsAt) - Date.now()) / DAY;
-    expect(days).toBeGreaterThan(13.9);
-    expect(days).toBeLessThanOrEqual(14);
+    expect(days).toBeGreaterThan(PRICING.trialDays - 0.1);
+    expect(days).toBeLessThanOrEqual(PRICING.trialDays);
   });
 
   it('leaves a workspace able to read but not draft or post once it ends', async () => {
