@@ -461,6 +461,23 @@ describe('a review removed on Google', () => {
     });
   });
 
+  it('a reply that was live becomes a draft when its review turns out to be gone', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'live' } });
+    mockGbp.removeReview(await googleName(review));
+    const res = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(res.json().error.code).toBe('review_removed');
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      text: 'Thanks',
+      state: 'draft',
+      error: null,
+    });
+  });
+
   it('once known to be gone, posting and rewriting are refused before Google is asked', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
