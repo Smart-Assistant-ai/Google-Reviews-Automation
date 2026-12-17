@@ -182,7 +182,7 @@ describe('a reply removed directly on Google', () => {
     const { user, review, email } = await postedReply();
     mockGbp.failReads(email, 403);
     const res = await req('DELETE', user, `/reviews/${review.id}/reply`);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('google_refused');
     expect(await prisma.reply.count({ where: { reviewId: review.id } })).toBe(1);
   });

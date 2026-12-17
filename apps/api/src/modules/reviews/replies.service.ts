@@ -2,7 +2,7 @@ import { APP_NAME, GOOGLE_REPLY_MAX_BYTES, byteLength } from '@replypilot/shared
 import type { Reply, ReplyState } from '@prisma/client';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
-import { HttpError } from '../../lib/errors';
+import { HttpError, OUTSIDE_SERVICE_FAILED } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import { replyEdits } from '../../providers/gbp/limits';
 import {
@@ -225,7 +225,11 @@ export async function postReply(
       where: { id: reply.id },
       data: { state: 'failed', error: message },
     });
-    throw new HttpError(502, `Google refused the reply: ${message}`, 'google_refused');
+    throw new HttpError(
+      OUTSIDE_SERVICE_FAILED,
+      `Google refused the reply: ${message}`,
+      'google_refused',
+    );
   }
 }
 
@@ -260,7 +264,7 @@ export async function deleteReply(
       // Already gone from Google is what we wanted. Anything else keeps our copy and says so.
       if (status !== 404) {
         throw new HttpError(
-          502,
+          OUTSIDE_SERVICE_FAILED,
           `Google refused the request: ${(err as Error).message}`,
           'google_refused',
         );
