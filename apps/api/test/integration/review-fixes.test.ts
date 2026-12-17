@@ -388,3 +388,59 @@ describe('transferring ownership', () => {
     ).toBe(1);
   });
 });
+
+describe('a review removed on Google', () => {
+  // Google's name for a review, as the practice Google stores it.
+  async function googleName(review: { locationId: string; googleReviewId: string }) {
+    const location = await prisma.location.findUniqueOrThrow({ where: { id: review.locationId } });
+    return `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`;
+  }
+
+  const removed = (locationId: string) =>
+    prisma.review.findMany({
+      where: { locationId, removedOnGoogleAt: { not: null } },
+      select: { id: true },
+    });
+
+  it('is marked once a full sync no longer finds it', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([{ id: review.id }]);
+  });
+
+  it('is unmarked when Google lists it again', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('a sync that fails marks nothing', async () => {
+    const { user, email } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    mockGbp.failReviews(email, { status: 500, message: 'Backend error' });
+    expect((await syncLocation(review.locationId)).failed).toBe(true);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('an empty list from Google marks nothing', async () => {
+    const { user } = await connected();
+    const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
+    for (const review of reviews) mockGbp.removeReview(await googleName(review));
+    await syncLocation(reviews[0]!.locationId);
+    expect(await removed(reviews[0]!.locationId)).toEqual([]);
+  });
+});
