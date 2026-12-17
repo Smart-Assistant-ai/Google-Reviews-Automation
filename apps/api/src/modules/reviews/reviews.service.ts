@@ -60,6 +60,7 @@ function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
     purged: review.purgedAt !== null,
     postingOff: !usesFakeData(review.location.connection) && !env.GOOGLE_POSTING_ENABLED,
     reconnectNeeded: needsReconnect(review.location.connection),
+    removedOnGoogle: review.removedOnGoogleAt !== null,
     reply: reply
       ? {
           id: reply.id,
