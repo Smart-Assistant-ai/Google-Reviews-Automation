@@ -41,6 +41,16 @@ const reconnectFirst = () =>
 
 const isAuthFailure = (err: unknown) => (err as { statusCode?: number }).statusCode === 401;
 
+// Said in place of Google's "Requested entity was not found", which tells the owner nothing.
+const reviewGone = () =>
+  new HttpError(
+    409,
+    "This review is no longer on Google, so it can't be answered. The reviewer may have deleted or changed it.",
+    'review_removed',
+  );
+
+const isNotFound = (err: unknown) => (err as { statusCode?: number }).statusCode === 404;
+
 // The settled states a post can start from. Posting and drafting belong to work still running.
 const POSTABLE: ReplyState[] = ['draft', 'failed', 'rejected', 'live', 'pending_google'];
 
@@ -114,6 +124,7 @@ export async function regenerate(
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
+  if (review.removedOnGoogleAt) throw reviewGone();
   if (review.reply?.state === 'posting') throw inProgress();
   if (review.reply)
     await prisma.reply.update({ where: { id: review.reply.id }, data: { state: 'drafting' } });
@@ -141,6 +152,7 @@ export async function postReply(
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
+  if (review.removedOnGoogleAt) throw reviewGone();
   const { location } = review;
   // The reply as it was before this attempt, to put back if Google refuses the account.
   const before = review.reply;
@@ -219,6 +231,18 @@ export async function postReply(
         data: { state: stateAfterRefusal(before, reply.text) },
       });
       throw reconnectFirst();
+    }
+    // Google has no such review any more. It leaves the inbox now, rather than at the next sync,
+    // and the reply goes back to how it was, since nothing reached Google.
+    if (isNotFound(err)) {
+      await prisma.$transaction([
+        prisma.review.update({ where: { id: reviewId }, data: { removedOnGoogleAt: new Date() } }),
+        prisma.reply.update({
+          where: { id: reply.id },
+          data: { state: stateAfterRefusal(before, reply.text) },
+        }),
+      ]);
+      throw reviewGone();
     }
     const message = (err as Error).message;
     await prisma.reply.update({
