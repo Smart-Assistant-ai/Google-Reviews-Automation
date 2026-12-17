@@ -117,7 +117,7 @@ export function writableWorkspaceFilter(now = new Date()): Prisma.WorkspaceWhere
 }
 
 // A trial starts when billing is switched on, not at sign-up: a workspace made while billing was
-// off has had nothing to try yet. This gives every workspace without a trial its 14 days from now.
+// off has had nothing to try yet. This gives every workspace without a trial its full trial from now.
 // A trial that already started keeps its end date, even if billing was switched off and on again
 // meanwhile. A job runs it every minute, and the places that need the date call it for one
 // workspace first.

@@ -128,8 +128,8 @@ model Workspace {
   name        String
   status      WorkspaceStatus @default(active)
   deletedAt   DateTime?       @map("deleted_at") @db.Timestamptz(6)
-  // The 14-day free trial, with no card. Empty until billing is switched on: then every workspace,
-  // old or new, gets 14 days from that moment (see startTrials in the billing module).
+  // The free trial (PRICING.trialDays, 30 days), with no card. Empty until billing is switched on:
+  // then every workspace, old or new, gets its trial from that moment (see startTrials in billing).
   trialEndsAt DateTime?       @map("trial_ends_at") @db.Timestamptz(6)
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -48,7 +48,7 @@ const schema = z
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().default(`${APP_NAME} <onboarding@resend.dev>`),
 
-    // off keeps everything free, as before billing. stripe gives each workspace a 14-day trial,
+    // off keeps everything free, as before billing. stripe gives each workspace a 30-day trial,
     // then needs a paid plan through Stripe to draft and post replies.
     BILLING_PROVIDER: z.enum(['off', 'stripe']).optional(),
     STRIPE_SECRET_KEY: z.string().optional(),
