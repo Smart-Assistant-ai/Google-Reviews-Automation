@@ -8,7 +8,7 @@ import {
 import * as Sentry from '@sentry/node';
 import Stripe from 'stripe';
 import { env } from '../../config';
-import { HttpError } from '../../lib/errors';
+import { HttpError, OUTSIDE_SERVICE_FAILED } from '../../lib/errors';
 import { waitAtMost } from '../../lib/wait';
 
 // Prices are found by these keys, which `pnpm stripe:setup` gives them. A price change is a new
@@ -152,7 +152,7 @@ export function intervalOfPrice(id: string): Promise<BillingInterval | null> {
 export function stripeFailed(err: unknown, what: string): HttpError {
   Sentry.captureException(err, { extra: { what } });
   return new HttpError(
-    502,
+    OUTSIDE_SERVICE_FAILED,
     "We couldn't reach Stripe just now. Please try again in a moment.",
     'stripe_unavailable',
   );

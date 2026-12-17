@@ -46,6 +46,8 @@ export const reviewSchema = z.object({
   // Google refused this location's account, so replies can't be posted or deleted until an admin
   // reconnects it.
   reconnectNeeded: z.boolean(),
+  // Google no longer lists it: the reviewer deleted it, or an edit replaced it. It can't be answered.
+  removedOnGoogle: z.boolean(),
   reply: replySchema.nullable(),
 });
 export type Review = z.infer<typeof reviewSchema>;

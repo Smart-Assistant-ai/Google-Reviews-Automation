@@ -124,6 +124,8 @@ async function importReview(
     updateTime: review.updateTime ? new Date(review.updateTime) : null,
     lastFetchedAt: new Date(),
     purgedAt: null,
+    // Listed again, so it wasn't really gone.
+    removedOnGoogleAt: null,
   };
   // Looked up inside this location only, so one workspace's sync can't touch another's reviews.
   const existing = await prisma.review.findUnique({
@@ -176,6 +178,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
   let fetched = 0;
   let created = 0;
   let failed = false;
+  const started = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
     const cutoff = Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000;
@@ -193,6 +196,15 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       }
       pageToken = page.nextPageToken;
     } while (pageToken);
+    // Google lists every review the location still has, so one this full pass didn't see was
+    // deleted by its reviewer, or replaced by an edit. An empty list is more likely a hiccup than
+    // every review gone, so it changes nothing. A review wrongly marked comes back next sync.
+    if (fetched > 0) {
+      await prisma.review.updateMany({
+        where: { locationId, lastFetchedAt: { lt: started }, removedOnGoogleAt: null },
+        data: { removedOnGoogleAt: new Date() },
+      });
+    }
     await prisma.location.update({
       where: { id: locationId },
       data: { lastSyncedAt: new Date(), lastSyncError: null },

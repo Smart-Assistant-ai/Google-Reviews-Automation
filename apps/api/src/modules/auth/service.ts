@@ -10,7 +10,7 @@ import bcrypt from 'bcryptjs';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
 import { AttemptLimiter } from '../../lib/attempt-limiter';
-import { HttpError } from '../../lib/errors';
+import { HttpError, OUTSIDE_SERVICE_FAILED } from '../../lib/errors';
 import { withLock } from '../../lib/lock';
 import { prisma } from '../../lib/prisma';
 import { emailEnabled, sendEmailSafely } from '../../providers/email';
@@ -231,7 +231,7 @@ export async function resendVerification(userId: string, log: Logger): Promise<n
     // It can be tried again straight away. The route's limit of five a minute still holds.
     if (!sent) {
       throw new HttpError(
-        502,
+        OUTSIDE_SERVICE_FAILED,
         "We couldn't send the email just now. Please try again in a minute.",
         'email_not_sent',
       );

@@ -2,7 +2,7 @@ import { APP_NAME, GOOGLE_REPLY_MAX_BYTES, byteLength } from '@replypilot/shared
 import type { Reply, ReplyState } from '@prisma/client';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
-import { HttpError } from '../../lib/errors';
+import { HttpError, OUTSIDE_SERVICE_FAILED } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import { replyEdits } from '../../providers/gbp/limits';
 import {
@@ -40,6 +40,16 @@ const reconnectFirst = () =>
   );
 
 const isAuthFailure = (err: unknown) => (err as { statusCode?: number }).statusCode === 401;
+
+// Said in place of Google's "Requested entity was not found", which tells the owner nothing.
+const reviewGone = () =>
+  new HttpError(
+    409,
+    "This review is no longer on Google, so it can't be answered. The reviewer may have deleted or changed it.",
+    'review_removed',
+  );
+
+const isNotFound = (err: unknown) => (err as { statusCode?: number }).statusCode === 404;
 
 // The settled states a post can start from. Posting and drafting belong to work still running.
 const POSTABLE: ReplyState[] = ['draft', 'failed', 'rejected', 'live', 'pending_google'];
@@ -114,6 +124,7 @@ export async function regenerate(
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
+  if (review.removedOnGoogleAt) throw reviewGone();
   if (review.reply?.state === 'posting') throw inProgress();
   if (review.reply)
     await prisma.reply.update({ where: { id: review.reply.id }, data: { state: 'drafting' } });
@@ -141,6 +152,7 @@ export async function postReply(
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
+  if (review.removedOnGoogleAt) throw reviewGone();
   const { location } = review;
   // The reply as it was before this attempt, to put back if Google refuses the account.
   const before = review.reply;
@@ -220,12 +232,26 @@ export async function postReply(
       });
       throw reconnectFirst();
     }
+    // Google has no such review any more. It leaves the inbox now, rather than at the next sync.
+    // The reply is kept as a draft, even one that was live, since a reply goes with its review. If
+    // Google lists the review again with a reply, the next sync brings that back.
+    if (isNotFound(err)) {
+      await prisma.$transaction([
+        prisma.review.update({ where: { id: reviewId }, data: { removedOnGoogleAt: new Date() } }),
+        prisma.reply.update({ where: { id: reply.id }, data: { state: 'draft', error: null } }),
+      ]);
+      throw reviewGone();
+    }
     const message = (err as Error).message;
     await prisma.reply.update({
       where: { id: reply.id },
       data: { state: 'failed', error: message },
     });
-    throw new HttpError(502, `Google refused the reply: ${message}`, 'google_refused');
+    throw new HttpError(
+      OUTSIDE_SERVICE_FAILED,
+      `Google refused the reply: ${message}`,
+      'google_refused',
+    );
   }
 }
 
@@ -260,7 +286,7 @@ export async function deleteReply(
       // Already gone from Google is what we wanted. Anything else keeps our copy and says so.
       if (status !== 404) {
         throw new HttpError(
-          502,
+          OUTSIDE_SERVICE_FAILED,
           `Google refused the request: ${(err as Error).message}`,
           'google_refused',
         );

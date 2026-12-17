@@ -60,6 +60,7 @@ function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
     purged: review.purgedAt !== null,
     postingOff: !usesFakeData(review.location.connection) && !env.GOOGLE_POSTING_ENABLED,
     reconnectNeeded: needsReconnect(review.location.connection),
+    removedOnGoogle: review.removedOnGoogleAt !== null,
     reply: reply
       ? {
           id: reply.id,
@@ -117,6 +118,8 @@ export async function listReviews(
     workspaceId: member.workspaceId,
     locationId: { in: locationIds },
     location: { status: { not: 'available' } },
+    // Gone from Google, so there's nothing left to answer.
+    removedOnGoogleAt: null,
     ...(options.stars ? { starRating: { in: options.stars.split(',').map(Number) } } : {}),
     ...(options.q
       ? {

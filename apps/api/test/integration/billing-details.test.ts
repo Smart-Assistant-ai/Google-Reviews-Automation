@@ -383,7 +383,7 @@ describe('the plan details', () => {
       currency: 'usd',
     } as never);
     const res = await billing(owner, '/details');
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('stripe_unavailable');
   });
 });
@@ -751,7 +751,7 @@ describe('cancelling and keeping the plan', () => {
       new Stripe.errors.StripeAPIError({ message: 'Stripe is down' }),
     );
     const res = await billing(owner, '/cancel', {});
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('stripe_unavailable');
     const row = await prisma.subscription.findUniqueOrThrow({
       where: { workspaceId: owner.workspaceId },
@@ -810,11 +810,11 @@ describe("opening Stripe's page on one task", () => {
     vi.spyOn(fake.billingPortal.sessions, 'create').mockRejectedValue(down());
     for (const flow of [undefined, 'payment_method']) {
       const res = await billing(owner, '/portal', flow ? { flow } : {});
-      expect(res.statusCode).toBe(502);
+      expect(res.statusCode).toBe(503);
       expect(res.json().error.code).toBe('stripe_unavailable');
     }
     vi.mocked(fake.billingPortal.configurations.list).mockRejectedValue(down());
-    expect((await billing(owner, '/portal', {})).statusCode).toBe(502);
+    expect((await billing(owner, '/portal', {})).statusCode).toBe(503);
   });
 
   it('has no plan to switch before one is chosen', async () => {

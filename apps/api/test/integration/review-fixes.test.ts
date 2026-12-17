@@ -6,6 +6,7 @@ import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
 import { syncLocation } from '../../src/modules/google/sync.service';
 import { draftForReview } from '../../src/modules/reviews/draft.service';
+import { runDraftQueue } from '../../src/modules/reviews/jobs';
 import { mockGbp } from '../../src/providers/gbp/mock';
 import { sentEmails } from '../../src/providers/email/mock';
 import {
@@ -182,7 +183,7 @@ describe('a reply removed directly on Google', () => {
     const { user, review, email } = await postedReply();
     mockGbp.failReads(email, 403);
     const res = await req('DELETE', user, `/reviews/${review.id}/reply`);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('google_refused');
     expect(await prisma.reply.count({ where: { reviewId: review.id } })).toBe(1);
   });
@@ -386,5 +387,159 @@ describe('transferring ownership', () => {
         where: { workspaceId: owner.workspaceId, role: 'owner' },
       }),
     ).toBe(1);
+  });
+});
+
+describe('a review removed on Google', () => {
+  // Google's name for a review, as the practice Google stores it.
+  async function googleName(review: { locationId: string; googleReviewId: string }) {
+    const location = await prisma.location.findUniqueOrThrow({ where: { id: review.locationId } });
+    return `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`;
+  }
+
+  const removed = (locationId: string) =>
+    prisma.review.findMany({
+      where: { locationId, removedOnGoogleAt: { not: null } },
+      select: { id: true },
+    });
+
+  it('is marked once a full sync no longer finds it', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([{ id: review.id }]);
+  });
+
+  it('leaves the inbox and its counts', async () => {
+    const { user } = await connected();
+    const before = (await req('GET', user, '/reviews?tab=all')).json();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    const after = (await req('GET', user, '/reviews?tab=all')).json();
+    expect(after.counts.all).toBe(before.counts.all - 1);
+    expect(after.reviews.map((r: { id: string }) => r.id)).not.toContain(review.id);
+  });
+
+  it('gets no AI draft', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId, reply: { isNot: null } },
+    });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'drafting' } });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    await runDraftQueue();
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      state: 'drafting',
+      draftAttempts: 0,
+    });
+  });
+
+  it('posting to it says the review is gone, and keeps the reply as a draft', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    const res = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('review_removed');
+    expect(res.json().error.message).toMatch(/no longer on Google/);
+    expect(
+      (await prisma.review.findUniqueOrThrow({ where: { id: review.id } })).removedOnGoogleAt,
+    ).not.toBeNull();
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      text: 'Thanks',
+      state: 'draft',
+      error: null,
+    });
+  });
+
+  it('a reply that was live becomes a draft when its review turns out to be gone', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'live' } });
+    mockGbp.removeReview(await googleName(review));
+    const res = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(res.json().error.code).toBe('review_removed');
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      text: 'Thanks',
+      state: 'draft',
+      error: null,
+    });
+  });
+
+  it('once known to be gone, posting and rewriting are refused before Google is asked', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    const post = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(post.statusCode).toBe(409);
+    expect(post.json().error.code).toBe('review_removed');
+    const rewrite = await req('POST', user, `/reviews/${review.id}/reply/regenerate`, {});
+    expect(rewrite.statusCode).toBe(409);
+    expect(rewrite.json().error.code).toBe('review_removed');
+  });
+
+  it('gets no AI draft even when it was already picked for drafting', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId, reply: { isNot: null } },
+    });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'drafting' } });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    await draftForReview(review.id);
+    expect((await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).state).toBe(
+      'drafting',
+    );
+  });
+
+  it('is unmarked when Google lists it again', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('a sync that fails marks nothing', async () => {
+    const { user, email } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    mockGbp.failReviews(email, { status: 500, message: 'Backend error' });
+    expect((await syncLocation(review.locationId)).failed).toBe(true);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('an empty list from Google marks nothing', async () => {
+    const { user } = await connected();
+    const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
+    for (const review of reviews) mockGbp.removeReview(await googleName(review));
+    await syncLocation(reviews[0]!.locationId);
+    expect(await removed(reviews[0]!.locationId)).toEqual([]);
   });
 });
