@@ -44,7 +44,7 @@ import Stars from './Stars';
 import StatusChip from './StatusChip';
 import { LANGUAGE_NAMES, capitalize, timeAgo } from './format';
 import { ApiError, api } from '../api/client';
-import { useWorkspaceId, wsPath } from '../api/hooks';
+import { useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 
 const REWRITES = [
@@ -96,6 +96,9 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const [toast, setToast] = useState('');
   // Google refused the account just now, before the review on screen could know it.
   const [refused, setRefused] = useState(false);
+  // Google said just now that the review is gone, before the review on screen could know it.
+  const [gone, setGone] = useState(false);
+  const refresh = useRefreshWorkspaceData();
   const { workspace } = useAuth();
   const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
 
@@ -108,7 +111,10 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     setConfirmDelete(false);
     setWriting(false);
   }, [review.id, reply?.text, reply?.state]);
-  useEffect(() => setRefused(false), [review.id]);
+  useEffect(() => {
+    setRefused(false);
+    setGone(false);
+  }, [review.id]);
 
   // done says what happened, from the review the API sent back, or nothing when there's no news.
   const run = async (
@@ -128,7 +134,11 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     } catch (err) {
       // The reconnect box below explains this one and shows where to fix it.
       if (err instanceof ApiError && err.code === 'google_reconnect_needed') setRefused(true);
-      else setError((err as Error).message);
+      // So does the box for a review gone from Google. The inbox is read again so it drops out.
+      else if (err instanceof ApiError && err.code === 'review_removed') {
+        setGone(true);
+        void refresh();
+      } else setError((err as Error).message);
     } finally {
       running.current = false;
       setBusy('');
@@ -178,8 +188,9 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     ['draft', 'rejected', 'failed', 'needs_reply', 'backlog'].includes(status) || editingPosted;
   const dirty = text !== (reply?.text || '');
   const reconnect = review.reconnectNeeded || refused;
-  // Either way nothing can reach Google from here, though the reply can still be edited and saved.
-  const postingOff = review.postingOff || reconnect;
+  const removed = review.removedOnGoogle || gone;
+  // Any of these and nothing can reach Google from here, though the reply can still be edited and saved.
+  const postingOff = review.postingOff || reconnect || removed;
 
   return (
     <Stack sx={{ height: '100%', overflowY: 'auto' }}>
@@ -282,7 +293,14 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           </Alert>
         )}
 
-        {review.postingOff && (editable || posted) && (
+        {removed && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            This review is no longer on Google, so it can&apos;t be answered. The reviewer may have
+            deleted or changed it, and it has left your inbox.
+          </Alert>
+        )}
+
+        {review.postingOff && !removed && (editable || posted) && (
           <Alert severity="info" sx={{ mb: 2 }}>
             Posting to Google is switched off on this server, so replies can&apos;t be posted,
             updated or deleted here. You can still edit, save and copy them.
@@ -339,7 +357,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                 size="small"
                 startIcon={<RefreshRoundedIcon />}
                 onClick={(e) => setMenu(e.currentTarget)}
-                disabled={!!busy}
+                disabled={!!busy || removed}
               >
                 Rewrite
               </Button>
@@ -399,7 +417,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                   variant="contained"
                   startIcon={<AutoAwesomeRoundedIcon />}
                   onClick={() => void regenerate()}
-                  disabled={!!busy}
+                  disabled={!!busy || removed}
                 >
                   Draft reply with AI
                 </Button>
