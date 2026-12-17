@@ -332,24 +332,27 @@ enum LanguageMode {
 // Unique per location, not globally. A global unique let one workspace's sync take over
 // another workspace's reviews when both connected the same business.
 model Review {
-  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId      String    @map("workspace_id") @db.Uuid
-  locationId       String    @map("location_id") @db.Uuid
-  googleReviewId   String    @map("google_review_id")
-  reviewerName     String?   @map("reviewer_name")
-  reviewerPhotoUrl String?   @map("reviewer_photo_url")
-  starRating       Int       @map("star_rating")
-  comment          String?
-  media            Json      @default("[]")
-  createTime       DateTime  @map("create_time") @db.Timestamptz(6)
-  updateTime       DateTime? @map("update_time") @db.Timestamptz(6)
-  language         String?
-  sentiment        String?
-  topics           Json      @default("[]")
-  lastFetchedAt    DateTime  @default(now()) @map("last_fetched_at") @db.Timestamptz(6)
-  purgedAt         DateTime? @map("purged_at") @db.Timestamptz(6)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String    @map("workspace_id") @db.Uuid
+  locationId        String    @map("location_id") @db.Uuid
+  googleReviewId    String    @map("google_review_id")
+  reviewerName      String?   @map("reviewer_name")
+  reviewerPhotoUrl  String?   @map("reviewer_photo_url")
+  starRating        Int       @map("star_rating")
+  comment           String?
+  media             Json      @default("[]")
+  createTime        DateTime  @map("create_time") @db.Timestamptz(6)
+  updateTime        DateTime? @map("update_time") @db.Timestamptz(6)
+  language          String?
+  sentiment         String?
+  topics            Json      @default("[]")
+  lastFetchedAt     DateTime  @default(now()) @map("last_fetched_at") @db.Timestamptz(6)
+  purgedAt          DateTime? @map("purged_at") @db.Timestamptz(6)
+  // Google stopped listing it: the reviewer deleted it, or an edit replaced it. It leaves the inbox
+  // and can't be answered, but stays for the numbers. Cleared if Google lists it again.
+  removedOnGoogleAt DateTime? @map("removed_on_google_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   location  Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
