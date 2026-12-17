@@ -6,6 +6,7 @@ import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
 import { syncLocation } from '../../src/modules/google/sync.service';
 import { draftForReview } from '../../src/modules/reviews/draft.service';
+import { runDraftQueue } from '../../src/modules/reviews/jobs';
 import { mockGbp } from '../../src/providers/gbp/mock';
 import { sentEmails } from '../../src/providers/email/mock';
 import {
@@ -423,6 +424,21 @@ describe('a review removed on Google', () => {
     const after = (await req('GET', user, '/reviews?tab=all')).json();
     expect(after.counts.all).toBe(before.counts.all - 1);
     expect(after.reviews.map((r: { id: string }) => r.id)).not.toContain(review.id);
+  });
+
+  it('gets no AI draft', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId, reply: { isNot: null } },
+    });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'drafting' } });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    await runDraftQueue();
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      state: 'drafting',
+      draftAttempts: 0,
+    });
   });
 
   it('is unmarked when Google lists it again', async () => {
