@@ -441,6 +441,43 @@ describe('a review removed on Google', () => {
     });
   });
 
+  it('posting to it says the review is gone, and keeps the reply as a draft', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    const res = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('review_removed');
+    expect(res.json().error.message).toMatch(/no longer on Google/);
+    expect(
+      (await prisma.review.findUniqueOrThrow({ where: { id: review.id } })).removedOnGoogleAt,
+    ).not.toBeNull();
+    expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
+      text: 'Thanks',
+      state: 'draft',
+      error: null,
+    });
+  });
+
+  it('once known to be gone, posting and rewriting are refused before Google is asked', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    const post = await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
+    expect(post.statusCode).toBe(409);
+    expect(post.json().error.code).toBe('review_removed');
+    const rewrite = await req('POST', user, `/reviews/${review.id}/reply/regenerate`, {});
+    expect(rewrite.statusCode).toBe(409);
+    expect(rewrite.json().error.code).toBe('review_removed');
+  });
+
   it('is unmarked when Google lists it again', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
