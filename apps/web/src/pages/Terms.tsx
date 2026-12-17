@@ -1,4 +1,4 @@
-import { APP_NAME } from '@replypilot/shared';
+import { APP_NAME, PRICING } from '@replypilot/shared';
 import { Link, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { LegalPage, Section } from '../components/PublicLayout';
@@ -63,9 +63,9 @@ export default function Terms() {
       <Section title="6. Trial, plans and payment">
         <ul>
           <li>
-            Each workspace starts with a free 14-day trial that needs no card. When it ends, a paid
-            plan is needed to draft and post replies. Your reviews, replies and settings stay
-            available to read.
+            Each workspace starts with a free {PRICING.trialDays}-day trial that needs no card. When
+            it ends, a paid plan is needed to draft and post replies. Your reviews, replies and
+            settings stay available to read.
           </li>
           <li>
             Plans are priced by the number of locations you connect and billed monthly or yearly in
