@@ -413,7 +413,7 @@ describe('email verification', () => {
     sentEmails.length = 0;
     vi.spyOn(mockEmailProvider, 'send').mockRejectedValueOnce(new Error('provider is down'));
     const failed = await post('/resend-verification', undefined, user.headers);
-    expect(failed.statusCode).toBe(502);
+    expect(failed.statusCode).toBe(503);
     expect(failed.json().error.code).toBe('email_not_sent');
     const links = await prisma.oneTimeToken.findMany({
       where: { userId: user.id, purpose: 'verify_email' },
