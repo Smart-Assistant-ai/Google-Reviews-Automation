@@ -478,6 +478,22 @@ describe('a review removed on Google', () => {
     expect(rewrite.json().error.code).toBe('review_removed');
   });
 
+  it('gets no AI draft even when it was already picked for drafting', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId, reply: { isNot: null } },
+    });
+    await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'drafting' } });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    await draftForReview(review.id);
+    expect((await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).state).toBe(
+      'drafting',
+    );
+  });
+
   it('is unmarked when Google lists it again', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
