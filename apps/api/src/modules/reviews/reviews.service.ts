@@ -117,6 +117,8 @@ export async function listReviews(
     workspaceId: member.workspaceId,
     locationId: { in: locationIds },
     location: { status: { not: 'available' } },
+    // Gone from Google, so there's nothing left to answer.
+    removedOnGoogleAt: null,
     ...(options.stars ? { starRating: { in: options.stars.split(',').map(Number) } } : {}),
     ...(options.q
       ? {
