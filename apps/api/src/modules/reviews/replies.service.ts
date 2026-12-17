@@ -232,15 +232,13 @@ export async function postReply(
       });
       throw reconnectFirst();
     }
-    // Google has no such review any more. It leaves the inbox now, rather than at the next sync,
-    // and the reply goes back to how it was, since nothing reached Google.
+    // Google has no such review any more. It leaves the inbox now, rather than at the next sync.
+    // The reply is kept as a draft, even one that was live, since a reply goes with its review. If
+    // Google lists the review again with a reply, the next sync brings that back.
     if (isNotFound(err)) {
       await prisma.$transaction([
         prisma.review.update({ where: { id: reviewId }, data: { removedOnGoogleAt: new Date() } }),
-        prisma.reply.update({
-          where: { id: reply.id },
-          data: { state: stateAfterRefusal(before, reply.text) },
-        }),
+        prisma.reply.update({ where: { id: reply.id }, data: { state: 'draft', error: null } }),
       ]);
       throw reviewGone();
     }
