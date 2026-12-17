@@ -94,7 +94,9 @@ export async function draftForReview(
     where: { id: reviewId },
     include: { reply: true },
   });
-  if (!review) return;
+  // Checked here as well as when the queue picks its batch, since a sync can mark the review gone
+  // from Google while earlier drafts in the batch are still being written.
+  if (!review || review.removedOnGoogleAt) return;
   const reply = review.reply;
   // A draft only ever fills a row still waiting for one.
   if (reply?.state !== 'drafting') return;
