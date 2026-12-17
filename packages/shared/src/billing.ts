@@ -3,7 +3,7 @@ import { planIdSchema, selfServePlanSchema } from './plans';
 
 // What every plan shares. The plans and their prices are in plans.ts.
 export const PRICING = {
-  trialDays: 14,
+  trialDays: 30,
   // A year costs about this many months: two months free.
   yearlyMonths: 10,
 } as const;
