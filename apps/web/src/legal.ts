@@ -2,4 +2,4 @@
 // verification checks that these pages and the consent screen name the same app and contact.
 export const COMPANY = 'AI Assistant Platform';
 export const CONTACT_EMAIL = 'info@aiassistant.co';
-export const LEGAL_UPDATED = '14 December 2026';
+export const LEGAL_UPDATED = '17 December 2026';
