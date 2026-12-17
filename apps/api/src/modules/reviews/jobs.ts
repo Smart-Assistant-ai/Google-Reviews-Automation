@@ -42,9 +42,13 @@ export async function syncDueLocations(): Promise<void> {
 
 export async function runDraftQueue(): Promise<void> {
   // A workspace without a plan keeps its new reviews waiting for a draft, rather than spending AI
-  // calls on them. They are drafted as soon as it subscribes.
+  // calls on them. They are drafted as soon as it subscribes. A review gone from Google never is.
   const pending = await prisma.reply.findMany({
-    where: { state: 'drafting', workspace: writableWorkspaceFilter() },
+    where: {
+      state: 'drafting',
+      workspace: writableWorkspaceFilter(),
+      review: { removedOnGoogleAt: null },
+    },
     orderBy: { createdAt: 'asc' },
     take: DRAFT_BATCH,
     select: { id: true, reviewId: true, draftAttempts: true },
@@ -81,7 +85,8 @@ export async function runDraftQueue(): Promise<void> {
 // minute, because checking every few seconds would use up the whole quota with only 15 replies waiting.
 export async function checkPendingReplies(): Promise<void> {
   const pending = await prisma.reply.findMany({
-    where: { state: 'pending_google' },
+    // A review gone from Google takes its reply with it, so there is no verdict left to wait for.
+    where: { state: 'pending_google', review: { removedOnGoogleAt: null } },
     include: { review: { include: { location: { include: { connection: true } } } } },
     orderBy: { lastCheckedAt: { sort: 'asc', nulls: 'first' } },
     take: 50,
