@@ -1242,7 +1242,7 @@ describe('deleting a workspace', () => {
     vi.spyOn(fake.subscriptions, 'retrieve').mockResolvedValue(subscription() as never);
 
     const res = await call('DELETE', `/workspaces/${owner.workspaceId}`, owner);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('billing_cancel_failed');
     const workspace = await prisma.workspace.findUniqueOrThrow({
       where: { id: owner.workspaceId },
@@ -1258,7 +1258,7 @@ describe('deleting a workspace', () => {
     env.STRIPE_SECRET_KEY = '';
     try {
       const res = await call('DELETE', `/workspaces/${owner.workspaceId}`, owner);
-      expect(res.statusCode).toBe(502);
+      expect(res.statusCode).toBe(503);
       expect(res.json().error.code).toBe('billing_cancel_failed');
     } finally {
       env.STRIPE_SECRET_KEY = key;
@@ -1297,7 +1297,7 @@ describe('deleting a workspace', () => {
     vi.spyOn(fake.checkout.sessions, 'retrieve').mockResolvedValue({ status: 'open' } as never);
 
     const res = await call('DELETE', `/workspaces/${owner.workspaceId}`, owner);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     const workspace = await prisma.workspace.findUniqueOrThrow({
       where: { id: owner.workspaceId },
     });
@@ -1362,7 +1362,7 @@ describe('deleting a workspace', () => {
       });
 
     const res = await call('DELETE', `/workspaces/${owner.workspaceId}`, owner);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     expect(cancel.mock.calls.map(([id]) => id)).toEqual(['sub_1', 'sub_2']);
     expect((await cancelledOnDelete()).map((entry) => entry.meta)).toEqual([
       { subscription: 'sub_1' },
@@ -1450,7 +1450,7 @@ describe('deleting a workspace', () => {
     vi.spyOn(fake.subscriptions, 'list').mockRejectedValue(new Error('Stripe is down'));
 
     const res = await call('DELETE', `/workspaces/${owner.workspaceId}`, owner);
-    expect(res.statusCode).toBe(502);
+    expect(res.statusCode).toBe(503);
     const workspace = await prisma.workspace.findUniqueOrThrow({
       where: { id: owner.workspaceId },
     });

@@ -18,7 +18,7 @@ import * as Sentry from '@sentry/node';
 import type Stripe from 'stripe';
 import { env } from '../../config';
 import { recordAudit } from '../../lib/audit';
-import { HttpError, notFound } from '../../lib/errors';
+import { HttpError, notFound, OUTSIDE_SERVICE_FAILED } from '../../lib/errors';
 import { withLock } from '../../lib/lock';
 import { waitAtMost } from '../../lib/wait';
 import { prisma } from '../../lib/prisma';
@@ -784,7 +784,7 @@ export async function locationsChanged(workspaceId: string): Promise<void> {
 
 const cancelFailed = () =>
   new HttpError(
-    502,
+    OUTSIDE_SERVICE_FAILED,
     "We couldn't cancel this workspace's plan with Stripe, so nothing was deleted. Please try again in a moment.",
     'billing_cancel_failed',
   );
@@ -807,7 +807,7 @@ export async function cancelForDeletedWorkspace(
       extra: { workspaceId, subscription: known.stripeSubscriptionId },
     });
     throw new HttpError(
-      502,
+      OUTSIDE_SERVICE_FAILED,
       "We couldn't cancel this workspace's plan, so nothing was deleted. Please contact us and we'll sort it out.",
       'billing_cancel_failed',
     );
