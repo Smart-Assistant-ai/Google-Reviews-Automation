@@ -307,7 +307,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           </Alert>
         )}
 
-        {status === 'rejected' && (
+        {/* A review gone from Google has no reply there either, so its notice above says it all. */}
+        {status === 'rejected' && !removed && (
           <Alert severity="error" sx={{ mb: 2 }}>
             Google rejected this reply
             {reply?.policyViolation
@@ -318,18 +319,18 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
               'Edit it and post again.'}
           </Alert>
         )}
-        {status === 'failed' && (
+        {status === 'failed' && !removed && (
           <Alert severity="error" sx={{ mb: 2 }}>
             Couldn&apos;t post: {reply?.error}
           </Alert>
         )}
 
-        {status === 'pending' && (
+        {status === 'pending' && !removed && (
           <Alert severity="warning" variant="outlined" sx={{ mb: 2 }}>
             Posted. Google is reviewing the reply; this usually takes a few minutes.
           </Alert>
         )}
-        {status === 'live' && (
+        {status === 'live' && !removed && (
           <Alert severity="success" variant="outlined" sx={{ mb: 2 }}>
             Live on Google{reply?.source === 'google' ? ` · replied before ${APP_NAME}` : ''}.
           </Alert>
