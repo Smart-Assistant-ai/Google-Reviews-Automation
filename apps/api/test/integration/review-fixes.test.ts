@@ -412,6 +412,19 @@ describe('a review removed on Google', () => {
     expect(await removed(review.locationId)).toEqual([{ id: review.id }]);
   });
 
+  it('leaves the inbox and its counts', async () => {
+    const { user } = await connected();
+    const before = (await req('GET', user, '/reviews?tab=all')).json();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.removeReview(await googleName(review));
+    await syncLocation(review.locationId);
+    const after = (await req('GET', user, '/reviews?tab=all')).json();
+    expect(after.counts.all).toBe(before.counts.all - 1);
+    expect(after.reviews.map((r: { id: string }) => r.id)).not.toContain(review.id);
+  });
+
   it('is unmarked when Google lists it again', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
