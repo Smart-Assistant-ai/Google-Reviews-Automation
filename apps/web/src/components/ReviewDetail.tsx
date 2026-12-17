@@ -111,10 +111,10 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     setConfirmDelete(false);
     setWriting(false);
   }, [review.id, reply?.text, reply?.state]);
-  useEffect(() => {
-    setRefused(false);
-    setGone(false);
-  }, [review.id]);
+  useEffect(() => setRefused(false), [review.id]);
+  // The latest copy of the review decides once it arrives, so one Google lists again can be
+  // answered without picking another review first.
+  useEffect(() => setGone(false), [review.id, review.removedOnGoogle]);
 
   // done says what happened, from the review the API sent back, or nothing when there's no news.
   const run = async (
