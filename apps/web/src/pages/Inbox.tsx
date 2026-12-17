@@ -751,8 +751,10 @@ export default function Inbox() {
     </Stack>
   );
 
+  // One panel per review, so an answer that arrives after the owner moved on can't land on the next.
   const detailPane = detail ? (
     <ReviewDetail
+      key={detail.id}
       review={detail}
       highlight={q}
       onUpdated={onUpdated}
