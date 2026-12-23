@@ -125,8 +125,9 @@ The public pages have a look of their own, laid over the app's theme in
 `apps/web/src/theme/publicTheme.ts`: a heavier heading font, deep green buttons and panels, and a
 plain background. Hero with a picture of the app, "Sound familiar?", three steps, the features in a
 few cards (planned ones tagged), pricing, an FAQ, the Google data card (its wording is kept
-exactly, Google's verification reads it) and the closing call to action. Pricing is three cards
-with a monthly / yearly switch and a location count, and Enterprise as a bar under them. `/pricing`
+exactly, Google's verification reads it) and the closing call to action. Pricing is four cards
+with a monthly / yearly switch and a location count. Enterprise's card shows Custom for a price and
+a Contact us button, as it isn't sold through Stripe (a bar under the cards until 23 December). `/pricing`
 holds the same section and the questions about paying, and is built ahead of time like the home
 page. There is no comparison table: with lists this short it only repeated the cards.
 
