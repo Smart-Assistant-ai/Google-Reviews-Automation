@@ -45,14 +45,14 @@ export default function PlanChoice({
     const name = PLANS[id].name;
     if (id === current && period === currentInterval) {
       return (
-        <Button fullWidth variant="outlined" disabled>
+        <Button fullWidth size="large" variant="outlined" disabled>
           Your plan
         </Button>
       );
     }
     if (!fits(id)) {
       return (
-        <Button fullWidth variant="outlined" disabled>
+        <Button fullWidth size="large" variant="outlined" disabled>
           Too small for your team
         </Button>
       );
@@ -65,6 +65,7 @@ export default function PlanChoice({
     return (
       <Button
         fullWidth
+        size="large"
         variant={(live ? id === current : id === POPULAR_PLAN) ? 'contained' : 'outlined'}
         disabled={busy}
         onClick={() => (live ? onSwitch(id, period) : onChoose(id, period))}
