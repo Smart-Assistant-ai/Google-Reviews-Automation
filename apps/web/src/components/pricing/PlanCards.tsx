@@ -159,9 +159,13 @@ function PlanCard({
       component="article"
       aria-label={`${PLANS[plan].name} plan`}
       sx={(theme) => ({
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2.5,
+        // Five parts, on rows shared with the cards beside it, so prices, buttons and lists line up
+        // even where one card's text takes more lines.
+        display: 'grid',
+        gridRow: 'span 5',
+        gridTemplateRows: 'subgrid',
+        alignContent: 'start',
+        rowGap: 2.5,
         p: 3,
         borderRadius: '14px',
         border: 1,
