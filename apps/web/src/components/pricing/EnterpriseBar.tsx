@@ -1,7 +1,7 @@
-import { APP_NAME, PLANS, SALES_EMAIL } from '@replypilot/shared';
+import { PLANS } from '@replypilot/shared';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { planAdds, usersLine } from './catalog';
+import { planAdds, salesLink, usersLine } from './catalog';
 
 // The plan agreed by email, as a bar under the priced ones: it has no price to compare, so a card
 // of its own would be mostly empty.
@@ -53,12 +53,7 @@ export default function EnterpriseBar() {
           </Stack>
         ))}
       </Box>
-      <Button
-        variant="outlined"
-        size="large"
-        href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} ${name} plan`)}`}
-        sx={{ flexShrink: 0 }}
-      >
+      <Button variant="outlined" size="large" href={salesLink('enterprise')} sx={{ flexShrink: 0 }}>
         Contact us
       </Button>
     </Box>

@@ -1,6 +1,8 @@
 import {
+  APP_NAME,
   dollars,
   PLANS,
+  SALES_EMAIL,
   type BillingInterval,
   type PlanFeature,
   type PlanId,
@@ -98,6 +100,10 @@ export function planFacts(
     },
   ];
 }
+
+// Opens an email to sales about a plan that is agreed by email rather than paid for in the app.
+export const salesLink = (plan: ShownPlan) =>
+  `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} ${PLANS[plan].name} plan`)}`;
 
 // Everything a workspace has today on its plan, the smaller plans' features included. The early
 // plan, sold before these four, has what Standard has and every feature it was sold with.

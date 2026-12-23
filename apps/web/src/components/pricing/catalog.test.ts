@@ -1,4 +1,4 @@
-import { PLANS } from '@replypilot/shared';
+import { APP_NAME, PLANS, SALES_EMAIL } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import {
   FEATURES,
@@ -6,6 +6,7 @@ import {
   planFacts,
   planIncludes,
   previousPlan,
+  salesLink,
   SHOWN_PLANS,
   usersLine,
 } from './catalog';
@@ -131,5 +132,13 @@ describe('planFacts', () => {
       { value: 'No limit', label: 'Users' },
       { value: 'Custom', label: 'Each extra location' },
     ]);
+  });
+});
+
+describe('salesLink', () => {
+  it('opens an email to sales that names the product and the plan', () => {
+    const link = new URL(salesLink('enterprise'));
+    expect(link.protocol + link.pathname).toBe(`mailto:${SALES_EMAIL}`);
+    expect(link.searchParams.get('subject')).toBe(`${APP_NAME} Enterprise plan`);
   });
 });
