@@ -1,6 +1,7 @@
 import { APP_NAME, PLANS, SALES_EMAIL } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  amountSize,
   FEATURES,
   planAdds,
   planFacts,
@@ -132,6 +133,13 @@ describe('planFacts', () => {
       { value: 'No limit', label: 'Users' },
       { value: 'Custom', label: 'Each extra location' },
     ]);
+  });
+});
+
+describe('amountSize', () => {
+  it('lets a longer amount take a smaller share of its card, so it stays inside', () => {
+    expect(amountSize('$19.95')).toBe('min(2.75rem, 27cqi)');
+    expect(amountSize('$25,700.50')).toBe('min(2.75rem, 16cqi)');
   });
 });
 

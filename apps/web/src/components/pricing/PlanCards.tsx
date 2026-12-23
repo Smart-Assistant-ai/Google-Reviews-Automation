@@ -15,16 +15,29 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { plural } from '../format';
-import { planAdds, planFacts, previousPlan, salesLink, type ShownPlan } from './catalog';
+import {
+  amountSize,
+  planAdds,
+  planFacts,
+  previousPlan,
+  salesLink,
+  type ShownPlan,
+} from './catalog';
 import SoonTag from './SoonTag';
 
-// The large figure at the top of a card.
-function Amount({ children }: { children: ReactNode }) {
+// The large figure at the top of a card. Its size goes by the width of the box around it, which has
+// to be a size container.
+function Amount({ children }: { children: string }) {
   return (
     <Typography
       component="p"
       variant="h3"
-      sx={{ fontSize: '2.75rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.035em' }}
+      sx={{
+        fontSize: amountSize(children),
+        fontWeight: 800,
+        lineHeight: 1,
+        letterSpacing: '-0.035em',
+      }}
     >
       {children}
     </Typography>
@@ -47,7 +60,7 @@ function Price({
     </Box>
   );
   return (
-    <Box>
+    <Box sx={{ containerType: 'inline-size' }}>
       {/* A total for many locations is long, so "/month" may drop under it in a narrow card. */}
       <Stack direction="row" alignItems="baseline" useFlexGap flexWrap="wrap" columnGap={0.5}>
         <Amount>{dollars(planCost(plan, locations, interval) ?? 0)}</Amount>
@@ -221,7 +234,7 @@ function PlanCard({
 function EnterpriseCard({ interval, emails }: { interval: BillingInterval; emails: boolean }) {
   return (
     <PlanCard plan="enterprise">
-      <Box>
+      <Box sx={{ containerType: 'inline-size' }}>
         <Amount>Custom</Amount>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           A price agreed with you

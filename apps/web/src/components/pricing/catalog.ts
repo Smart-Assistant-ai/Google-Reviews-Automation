@@ -101,6 +101,11 @@ export function planFacts(
   ];
 }
 
+// The font size for a card's large figure: full size, or as much as fits the card's width when the
+// amount is long, as a yearly total for many locations is. A character of the heading font is at
+// most 0.6 of its size wide, so a line of them fits in 100 / 0.6 = 166% of the width, shared out.
+export const amountSize = (amount: string) => `min(2.75rem, ${Math.floor(166 / amount.length)}cqi)`;
+
 // Opens an email to sales about a plan that is agreed by email rather than paid for in the app.
 export const salesLink = (plan: ShownPlan) =>
   `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} ${PLANS[plan].name} plan`)}`;
