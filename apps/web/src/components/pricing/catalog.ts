@@ -39,11 +39,11 @@ export const FEATURES: Feature[] = [
 
   { from: 'premium', text: 'Activity log', limit: 'activityLog' },
   { from: 'premium', text: 'Download reports (CSV)', limit: 'reportDownloads' },
+  { from: 'premium', text: 'Priority support' },
   { from: 'premium', text: 'Weekly summary emails', soon: true },
   { from: 'premium', text: 'AI summaries and actions', soon: true },
   { from: 'premium', text: 'Approval workflow', soon: true },
   { from: 'premium', text: 'Review requests', soon: true },
-  { from: 'premium', text: 'Priority support', soon: true },
 
   { from: 'enterprise', text: 'Your own price and contract' },
   { from: 'enterprise', text: 'Dedicated account manager' },

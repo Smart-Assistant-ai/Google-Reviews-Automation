@@ -51,6 +51,12 @@ describe('planAdds', () => {
     });
   });
 
+  it('offers priority support on Premium today', () => {
+    expect(planAdds('premium', true)).toContainEqual({ text: 'Priority support', soon: false });
+    expect(planIncludes('premium', true)).toContain('Priority support');
+    expect(planIncludes('standard', true)).not.toContain('Priority support');
+  });
+
   it('marks the team as coming soon while the server has email off', () => {
     const team = 'Team roles and permissions';
     expect(planAdds('standard', true)).toContainEqual({ text: team, soon: false });
