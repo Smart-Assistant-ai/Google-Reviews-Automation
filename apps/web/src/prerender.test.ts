@@ -32,6 +32,14 @@ describe('pages built ahead of time', () => {
     expect(page).toContain('Coming soon');
   });
 
+  it('footer has the copyright line and no Google disclaimer', () => {
+    for (const path of Object.keys(PAGES)) {
+      const footer = text(render(path).match(/<footer[\s\S]*<\/footer>/)?.[0] ?? '');
+      expect(footer).toContain(`© ${new Date().getFullYear()}`);
+      expect(footer).not.toContain('endorsed by Google');
+    }
+  });
+
   it('home page shows the plans and answers common questions', () => {
     const page = text(render('/'));
     expect(page).toContain('Simple pricing that grows with your business');
