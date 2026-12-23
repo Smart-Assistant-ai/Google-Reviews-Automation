@@ -1,4 +1,4 @@
-import { APP_NAME } from '@replypilot/shared';
+import { APP_NAME, SALES_EMAIL } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
 import shell from '../index.html?raw';
 import { PAGE_TITLES, PAGES, render } from './prerender';
@@ -30,6 +30,31 @@ describe('pages built ahead of time', () => {
     expect(page).toContain('$99.95');
     expect(page).toContain('Contact us');
     expect(page).toContain('Coming soon');
+  });
+
+  it.each(['/', '/pricing'])(
+    '%s gives every plan a card, Enterprise last with its own button',
+    (path) => {
+      const cards = [
+        ...render(path).matchAll(
+          /<article[^>]*aria-label="(\w+) plan"[^>]*>([\s\S]*?)<\/article>/g,
+        ),
+      ];
+      expect(cards.map(([, name]) => name)).toEqual(['Basic', 'Standard', 'Premium', 'Enterprise']);
+      const enterprise = cards[3]![2]!;
+      expect(text(enterprise)).toContain('Everything in Premium, plus:');
+      expect(text(enterprise)).toContain('Contact us');
+      expect(text(enterprise)).not.toContain('Start free trial');
+      expect(enterprise).toContain(`href="mailto:${SALES_EMAIL}`);
+    },
+  );
+
+  it('footer has the copyright line and no Google disclaimer', () => {
+    for (const path of Object.keys(PAGES)) {
+      const footer = text(render(path).match(/<footer[\s\S]*<\/footer>/)?.[0] ?? '');
+      expect(footer).toContain(`© ${new Date().getFullYear()}`);
+      expect(footer).not.toContain('endorsed by Google');
+    }
   });
 
   it('home page shows the plans and answers common questions', () => {

@@ -1,4 +1,12 @@
-import { PLANS, type PlanFeature, type PlanId } from '@replypilot/shared';
+import {
+  APP_NAME,
+  dollars,
+  PLANS,
+  SALES_EMAIL,
+  type BillingInterval,
+  type PlanFeature,
+  type PlanId,
+} from '@replypilot/shared';
 
 // What each plan includes, boiled down from the Plans tab of the "Reply Pilot Updated Product
 // Sheet" to the few things people choose a plan by. One line may stand for several rows of the
@@ -39,11 +47,11 @@ export const FEATURES: Feature[] = [
 
   { from: 'premium', text: 'Activity log', limit: 'activityLog' },
   { from: 'premium', text: 'Download reports (CSV)', limit: 'reportDownloads' },
+  { from: 'premium', text: 'Priority support' },
   { from: 'premium', text: 'Weekly summary emails', soon: true },
   { from: 'premium', text: 'AI summaries and actions', soon: true },
   { from: 'premium', text: 'Approval workflow', soon: true },
   { from: 'premium', text: 'Review requests', soon: true },
-  { from: 'premium', text: 'Priority support', soon: true },
 
   { from: 'enterprise', text: 'Your own price and contract' },
   { from: 'enterprise', text: 'Dedicated account manager' },
@@ -71,6 +79,36 @@ export function usersLine(plan: PlanId): string {
   if (users === null) return plan === 'early' ? 'No limit on users' : 'Users to fit your team';
   return users === 1 ? '1 user' : `Up to ${users} users`;
 }
+
+// The two limits people compare plans by. A plan agreed by email has no published price for a
+// location, so it says so rather than showing a number.
+export function planFacts(
+  plan: ShownPlan,
+  interval: BillingInterval,
+): { value: string; label: string }[] {
+  const { users, rates } = PLANS[plan];
+  return [
+    {
+      value: users === null ? 'No limit' : users === 1 ? '1' : `Up to ${users}`,
+      label: users === 1 ? 'User' : 'Users',
+    },
+    {
+      value: rates
+        ? `+${dollars(rates[interval].extra)}/${interval === 'year' ? 'yr' : 'mo'}`
+        : 'Custom',
+      label: 'Each extra location',
+    },
+  ];
+}
+
+// The font size for a card's large figure: full size, or as much as fits the card's width when the
+// amount is long, as a yearly total for many locations is. A character of the heading font is at
+// most 0.6 of its size wide, so a line of them fits in 100 / 0.6 = 166% of the width, shared out.
+export const amountSize = (amount: string) => `min(2.75rem, ${Math.floor(166 / amount.length)}cqi)`;
+
+// Opens an email to sales about a plan that is agreed by email rather than paid for in the app.
+export const salesLink = (plan: ShownPlan) =>
+  `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} ${PLANS[plan].name} plan`)}`;
 
 // Everything a workspace has today on its plan, the smaller plans' features included. The early
 // plan, sold before these four, has what Standard has and every feature it was sold with.

@@ -67,7 +67,7 @@ Planned work stays in the list with a "Coming soon" tag, after what works today.
 |---|---|---|
 | Basic | AI replies in your voice, multilingual replies, one-click posting to Google, one inbox for all locations, ratings and trends | New review alerts |
 | Standard adds | A voice for each location, sentiment analysis, team roles and permissions | Auto-replies, reply templates, review QR code |
-| Premium adds | Up to 25 users, activity log, report downloads (CSV) | Weekly summary emails, AI summaries and actions, approval workflow, review requests, priority support |
+| Premium adds | Up to 25 users, activity log, report downloads (CSV), priority support | Weekly summary emails, AI summaries and actions, approval workflow, review requests |
 | Enterprise adds | Users to fit the team, own price and contract, account manager, invoice billing | |
 
 Later on 14 December the sheet moved sentiment and the QR code from Basic to Standard, and the
@@ -125,8 +125,9 @@ The public pages have a look of their own, laid over the app's theme in
 `apps/web/src/theme/publicTheme.ts`: a heavier heading font, deep green buttons and panels, and a
 plain background. Hero with a picture of the app, "Sound familiar?", three steps, the features in a
 few cards (planned ones tagged), pricing, an FAQ, the Google data card (its wording is kept
-exactly, Google's verification reads it) and the closing call to action. Pricing is three cards
-with a monthly / yearly switch and a location count, and Enterprise as a bar under them. `/pricing`
+exactly, Google's verification reads it) and the closing call to action. Pricing is four cards
+with a monthly / yearly switch and a location count. Enterprise's card shows Custom for a price and
+a Contact us button, as it isn't sold through Stripe (a bar under the cards until 23 December). `/pricing`
 holds the same section and the questions about paying, and is built ahead of time like the home
 page. There is no comparison table: with lists this short it only repeated the cards.
 
@@ -140,6 +141,6 @@ page. There is no comparison table: with lists this short it only repeated the c
 3. Standard's main live difference is the team. Production has had email on since December, so
    invitations work there and the team features show as available.
 4. The trial gives every Premium feature. The alternative is a Standard trial.
-5. Premium's live extras are the activity log and more users (25 against 10). Its other six lines
-   are coming soon, so it is hard to sell at twice Standard's price until one ships. Priority
-   support needs no code and could be offered first.
+5. Premium's live extras are the activity log, report downloads, priority support (offered since
+   23 December) and more users (25 against 10). Its other four lines are coming soon, so it is hard
+   to sell at twice Standard's price until one ships.
