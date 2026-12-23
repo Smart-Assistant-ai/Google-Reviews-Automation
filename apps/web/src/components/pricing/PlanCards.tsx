@@ -135,6 +135,75 @@ function TrialButton({ plan }: { plan: SelfServePlan }) {
   );
 }
 
+// The frame every plan's card shares: its name, an optional label, and who it is for.
+function PlanCard({
+  plan,
+  marked = false,
+  label = null,
+  children,
+}: {
+  plan: ShownPlan;
+  marked?: boolean;
+  label?: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <Box
+      component="article"
+      aria-label={`${PLANS[plan].name} plan`}
+      sx={(theme) => ({
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 2.5,
+        p: 3,
+        borderRadius: '14px',
+        border: 1,
+        borderColor: marked ? 'primary.main' : 'divider',
+        bgcolor: 'background.paper',
+        // The second ring thickens the border without moving what is inside the card.
+        boxShadow: marked
+          ? `0 0 0 1px ${theme.palette.primary.main}, 0 24px 48px -12px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.16)}`
+          : `0 1px 2px ${alpha(theme.palette.common.black, 0.04)}`,
+      })}
+    >
+      <Box>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          spacing={1}
+          sx={{ minHeight: 28 }}
+        >
+          <Typography variant="h6" component="h3" sx={{ fontWeight: 800 }}>
+            {PLANS[plan].name}
+          </Typography>
+          {label && (
+            <Box
+              component="span"
+              sx={{
+                px: 1.25,
+                py: 0.375,
+                borderRadius: '6px',
+                bgcolor: marked ? 'primary.main' : 'action.hover',
+                color: marked ? 'primary.contrastText' : 'text.secondary',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </Box>
+          )}
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          {PLANS[plan].forWho}
+        </Typography>
+      </Box>
+      {children}
+    </Box>
+  );
+}
+
 // The priced plans side by side. `action` gives each card its button, and `badge` a label by its
 // name: on the public pages every plan starts a trial and the popular plan is marked.
 export default function PlanCards({
@@ -177,58 +246,7 @@ export default function PlanCards({
           const marked = plan === highlight;
           const label = badge(plan);
           return (
-            <Box
-              key={plan}
-              component="article"
-              aria-label={`${PLANS[plan].name} plan`}
-              sx={(theme) => ({
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2.5,
-                p: 3,
-                borderRadius: '14px',
-                border: 1,
-                borderColor: marked ? 'primary.main' : 'divider',
-                bgcolor: 'background.paper',
-                // The second ring thickens the border without moving what is inside the card.
-                boxShadow: marked
-                  ? `0 0 0 1px ${theme.palette.primary.main}, 0 24px 48px -12px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.5 : 0.16)}`
-                  : `0 1px 2px ${alpha(theme.palette.common.black, 0.04)}`,
-              })}
-            >
-              <Box>
-                <Stack
-                  direction="row"
-                  alignItems="center"
-                  justifyContent="space-between"
-                  spacing={1}
-                  sx={{ minHeight: 28 }}
-                >
-                  <Typography variant="h6" component="h3" sx={{ fontWeight: 800 }}>
-                    {PLANS[plan].name}
-                  </Typography>
-                  {label && (
-                    <Box
-                      component="span"
-                      sx={{
-                        px: 1.25,
-                        py: 0.375,
-                        borderRadius: '6px',
-                        bgcolor: marked ? 'primary.main' : 'action.hover',
-                        color: marked ? 'primary.contrastText' : 'text.secondary',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {label}
-                    </Box>
-                  )}
-                </Stack>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {PLANS[plan].forWho}
-                </Typography>
-              </Box>
+            <PlanCard key={plan} plan={plan} marked={marked} label={label}>
               <Price plan={plan} interval={interval} locations={locations} />
               <Facts plan={plan} interval={interval} />
               <Box>
@@ -236,7 +254,7 @@ export default function PlanCards({
                 {note?.(plan)}
               </Box>
               <Features plan={plan} emails={emails} />
-            </Box>
+            </PlanCard>
           );
         })}
       </Box>
