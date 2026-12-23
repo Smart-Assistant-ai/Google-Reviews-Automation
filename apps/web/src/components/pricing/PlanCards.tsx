@@ -15,7 +15,7 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { plural } from '../format';
-import { planAdds, previousPlan } from './catalog';
+import { planAdds, planFacts, previousPlan, type ShownPlan } from './catalog';
 import SoonTag from './SoonTag';
 
 // The total for the locations chosen, with what paying yearly would cost or saves.
@@ -64,16 +64,7 @@ function Price({
 }
 
 // The two limits people compare plans by, side by side.
-function Facts({ plan, interval }: { plan: SelfServePlan; interval: BillingInterval }) {
-  const extra = PLANS[plan].rates?.[interval].extra ?? 0;
-  const { users } = PLANS[plan];
-  const facts = [
-    { value: users === 1 ? '1' : `Up to ${users}`, label: users === 1 ? 'User' : 'Users' },
-    {
-      value: `+${dollars(extra)}/${interval === 'year' ? 'yr' : 'mo'}`,
-      label: 'Each extra location',
-    },
-  ];
+function Facts({ plan, interval }: { plan: ShownPlan; interval: BillingInterval }) {
   return (
     <Box
       sx={(theme) => ({
@@ -86,7 +77,7 @@ function Facts({ plan, interval }: { plan: SelfServePlan; interval: BillingInter
         bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.12 : 0.06),
       })}
     >
-      {facts.map((fact) => (
+      {planFacts(plan, interval).map((fact) => (
         <Box key={fact.label}>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>
             {fact.value}

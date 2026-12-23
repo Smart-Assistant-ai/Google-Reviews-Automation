@@ -1,4 +1,10 @@
-import { PLANS, type PlanFeature, type PlanId } from '@replypilot/shared';
+import {
+  dollars,
+  PLANS,
+  type BillingInterval,
+  type PlanFeature,
+  type PlanId,
+} from '@replypilot/shared';
 
 // What each plan includes, boiled down from the Plans tab of the "Reply Pilot Updated Product
 // Sheet" to the few things people choose a plan by. One line may stand for several rows of the
@@ -70,6 +76,27 @@ export function usersLine(plan: PlanId): string {
   const { users } = PLANS[plan];
   if (users === null) return plan === 'early' ? 'No limit on users' : 'Users to fit your team';
   return users === 1 ? '1 user' : `Up to ${users} users`;
+}
+
+// The two limits people compare plans by. A plan agreed by email has no published price for a
+// location, so it says so rather than showing a number.
+export function planFacts(
+  plan: ShownPlan,
+  interval: BillingInterval,
+): { value: string; label: string }[] {
+  const { users, rates } = PLANS[plan];
+  return [
+    {
+      value: users === null ? 'No limit' : users === 1 ? '1' : `Up to ${users}`,
+      label: users === 1 ? 'User' : 'Users',
+    },
+    {
+      value: rates
+        ? `+${dollars(rates[interval].extra)}/${interval === 'year' ? 'yr' : 'mo'}`
+        : 'Custom',
+      label: 'Each extra location',
+    },
+  ];
 }
 
 // Everything a workspace has today on its plan, the smaller plans' features included. The early

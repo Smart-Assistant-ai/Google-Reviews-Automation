@@ -1,6 +1,14 @@
 import { PLANS } from '@replypilot/shared';
 import { describe, expect, it } from 'vitest';
-import { FEATURES, planAdds, planIncludes, previousPlan, SHOWN_PLANS, usersLine } from './catalog';
+import {
+  FEATURES,
+  planAdds,
+  planFacts,
+  planIncludes,
+  previousPlan,
+  SHOWN_PLANS,
+  usersLine,
+} from './catalog';
 
 const texts = (lines: { text: string }[]) => lines.map((line) => line.text);
 
@@ -102,6 +110,26 @@ describe('usersLine', () => {
       'Up to 10 users',
       'Up to 25 users',
       'Users to fit your team',
+    ]);
+  });
+});
+
+describe('planFacts', () => {
+  it('gives the user limit and the price of an extra location', () => {
+    expect(planFacts('basic', 'month')).toEqual([
+      { value: '1', label: 'User' },
+      { value: '+$9.95/mo', label: 'Each extra location' },
+    ]);
+    expect(planFacts('premium', 'year')).toEqual([
+      { value: 'Up to 25', label: 'Users' },
+      { value: '+$249.50/yr', label: 'Each extra location' },
+    ]);
+  });
+
+  it('gives no made-up numbers for a plan agreed by email', () => {
+    expect(planFacts('enterprise', 'month')).toEqual([
+      { value: 'No limit', label: 'Users' },
+      { value: 'Custom', label: 'Each extra location' },
     ]);
   });
 });
