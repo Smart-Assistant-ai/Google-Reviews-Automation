@@ -48,7 +48,8 @@ function Price({
   );
   return (
     <Box>
-      <Stack direction="row" alignItems="baseline" spacing={0.5}>
+      {/* A total for many locations is long, so "/month" may drop under it in a narrow card. */}
+      <Stack direction="row" alignItems="baseline" useFlexGap flexWrap="wrap" columnGap={0.5}>
         <Amount>{dollars(planCost(plan, locations, interval) ?? 0)}</Amount>
         <Typography color="text.secondary">/{interval}</Typography>
       </Stack>
