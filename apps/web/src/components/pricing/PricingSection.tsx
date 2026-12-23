@@ -1,15 +1,14 @@
 import { PRICING, type BillingInterval } from '@replypilot/shared';
-import { Box, Stack, Typography } from '@mui/material';
+import { Stack, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useAuthConfig } from '../../api/hooks';
 import Reveal from '../landing/Reveal';
 import SectionHeading from '../landing/SectionHeading';
-import EnterpriseBar from './EnterpriseBar';
 import PlanCards from './PlanCards';
 import { IntervalSwitch, LocationStepper } from './PricingControls';
 
-// The plans for visitors: monthly or yearly, a location count, the priced plans, and the one
-// agreed by email under them.
+// The plans for visitors: monthly or yearly, a location count, and a card for each
+// plan.
 export default function PricingSection({ level = 'h2' }: { level?: 'h1' | 'h2' }) {
   const emails = useAuthConfig().data?.emails === true;
   const [period, setPeriod] = useState<BillingInterval>('month');
@@ -36,9 +35,6 @@ export default function PricingSection({ level = 'h2' }: { level?: 'h1' | 'h2' }
         <LocationStepper value={locations} onChange={setLocations} />
       </Stack>
       <PlanCards interval={period} locations={locations} emails={emails} />
-      <Box sx={{ mt: { xs: 2, lg: 2.5 } }}>
-        <EnterpriseBar />
-      </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 3, textAlign: 'center' }}>
         Prices in US dollars. Add or remove a location any time, prorated to the day.
       </Typography>

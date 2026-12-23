@@ -15,8 +15,21 @@ import { alpha } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { plural } from '../format';
-import { planAdds, planFacts, previousPlan, type ShownPlan } from './catalog';
+import { planAdds, planFacts, previousPlan, salesLink, type ShownPlan } from './catalog';
 import SoonTag from './SoonTag';
+
+// The large figure at the top of a card.
+function Amount({ children }: { children: ReactNode }) {
+  return (
+    <Typography
+      component="p"
+      variant="h3"
+      sx={{ fontSize: '2.75rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.035em' }}
+    >
+      {children}
+    </Typography>
+  );
+}
 
 // The total for the locations chosen, with what paying yearly would cost or saves.
 function Price({
@@ -36,13 +49,7 @@ function Price({
   return (
     <Box>
       <Stack direction="row" alignItems="baseline" spacing={0.5}>
-        <Typography
-          component="p"
-          variant="h3"
-          sx={{ fontSize: '2.75rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.035em' }}
-        >
-          {dollars(planCost(plan, locations, interval) ?? 0)}
-        </Typography>
+        <Amount>{dollars(planCost(plan, locations, interval) ?? 0)}</Amount>
         <Typography color="text.secondary">/{interval}</Typography>
       </Stack>
       {locations > 1 && (
@@ -91,7 +98,7 @@ function Facts({ plan, interval }: { plan: ShownPlan; interval: BillingInterval 
   );
 }
 
-function Features({ plan, emails }: { plan: SelfServePlan; emails: boolean }) {
+function Features({ plan, emails }: { plan: ShownPlan; emails: boolean }) {
   const before = previousPlan(plan);
   return (
     <Box>
@@ -204,8 +211,28 @@ function PlanCard({
   );
 }
 
-// The priced plans side by side. `action` gives each card its button, and `badge` a label by its
-// name: on the public pages every plan starts a trial and the popular plan is marked.
+// The plan agreed by email, laid out like the priced ones. It isn't sold through Stripe, so it has no
+// price to show, and its button writes to sales instead of starting a trial or a checkout.
+function EnterpriseCard({ interval, emails }: { interval: BillingInterval; emails: boolean }) {
+  return (
+    <PlanCard plan="enterprise">
+      <Box>
+        <Amount>Custom</Amount>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          A price agreed with you
+        </Typography>
+      </Box>
+      <Facts plan="enterprise" interval={interval} />
+      <Button fullWidth size="large" variant="outlined" href={salesLink('enterprise')}>
+        Contact us
+      </Button>
+      <Features plan="enterprise" emails={emails} />
+    </PlanCard>
+  );
+}
+
+// Every plan side by side, Enterprise last. `action` gives each priced card its button, and `badge`
+// a label by its name: on the public pages every one starts a trial and the popular plan is marked.
 export default function PlanCards({
   interval,
   locations,
@@ -226,7 +253,7 @@ export default function PlanCards({
 }) {
   return (
     // Sized by the space there is rather than by the screen, as Settings is narrower than the
-    // public pages. Where only two fit a row, the last plan fills a row of its own.
+    // public pages: one, two or all four to a row, so no plan is left alone on the last one.
     <Box sx={{ containerType: 'inline-size' }}>
       <Box
         sx={{
@@ -234,11 +261,9 @@ export default function PlanCards({
           gap: { xs: 2, lg: 2.5 },
           '@container (min-width: 560px)': {
             gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            '& > :last-child': { gridColumn: '1 / -1' },
           },
-          '@container (min-width: 820px)': {
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            '& > :last-child': { gridColumn: 'auto' },
+          '@container (min-width: 1040px)': {
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           },
         }}
       >
@@ -257,6 +282,7 @@ export default function PlanCards({
             </PlanCard>
           );
         })}
+        <EnterpriseCard interval={interval} emails={emails} />
       </Box>
     </Box>
   );

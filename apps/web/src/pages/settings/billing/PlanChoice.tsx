@@ -12,7 +12,6 @@ import { useState } from 'react';
 import { useAuthConfig } from '../../../api/hooks';
 import { plural } from '../../../components/format';
 import { SectionTitle } from '../../../components/Page';
-import EnterpriseBar from '../../../components/pricing/EnterpriseBar';
 import PlanCards from '../../../components/pricing/PlanCards';
 import { IntervalSwitch } from '../../../components/pricing/PricingControls';
 
@@ -20,7 +19,7 @@ const yearly = (interval: BillingInterval) => (interval === 'year' ? 'yearly' : 
 
 // The plans to choose from, priced for the workspace's own locations. Without a live plan a choice
 // opens Stripe's checkout; with one, it asks to switch. A plan with fewer places than the people
-// already in the workspace can't be chosen until some are removed.
+// already in the workspace can't be chosen until some are removed. Enterprise is asked for by email.
 export default function PlanChoice({
   billing,
   busy,
@@ -115,7 +114,6 @@ export default function PlanChoice({
         action={action}
         note={note}
       />
-      <EnterpriseBar />
       {!live && (
         <Typography variant="caption" color="text.secondary">
           You pay on Stripe&apos;s secure page, which stays open for {CHECKOUT_OPEN_MINUTES}{' '}
