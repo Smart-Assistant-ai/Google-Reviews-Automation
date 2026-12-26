@@ -9,6 +9,7 @@ import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
 import DevOutbox from './pages/DevOutbox';
 import ForgotPassword from './pages/ForgotPassword';
+import GuidePage from './pages/guide/GuidePage';
 import Inbox from './pages/Inbox';
 import Landing from './pages/Landing';
 import MockGoogle from './pages/MockGoogle';
@@ -33,10 +34,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 // isn't part of what every visitor downloads.
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
-// The guide is its own file too, as it is mostly words and pictures that few visits need.
-const GuidePage = lazy(() => import('./pages/guide/GuidePage'));
-
-// So is the manual, which is mostly words and pictures.
+// The manual is its own file too, as it is mostly words and pictures that few visits need.
 const ManualPage = lazy(() => import('./pages/manual/ManualPage'));
 
 // Anyone else is sent home, exactly as for an address that doesn't exist. The API also refuses them.
@@ -146,14 +144,7 @@ export default function App() {
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/settings" element={<Settings />} />
-        <Route
-          path="/guide"
-          element={
-            <Suspense fallback={<FullPageLoader />}>
-              <GuidePage />
-            </Suspense>
-          }
-        />
+        <Route path="/guide" element={<GuidePage />} />
         <Route
           path="/admin"
           element={
