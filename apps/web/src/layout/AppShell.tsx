@@ -252,12 +252,12 @@ export default function AppShell() {
     !workspace && !!session?.user.superAdmin && location.pathname.startsWith('/admin');
   if (!workspace && !adminOnly) return <Navigate to="/no-workspace" replace />;
   const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
-  // Settings and Admin work before anything is connected, so they never send you to onboarding.
-  // Nor does support access: connecting Google is the customer's step, and onboarding has no way
+  // Settings, the guide and Admin work before anything is connected, so they never send you to
+  // onboarding. The guide is most use then, to someone who has just signed up. Nor does support access: connecting Google is the customer's step, and onboarding has no way
   // back to Admin.
   const noOnboarding =
     !!workspace?.support ||
-    ['/settings', '/admin'].some((path) => location.pathname.startsWith(path));
+    ['/settings', '/guide', '/admin'].some((path) => location.pathname.startsWith(path));
   const items = !workspace ? [ADMIN_ITEM] : session?.user.superAdmin ? [...NAV, ADMIN_ITEM] : NAV;
   // An admin with nothing connected yet goes to onboarding. Until that's known, the inbox or
   // dashboard would show for a moment and then vanish, so nothing shows.
