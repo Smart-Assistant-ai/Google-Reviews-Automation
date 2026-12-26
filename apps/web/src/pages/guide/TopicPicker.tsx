@@ -2,8 +2,8 @@ import { Box, MenuItem, TextField } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { TOPICS } from './topics';
 
-// On phones and tablets there is no room for a list beside the guide, so the topics are a menu
-// that stays at the top while it scrolls.
+// Phones and tablets are too narrow for a list beside the guide, so the topics are a menu that
+// stays at the top while it scrolls.
 export default function TopicPicker({ active }: { active: string | null }) {
   const navigate = useNavigate();
   return (
