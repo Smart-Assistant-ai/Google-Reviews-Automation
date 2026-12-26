@@ -18,8 +18,8 @@ export default function Teamwork() {
     <>
       <Text>
         Invite people in <Go to="/settings?tab=team">Settings → Team</Go>, and choose what each one
-        can see. The owner and admins can do this. {standard.name} has room for {standard.users}{' '}
-        users and {premium.name} for {premium.users}, you included.
+        can see. The owner and admins can do this. {standard.name} is for up to {standard.users}{' '}
+        users and {premium.name} for up to {premium.users}, you included.
       </Text>
       <Steps
         items={[
