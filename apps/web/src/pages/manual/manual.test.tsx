@@ -56,6 +56,19 @@ describe('manual topics', () => {
     for (const picture of pictures) expect(picture[1]!.length).toBeGreaterThan(15);
   });
 
+  it('links each question to its own answer', () => {
+    const page = panel('help');
+    const questions = [...page.matchAll(/<div[^>]*aria-expanded="[^"]*"[^>]*>/g)].map((m) => m[0]);
+    expect(questions.length).toBeGreaterThan(8);
+    const answers = questions.map((question) => {
+      const id = / id="([^"]+)"/.exec(question)?.[1];
+      const answer = / aria-controls="([^"]+)"/.exec(question)?.[1];
+      expect(page).toContain(`aria-labelledby="${id}" id="${answer}"`);
+      return answer;
+    });
+    expect(new Set(answers).size).toBe(questions.length);
+  });
+
   it('quotes the prices and trial length the app uses', () => {
     const billing = words(panel('billing'));
     expect(billing).toContain(`${PRICING.trialDays} days free`);
