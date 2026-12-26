@@ -30,7 +30,7 @@ export default function GetStarted() {
           {
             icon: <AutoAwesomeRoundedIcon />,
             title: 'Replies in your voice',
-            body: "A draft for each recent review, in the customer's language.",
+            body: 'A draft for each recent review, in the tone you choose.',
           },
           {
             icon: <VerifiedUserRoundedIcon />,
