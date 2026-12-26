@@ -2,6 +2,7 @@ import { Kbd } from '../../../components/ShortcutsDialog';
 import Bullets from '../Bullets';
 import Figure from '../Figure';
 import inbox from '../images/inbox.webp';
+import rewrite from '../images/rewrite.webp';
 import LookupTable from '../LookupTable';
 import Steps from '../Steps';
 import { Go, Subtitle, Text } from '../Text';
@@ -11,6 +12,13 @@ const INBOX = {
   width: 1920,
   height: 1140,
   alt: 'The Inbox, with six numbered parts explained below',
+};
+
+const REWRITE = {
+  src: rewrite,
+  width: 960,
+  height: 740,
+  alt: 'The Rewrite menu open on a draft',
 };
 
 export default function InboxReplies() {
@@ -48,6 +56,7 @@ export default function InboxReplies() {
           </>,
         ]}
       />
+      <Figure picture={REWRITE} />
       <Subtitle>What happens after you post</Subtitle>
       <Text>Google checks every reply before showing it, usually within a few minutes.</Text>
       <LookupTable
