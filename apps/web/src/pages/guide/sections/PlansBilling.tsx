@@ -7,6 +7,8 @@ import {
   type Plan,
 } from '@replypilot/shared';
 import { SHOWN_PLANS, usersLine } from '../../../components/pricing/catalog';
+import Figure from '../Figure';
+import billing from '../images/billing.webp';
 import LookupTable from '../LookupTable';
 import Steps from '../Steps';
 import { Go, Subtitle, Text } from '../Text';
@@ -14,6 +16,13 @@ import { Go, Subtitle, Text } from '../Text';
 const plans = SHOWN_PLANS.map((id) => PLANS[id]);
 const price = (cents: number | undefined) => (cents === undefined ? 'Contact us' : dollars(cents));
 const has = (test: (plan: Plan) => boolean) => plans.map((plan) => (test(plan) ? 'Yes' : 'No'));
+
+const BILLING = {
+  src: billing,
+  width: 1920,
+  height: 1140,
+  alt: 'The Billing page during the free trial, priced for three locations',
+};
 
 export default function PlansBilling() {
   return (
@@ -56,6 +65,7 @@ export default function PlansBilling() {
           </>,
         ]}
       />
+      <Figure picture={BILLING} />
       <Text>
         Choose during the trial and nothing is charged until the trial ends. The one exception is
         its last two days, when a plan starts and is charged at once. The Billing page shows the
