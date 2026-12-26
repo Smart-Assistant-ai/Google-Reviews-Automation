@@ -231,6 +231,19 @@ pnpm super-admin you@company.com
 
 They see Admin after reloading the app. `pnpm super-admin --list` shows who has it, and `pnpm super-admin --remove you@company.com` takes it away on their next request, including any customer's workspace they have open. Both are recorded in the audit log, with no workspace, so customers never see them. Plain SQL works too: `UPDATE users SET is_super_admin = true WHERE email = 'you@company.com';`
 
+## The user guide
+
+Every signed-in person has a **User guide** tab at `/guide` with two cards: the demo video and the user manual.
+
+- **The manual** is a page of its own at `/manual`. It needs no login, so its link can be sent to anyone, and each topic has its own address, such as `/manual#billing`. Its text and pictures are in `apps/web/src/pages/manual`. Prices and the trial length come from the app's own settings, so they are never out of date.
+- **The video and the PDF** are files on Google Drive. Their links, and the video's length, are in `apps/web/src/pages/guide/links.ts`.
+
+For the two Drive files:
+
+- **Share both files with "Anyone with the link" as Viewer.** Otherwise customers see Google's sign-in page instead of the video.
+- To replace one, upload the new file over the old one in Drive with **Manage versions**. The link stays the same, so there is nothing to deploy.
+- If the server's Nginx file sends a `Content-Security-Policy` header, it needs `frame-src https://drive.google.com`, as in `deploy/nginx-site.conf`. Without it the video is an empty box.
+
 ## Day-to-day
 
 | Task                                       | Command                                                                                                                                                     |

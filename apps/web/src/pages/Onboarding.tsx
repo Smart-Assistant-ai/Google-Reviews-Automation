@@ -1,5 +1,6 @@
 import { hasAtLeast } from '@replypilot/shared';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import {
   Alert,
   Box,
@@ -211,6 +212,16 @@ export default function Onboarding() {
             )}
           </CardContent>
         </Card>
+        {/* Signing up lands here, before the menu with the guide in it is ever seen. */}
+        <Stack direction="row" spacing={1} justifyContent="center" sx={{ mt: 3 }}>
+          <MenuBookRoundedIcon fontSize="small" color="primary" />
+          <Typography variant="body2" color="text.secondary">
+            New here?{' '}
+            <Link component={RouterLink} to="/guide" sx={{ fontWeight: 600 }}>
+              Watch the short tour or read the user guide
+            </Link>
+          </Typography>
+        </Stack>
       </Container>
     </Box>
   );
