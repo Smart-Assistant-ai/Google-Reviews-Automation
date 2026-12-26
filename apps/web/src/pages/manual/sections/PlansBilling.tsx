@@ -83,9 +83,9 @@ export default function PlansBilling() {
         />
         <Picture picture={BILLING} />
         <Note kind="careful" title="When you're charged:">
-          choose during the trial and nothing is charged until it ends. The one exception is its
-          last two days, when a plan starts and is charged at once. The Billing page shows the exact
-          cut-off.
+          choose during the trial and nothing is charged until it ends. The one exception is right
+          at the end of the trial, when a plan starts and is charged at once. The Billing page shows
+          the exact date and time to choose by.
         </Note>
       </Part>
       <Part title="After you subscribe">
