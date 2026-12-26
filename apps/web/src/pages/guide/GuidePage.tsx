@@ -3,14 +3,14 @@ import { Box, Button, Stack, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import Page from '../../components/Page';
 import { useActiveSection } from '../../components/useActiveSection';
-import Contents from './Contents';
+import Contents from '../manual/Contents';
 import { GUIDE_PDF_URL } from './links';
-import Section from './Section';
+import Section from '../manual/Section';
 import SetupPrompt from './SetupPrompt';
-import TopicPicker from './TopicPicker';
-import { TOPICS } from './topics';
+import TopicPicker from '../manual/TopicPicker';
+import { TOPICS } from '../manual/topics';
 import TourCard from './TourCard';
-import { useTopicScroll } from './useTopicScroll';
+import { useTopicScroll } from '../manual/useTopicScroll';
 
 const TOPIC_IDS = TOPICS.map((topic) => topic.id);
 
