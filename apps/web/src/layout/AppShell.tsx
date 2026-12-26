@@ -3,6 +3,7 @@ import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSetting
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
@@ -53,6 +54,7 @@ const NAV: NavItem[] = [
   { to: '/inbox', label: 'Inbox', icon: <InboxRoundedIcon />, showCount: true },
   { to: '/dashboard', label: 'Dashboard', icon: <InsightsRoundedIcon /> },
   { to: '/settings', label: 'Settings', icon: <TuneRoundedIcon /> },
+  { to: '/guide', label: 'User guide', icon: <MenuBookRoundedIcon /> },
 ];
 // Only ReplyPilot's own staff ever see this item. Nobody else's session mentions it.
 const ADMIN_ITEM: NavItem = {
