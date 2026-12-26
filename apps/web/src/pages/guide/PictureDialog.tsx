@@ -1,8 +1,9 @@
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { Box, Dialog, IconButton } from '@mui/material';
-import type { Picture } from './picture';
+import { lifeSize, type Picture } from './picture';
 
-// A screenshot as large as the screen allows, for reading its small print.
+// A screenshot as large as the screen allows, for reading its small print. A phone is too narrow
+// for that, so there it is shown at its real size and moved around with a finger.
 export default function PictureDialog({
   picture,
   open,
@@ -36,17 +37,19 @@ export default function PictureDialog({
       >
         <CloseRoundedIcon fontSize="small" />
       </IconButton>
-      <Box
-        component="img"
-        src={picture.src}
-        alt={picture.alt}
-        sx={{
-          display: 'block',
-          maxWidth: '100%',
-          maxHeight: { xs: 'calc(100dvh - 16px)', md: 'calc(100dvh - 64px)' },
-          objectFit: 'contain',
-        }}
-      />
+      <Box sx={{ overflow: 'auto', maxHeight: { xs: 'calc(100dvh - 16px)', md: 'none' } }}>
+        <Box
+          component="img"
+          src={picture.src}
+          alt={picture.alt}
+          sx={{
+            display: 'block',
+            width: { xs: lifeSize(picture), md: 'auto' },
+            maxWidth: { md: '100%' },
+            maxHeight: { md: 'calc(100dvh - 64px)' },
+          }}
+        />
+      </Box>
     </Dialog>
   );
 }
