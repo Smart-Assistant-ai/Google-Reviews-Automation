@@ -1,9 +1,12 @@
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 // Questions or problems to scan down, each opened with a click for its answer.
 export default function Questions({ items }: { items: { q: string; a: ReactNode }[] }) {
+  // Names each question and its answer, so a screen reader can tell which belongs to which. A page
+  // can have more than one list.
+  const list = useId();
   return (
     <Box
       sx={{
@@ -14,7 +17,7 @@ export default function Questions({ items }: { items: { q: string; a: ReactNode 
         gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
       }}
     >
-      {items.map(({ q, a }) => (
+      {items.map(({ q, a }, i) => (
         <Accordion
           key={q}
           disableGutters
@@ -27,7 +30,12 @@ export default function Questions({ items }: { items: { q: string; a: ReactNode 
             '&.Mui-expanded': { borderColor: 'primary.main' },
           }}
         >
-          <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} sx={{ px: 2 }}>
+          <AccordionSummary
+            id={`${list}-question-${i}`}
+            aria-controls={`${list}-answer-${i}`}
+            expandIcon={<ExpandMoreRoundedIcon />}
+            sx={{ px: 2 }}
+          >
             <Typography component="span" sx={{ fontWeight: 600 }}>
               {q}
             </Typography>
