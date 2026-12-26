@@ -1,62 +1,65 @@
-import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
-import { Box, Button, Stack, useMediaQuery } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { APP_NAME } from '@replypilot/shared';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import { Box, Button } from '@mui/material';
+import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import Page from '../../components/Page';
-import { useActiveSection } from '../../components/useActiveSection';
-import Contents from '../manual/Contents';
-import { GUIDE_PDF_URL } from './links';
-import Section from '../manual/Section';
+import DemoCover from './DemoCover';
+import GuideCard, { COVERS_CARD } from './GuideCard';
+import { TOUR_VIDEO } from './links';
+import ManualCover from './ManualCover';
 import SetupPrompt from './SetupPrompt';
-import TopicPicker from '../manual/TopicPicker';
-import { TOPICS } from '../manual/topics';
-import TourCard from './TourCard';
-import { useTopicScroll } from '../manual/useTopicScroll';
+import VideoDialog from './VideoDialog';
 
-const TOPIC_IDS = TOPICS.map((topic) => topic.id);
-
+// Two ways to learn the app: watch it, or read about it.
 export default function GuidePage() {
-  const theme = useTheme();
-  const wide = useMediaQuery(theme.breakpoints.up('lg'));
-  const active = useActiveSection(TOPIC_IDS, true);
-  useTopicScroll();
-
+  const [watching, setWatching] = useState(false);
   return (
-    <Page
-      title="User guide"
-      subtitle="Watch the short tour, or look up any step below."
-      actions={
-        <Button
-          variant="outlined"
-          size="small"
-          href={GUIDE_PDF_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          startIcon={<PictureAsPdfOutlinedIcon />}
-        >
-          Open as PDF
-        </Button>
-      }
-    >
+    <Page title="User guide" subtitle={`Two ways to learn ${APP_NAME}.`}>
       <SetupPrompt />
-      <TourCard />
       <Box
         sx={{
-          mt: { xs: 2, lg: 5 },
-          display: { lg: 'grid' },
-          gridTemplateColumns: 'minmax(0, 1fr) 240px',
-          gap: 6,
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' },
         }}
       >
-        {!wide && <TopicPicker active={active} />}
-        <Stack spacing={6} sx={{ mt: { xs: 3, lg: 0 }, maxWidth: 760 }}>
-          {TOPICS.map(({ id, title, Body }) => (
-            <Section key={id} id={id} title={title}>
-              <Body />
-            </Section>
-          ))}
-        </Stack>
-        {wide && <Contents active={active} />}
+        <GuideCard
+          cover={<DemoCover />}
+          title="Watch the demo"
+          body={`See the whole app in ${TOUR_VIDEO.minutes} minutes, from connecting Google to posting your first reply.`}
+          action={
+            <Button
+              variant="contained"
+              startIcon={<PlayArrowRoundedIcon />}
+              onClick={() => setWatching(true)}
+              {...COVERS_CARD}
+            >
+              Watch demo
+            </Button>
+          }
+        />
+        <GuideCard
+          cover={<ManualCover />}
+          title="User manual"
+          body="Step-by-step help with pictures for every part of the app, and quick fixes when something is wrong."
+          action={
+            <Button
+              variant="contained"
+              endIcon={<OpenInNewRoundedIcon />}
+              component={RouterLink}
+              to="/manual"
+              // Beside the app, so the steps can be followed while they are read.
+              target="_blank"
+              {...COVERS_CARD}
+            >
+              Open user manual
+            </Button>
+          }
+        />
       </Box>
+      <VideoDialog open={watching} onClose={() => setWatching(false)} />
     </Page>
   );
 }
