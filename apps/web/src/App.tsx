@@ -33,6 +33,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
 // isn't part of what every visitor downloads.
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 
+// The guide is its own file too, as it is mostly words and pictures that few visits need.
+const GuidePage = lazy(() => import('./pages/guide/GuidePage'));
+
 // Anyone else is sent home, exactly as for an address that doesn't exist. The API also refuses them.
 function RequireSuperAdmin({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -132,6 +135,14 @@ export default function App() {
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/settings" element={<Settings />} />
+        <Route
+          path="/guide"
+          element={
+            <Suspense fallback={<FullPageLoader />}>
+              <GuidePage />
+            </Suspense>
+          }
+        />
         <Route
           path="/admin"
           element={
