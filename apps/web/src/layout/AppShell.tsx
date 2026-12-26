@@ -253,7 +253,8 @@ export default function AppShell() {
   if (!workspace && !adminOnly) return <Navigate to="/no-workspace" replace />;
   const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
   // Settings, the guide and Admin work before anything is connected, so they never send you to
-  // onboarding. The guide is most use then, to someone who has just signed up. Nor does support access: connecting Google is the customer's step, and onboarding has no way
+  // onboarding. The guide is most use then, to someone who has just signed up.
+  // Nor does support access: connecting Google is the customer's step, and onboarding has no way
   // back to Admin.
   const noOnboarding =
     !!workspace?.support ||
