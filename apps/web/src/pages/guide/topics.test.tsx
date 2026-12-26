@@ -1,6 +1,6 @@
 import { dollars, PLANS, PRICING, SELF_SERVE_PLANS } from '@replypilot/shared';
 import { renderToString } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { StaticRouter } from 'react-router-dom/server';
 import { describe, expect, it } from 'vitest';
 import settings from '../Settings.tsx?raw';
 import Contents from './Contents';
@@ -9,9 +9,9 @@ import { TOPICS } from './topics';
 const html = (id: string) => {
   const { Body } = TOPICS.find((topic) => topic.id === id)!;
   return renderToString(
-    <MemoryRouter>
+    <StaticRouter location="/guide">
       <Body />
-    </MemoryRouter>,
+    </StaticRouter>,
   );
 };
 const words = (markup: string) =>
@@ -71,9 +71,9 @@ describe('guide topics', () => {
 describe('guide contents', () => {
   const contents = (active: string | null) =>
     renderToString(
-      <MemoryRouter initialEntries={['/guide']}>
+      <StaticRouter location="/guide">
         <Contents active={active} />
-      </MemoryRouter>,
+      </StaticRouter>,
     );
 
   it('lists every topic', () => {
