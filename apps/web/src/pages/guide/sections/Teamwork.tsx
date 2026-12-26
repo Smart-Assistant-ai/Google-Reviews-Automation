@@ -1,7 +1,16 @@
 import { PLANS, plansWith } from '@replypilot/shared';
+import Figure from '../Figure';
+import invite from '../images/invite.webp';
 import LookupTable from '../LookupTable';
 import Steps from '../Steps';
 import { Go, Subtitle, Text } from '../Text';
+
+const INVITE = {
+  src: invite,
+  width: 748,
+  height: 760,
+  alt: 'Inviting a member to one location',
+};
 
 export default function Teamwork() {
   const { standard, premium } = PLANS;
@@ -29,6 +38,7 @@ export default function Teamwork() {
           </>,
         ]}
       />
+      <Figure picture={INVITE} />
       <LookupTable
         label="What each role can do"
         head={['Role', 'What they can do']}
