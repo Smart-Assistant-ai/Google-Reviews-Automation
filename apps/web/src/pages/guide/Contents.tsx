@@ -6,7 +6,11 @@ import { TOPICS } from './topics';
 // read.
 export default function Contents({ active }: { active: string | null }) {
   return (
-    <Box component="nav" aria-labelledby="guide-contents" sx={{ position: 'sticky', top: 24 }}>
+    <Box
+      component="nav"
+      aria-labelledby="guide-contents"
+      sx={{ position: 'sticky', top: 24, alignSelf: 'start' }}
+    >
       <Typography
         id="guide-contents"
         variant="overline"
