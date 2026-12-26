@@ -12,6 +12,7 @@ export const TOUR_VIDEO = {
   // The same video on its own page, for a browser or network that blocks the player.
   url: `${driveFile(VIDEO_ID)}/view`,
   minutes: 5,
+  length: '4:38',
 };
 
 export const GUIDE_PDF_URL = `${driveFile(PDF_ID)}/view`;
