@@ -38,7 +38,8 @@ export default function InboxReplies() {
         <strong>
           Every review lands in your <Go to="/inbox">Inbox</Go>,
         </strong>{' '}
-        and each recent one already has a draft in the customer&apos;s own language.
+        and each recent one already has a draft. It&apos;s in the customer&apos;s language, unless
+        your <Go to="/settings?tab=voice">reply voice</Go> is set to always use English.
       </Lead>
       <Picture picture={INBOX} />
       <PictureKey
