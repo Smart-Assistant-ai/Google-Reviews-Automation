@@ -1,5 +1,14 @@
+import Figure from '../Figure';
+import locations from '../images/locations.webp';
 import LookupTable from '../LookupTable';
 import { Go, Subtitle, Text } from '../Text';
+
+const LOCATIONS = {
+  src: locations,
+  width: 880,
+  height: 800,
+  alt: 'Choosing the locations to look after',
+};
 
 export default function GoogleLocations() {
   return (
@@ -13,6 +22,7 @@ export default function GoogleLocations() {
         Then tick the locations to look after, or click <strong>Choose all</strong>, and click{' '}
         <strong>Manage these locations</strong>. Your price follows the number you choose.
       </Text>
+      <Figure picture={LOCATIONS} />
       <Subtitle>Change it later</Subtitle>
       <Text>
         Open <Go to="/settings?tab=google">Settings → Google &amp; locations</Go>. The owner and
