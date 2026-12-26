@@ -1,9 +1,18 @@
 import { PLANS, plansWith } from '@replypilot/shared';
-import Figure from '../Figure';
+import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import MailRoundedIcon from '@mui/icons-material/MailRounded';
+import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
+import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
+import WorkspacePremiumRoundedIcon from '@mui/icons-material/WorkspacePremiumRounded';
 import invite from '../images/invite.webp';
-import LookupTable from '../LookupTable';
-import Steps from '../Steps';
-import { Go, Subtitle, Text } from '../Text';
+import InfoCards from '../parts/InfoCards';
+import Lead from '../parts/Lead';
+import Part from '../parts/Part';
+import Picture from '../parts/Picture';
+import Split from '../parts/Split';
+import StepList from '../parts/StepList';
+import Go from '../parts/Go';
 
 const INVITE = {
   src: invite,
@@ -16,60 +25,94 @@ export default function Teamwork() {
   const { standard, premium } = PLANS;
   return (
     <>
-      <Text>
-        Invite people in <Go to="/settings?tab=team">Settings → Team</Go>, and choose what each one
-        can see. The owner and admins can do this. {standard.name} is for up to {standard.users}{' '}
-        users and {premium.name} for up to {premium.users}, you included.
-      </Text>
-      <Steps
-        items={[
-          <>
-            Click <strong>Invite someone</strong> and enter their email.
-          </>,
-          <>
-            Choose a role, <strong>Admin</strong> or <strong>Member</strong>.
-          </>,
-          <>
-            For a member, choose <strong>All locations</strong> or{' '}
-            <strong>Only the ones I choose</strong>.
-          </>,
-          <>
-            Click <strong>Send invitation</strong>. The link in their email works for 7 days.
-          </>,
-        ]}
-      />
-      <Figure picture={INVITE} />
-      <LookupTable
-        label="What each role can do"
-        head={['Role', 'What they can do']}
-        rows={[
-          [
-            'Member',
-            'Read reviews, and draft, post, edit and delete replies for their own locations',
-          ],
-          [
-            'Admin',
-            'Everything a member can, for every location, plus Google accounts, the shared reply voice and the team',
-          ],
-          ['Owner', 'Everything, plus billing, handing over ownership and deleting the workspace'],
-        ]}
-      />
-      <Text>
-        Waiting invitations are listed under <strong>Invitations</strong>, where you can{' '}
-        <strong>Send again</strong> or <strong>Revoke</strong> them. Use{' '}
-        <strong>Change access</strong> to change someone&apos;s role or locations.
-      </Text>
-      <Subtitle>Who did what</Subtitle>
-      <Text>
-        <Go to="/settings?tab=activity">Settings → Activity</Go> lists replies, voice changes,
-        invitations and Google changes, with the person and the time. It comes with the{' '}
-        {plansWith('activityLog')}.
-      </Text>
-      <Subtitle>More than one business</Subtitle>
-      <Text>
-        Click your business name at the top left to switch workspace or add a new one. Each has its
-        own locations, team and plan.
-      </Text>
+      <Lead>
+        <strong>Share the work, and choose what each person can see.</strong> {standard.name} is for
+        up to {standard.users} users and {premium.name} for up to {premium.users}, you included.
+      </Lead>
+      <Split picture={<Picture picture={INVITE} />}>
+        <StepList
+          steps={[
+            {
+              title: (
+                <>
+                  Open <Go to="/settings?tab=team">Settings → Team</Go>
+                </>
+              ),
+              body: 'The owner and admins can do this.',
+            },
+            { title: 'Click Invite someone', body: 'Enter their email.' },
+            { title: 'Choose a role', body: 'Admin or Member. See what each can do below.' },
+            {
+              title: 'Choose their locations',
+              body: (
+                <>
+                  For a member, <strong>All locations</strong> or{' '}
+                  <strong>Only the ones I choose</strong>.
+                </>
+              ),
+            },
+            {
+              title: 'Click Send invitation',
+              body: 'The link in their email works for 7 days.',
+            },
+          ]}
+        />
+      </Split>
+      <Part title="What each role can do">
+        <InfoCards
+          columns={3}
+          cards={[
+            {
+              icon: <PersonRoundedIcon />,
+              title: 'Member',
+              body: 'Reads reviews, and drafts, posts, edits and deletes replies, for their own locations.',
+            },
+            {
+              icon: <AdminPanelSettingsRoundedIcon />,
+              title: 'Admin',
+              body: 'Everything a member can, for every location, plus Google accounts, the shared reply voice and the team.',
+            },
+            {
+              icon: <WorkspacePremiumRoundedIcon />,
+              title: 'Owner',
+              body: 'Everything, plus billing, handing over ownership and deleting the workspace.',
+            },
+          ]}
+        />
+      </Part>
+      <Part title="Look after your team">
+        <InfoCards
+          columns={3}
+          cards={[
+            {
+              icon: <MailRoundedIcon />,
+              title: 'Invitations and access',
+              body: (
+                <>
+                  <strong>Send again</strong> or <strong>Revoke</strong> a waiting invitation. Use{' '}
+                  <strong>Change access</strong> for a new role or other locations.
+                </>
+              ),
+            },
+            {
+              icon: <HistoryRoundedIcon />,
+              title: 'Who did what',
+              body: (
+                <>
+                  <Go to="/settings?tab=activity">Settings → Activity</Go> lists replies, voice
+                  changes and invitations, with the person and the time. On the{' '}
+                  {plansWith('activityLog')}.
+                </>
+              ),
+            },
+            {
+              icon: <SwapHorizRoundedIcon />,
+              title: 'More than one business',
+              body: 'Click your business name at the top left to switch workspace or add one. Each has its own locations, team and plan.',
+            },
+          ]}
+        />
+      </Part>
     </>
   );
 }
