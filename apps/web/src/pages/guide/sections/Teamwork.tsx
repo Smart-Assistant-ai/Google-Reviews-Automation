@@ -7,8 +7,8 @@ import { Go, Subtitle, Text } from '../Text';
 
 const INVITE = {
   src: invite,
-  width: 748,
-  height: 760,
+  width: 716,
+  height: 762,
   alt: 'Inviting a member to one location',
 };
 

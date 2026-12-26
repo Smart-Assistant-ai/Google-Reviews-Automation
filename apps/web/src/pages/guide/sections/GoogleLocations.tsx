@@ -6,7 +6,7 @@ import { Go, Subtitle, Text } from '../Text';
 const LOCATIONS = {
   src: locations,
   width: 880,
-  height: 800,
+  height: 846,
   alt: 'Choosing the locations to look after',
 };
 
