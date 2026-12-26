@@ -25,7 +25,7 @@ export default function TourCard() {
           }}
         >
           <VideoPlayer />
-          <Stack spacing={1.5} alignItems="flex-start">
+          <Stack spacing={1.5} useFlexGap alignItems="flex-start">
             <Typography variant="h6" component="h2">
               Watch the {TOUR_VIDEO.minutes}-minute tour
             </Typography>
@@ -46,7 +46,7 @@ export default function TourCard() {
               target="_blank"
               rel="noopener noreferrer"
               endIcon={<OpenInNewRoundedIcon />}
-              sx={{ ml: -0.75 }}
+              sx={{ ml: '-5px' }}
             >
               Not playing? Open it in a new tab
             </Button>
