@@ -1,7 +1,16 @@
 import { plansWith } from '@replypilot/shared';
+import Figure from '../Figure';
+import voice from '../images/voice.webp';
 import LookupTable from '../LookupTable';
 import { Go, Text } from '../Text';
 import Tip from '../Tip';
+
+const VOICE = {
+  src: voice,
+  width: 1920,
+  height: 1140,
+  alt: 'The Reply voice settings',
+};
 
 export default function ReplyVoice() {
   return (
@@ -10,6 +19,7 @@ export default function ReplyVoice() {
         Set your voice once in <Go to="/settings?tab=voice">Settings → Reply voice</Go>, and every
         new draft follows it. Click <strong>Save voice</strong> when you&apos;re done.
       </Text>
+      <Figure picture={VOICE} />
       <LookupTable
         label="Reply voice settings"
         head={['Setting', 'What it does']}
