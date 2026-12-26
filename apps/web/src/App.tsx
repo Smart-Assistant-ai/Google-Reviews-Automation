@@ -36,6 +36,9 @@ const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 // The guide is its own file too, as it is mostly words and pictures that few visits need.
 const GuidePage = lazy(() => import('./pages/guide/GuidePage'));
 
+// So is the manual, which is mostly words and pictures.
+const ManualPage = lazy(() => import('./pages/manual/ManualPage'));
+
 // Anyone else is sent home, exactly as for an address that doesn't exist. The API also refuses them.
 function RequireSuperAdmin({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -103,6 +106,14 @@ export default function App() {
       <Route path="/pricing" element={<Pricing />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
+      <Route
+        path="/manual"
+        element={
+          <Suspense fallback={<FullPageLoader />}>
+            <ManualPage />
+          </Suspense>
+        }
+      />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/invite" element={<AcceptInvite />} />
