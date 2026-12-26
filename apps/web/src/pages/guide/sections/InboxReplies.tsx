@@ -1,8 +1,17 @@
 import { Kbd } from '../../../components/ShortcutsDialog';
 import Bullets from '../Bullets';
+import Figure from '../Figure';
+import inbox from '../images/inbox.webp';
 import LookupTable from '../LookupTable';
 import Steps from '../Steps';
 import { Go, Subtitle, Text } from '../Text';
+
+const INBOX = {
+  src: inbox,
+  width: 1920,
+  height: 1140,
+  alt: 'The Inbox, with six numbered parts explained below',
+};
 
 export default function InboxReplies() {
   return (
@@ -11,6 +20,7 @@ export default function InboxReplies() {
         Every review lands in your <Go to="/inbox">Inbox</Go>, and each recent one already has a
         draft in the customer&apos;s own language.
       </Text>
+      <Figure picture={INBOX} />
       <Steps
         items={[
           <>
