@@ -9,7 +9,7 @@ export default function VideoPlayer() {
       sx={{
         position: 'relative',
         aspectRatio: '16 / 9',
-        borderRadius: 2,
+        borderRadius: 1,
         overflow: 'hidden',
         // The green of the video's first frame, so the wait looks like part of it.
         background: 'linear-gradient(135deg, #0F8B6F, #0A6650)',

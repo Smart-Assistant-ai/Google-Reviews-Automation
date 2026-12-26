@@ -24,7 +24,7 @@ export default function Figure({ picture }: { picture: Picture }) {
         display: 'block',
         width: '100%',
         height: 'auto',
-        borderRadius: 2,
+        borderRadius: 1,
         border: 1,
         borderColor: 'divider',
       }}
