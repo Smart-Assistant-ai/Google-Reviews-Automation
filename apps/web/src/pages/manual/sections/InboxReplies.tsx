@@ -1,11 +1,21 @@
+import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import KeyboardRoundedIcon from '@mui/icons-material/KeyboardRounded';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import { Kbd } from '../../../components/ShortcutsDialog';
-import Bullets from '../Bullets';
-import Figure from '../Figure';
+import StatusChip from '../../../components/StatusChip';
 import inbox from '../images/inbox.webp';
 import rewrite from '../images/rewrite.webp';
-import LookupTable from '../LookupTable';
-import Steps from '../Steps';
-import { Go, Subtitle, Text } from '../Text';
+import InfoCards from '../parts/InfoCards';
+import Lead from '../parts/Lead';
+import LookupTable from '../parts/LookupTable';
+import Note from '../parts/Note';
+import Part from '../parts/Part';
+import Picture from '../parts/Picture';
+import PictureKey from '../parts/PictureKey';
+import Split from '../parts/Split';
+import StepList from '../parts/StepList';
+import Go from '../parts/Go';
 
 const INBOX = {
   src: inbox,
@@ -24,79 +34,118 @@ const REWRITE = {
 export default function InboxReplies() {
   return (
     <>
-      <Text>
-        Every review lands in your <Go to="/inbox">Inbox</Go>, and each recent one already has a
-        draft in the customer&apos;s own language.
-      </Text>
-      <Figure picture={INBOX} />
-      <Steps
+      <Lead>
+        <strong>
+          Every review lands in your <Go to="/inbox">Inbox</Go>,
+        </strong>{' '}
+        and each recent one already has a draft in the customer&apos;s own language.
+      </Lead>
+      <Picture picture={INBOX} />
+      <PictureKey
         items={[
-          <>
-            <strong>The tabs</strong> sort your reviews. <strong>To reply</strong> is what&apos;s
-            waiting, <strong>Posted</strong> is answered, <strong>Backlog</strong> is older than 30
-            days with no reply, and <strong>All</strong> is everything.
-          </>,
-          <>
-            <strong>Search and stars</strong> narrow the list. Search a word or a name, or pick
-            1–2★, 3★ or 4–5★.
-          </>,
-          <>
-            <strong>Location</strong> shows one location, or all of them.
-          </>,
-          <>
-            <strong>The draft</strong> is yours to edit. Click in the box and type.
-          </>,
-          <>
-            <strong>Rewrite</strong> changes it for you: regenerate, shorter, more apologetic, more
-            formal, or mention a return visit.
-          </>,
-          <>
-            <strong>Post reply</strong> sends it to Google. Changed the words but not ready to post?
-            Click <strong>Save draft</strong>.
-          </>,
+          {
+            title: 'Tabs',
+            body: 'To reply is waiting, Posted is answered, Backlog is over 30 days old with no reply, and All is everything.',
+          },
+          {
+            title: 'Search and stars',
+            body: 'Find a word or a name, or show only 1–2★, 3★ or 4–5★.',
+          },
+          { title: 'Location', body: 'Look at one location, or all of them.' },
+          { title: 'The draft', body: 'Yours to edit. Click in the box and type.' },
+          { title: 'Rewrite', body: 'Has the AI change the draft for you.' },
+          {
+            title: 'Post reply',
+            body: (
+              <>
+                Sends it to Google. Changed it but not ready? Click <strong>Save draft</strong>.
+              </>
+            ),
+          },
         ]}
       />
-      <Figure picture={REWRITE} />
-      <Subtitle>What happens after you post</Subtitle>
-      <Text>Google checks every reply before showing it, usually within a few minutes.</Text>
-      <LookupTable
-        label="What each reply status means"
-        head={['Status', 'What it means']}
-        rows={[
-          ['Draft ready', 'A draft is waiting for you to check'],
-          ['Google reviewing', 'Sent, and Google is checking it'],
-          ['Live', 'Showing under the review on Google'],
-          [
-            'Rejected by Google',
-            'Google turned it down. The reason is shown, so edit it and post again',
-          ],
-          ['Failed to post', "It didn't reach Google. The reason is shown, so try again"],
-        ]}
-      />
-      <Text>
-        To change a posted reply, click the pencil. To remove it from Google, click the bin.
-      </Text>
-      <Subtitle>Good to know</Subtitle>
-      <Bullets
-        items={[
-          <>
-            <strong>Older reviews:</strong> open one in <strong>Backlog</strong> and click{' '}
-            <strong>Draft reply with AI</strong>, or <strong>Write my own</strong>.
-          </>,
-          <>
-            <strong>Deleted reviews:</strong> if a customer deletes their review on Google, it
-            leaves your inbox at the next check.
-          </>,
-          <>
-            <strong>Check now:</strong> the round arrow beside <strong>Inbox</strong> checks Google
-            straight away.
-          </>,
-          <>
-            <strong>Shortcuts:</strong> press <Kbd>j</Kbd> and <Kbd>k</Kbd> to move between reviews,{' '}
-            <Kbd>/</Kbd> to search and <Kbd>?</Kbd> to see them all.
-          </>,
-        ]}
-      />
+      <Part title="Not quite right? Rewrite it">
+        <Split picture={<Picture picture={REWRITE} />}>
+          <StepList
+            steps={[
+              { title: 'Click Rewrite above the draft' },
+              {
+                title: 'Pick a change',
+                body: 'Regenerate, shorter, more apologetic, more formal, or mention a return visit.',
+              },
+              {
+                title: 'Read the new draft',
+                body: 'Edit it if you like, then post it.',
+              },
+            ]}
+          />
+        </Split>
+      </Part>
+      <Part
+        title="After you post"
+        intro="Google checks every reply before showing it, usually within a few minutes. The label on the review says where it is."
+      >
+        <LookupTable
+          label="What each reply status means"
+          head={['Label', 'What it means']}
+          rows={[
+            [<StatusChip key="draft" status="draft" />, 'A draft is waiting for you to check'],
+            [<StatusChip key="pending" status="pending" />, 'Sent, and Google is checking it'],
+            [<StatusChip key="live" status="live" />, 'Showing under the review on Google'],
+            [
+              <StatusChip key="rejected" status="rejected" />,
+              'Google turned it down. The reason is shown, so edit it and post again',
+            ],
+            [
+              <StatusChip key="failed" status="failed" />,
+              "It didn't reach Google. The reason is shown, so try again",
+            ],
+          ]}
+        />
+        <Note title="Changed your mind?">
+          Click the pencil to edit a posted reply, or the bin to remove it from Google.
+        </Note>
+      </Part>
+      <Part title="Good to know">
+        <InfoCards
+          cards={[
+            {
+              icon: <HistoryRoundedIcon />,
+              title: 'Older reviews',
+              body: (
+                <>
+                  Open one in <strong>Backlog</strong> and click{' '}
+                  <strong>Draft reply with AI</strong>, or <strong>Write my own</strong>.
+                </>
+              ),
+            },
+            {
+              icon: <DeleteSweepRoundedIcon />,
+              title: 'Deleted reviews',
+              body: 'If a customer deletes their review on Google, it leaves your inbox at the next check.',
+            },
+            {
+              icon: <SyncRoundedIcon />,
+              title: 'Check now',
+              body: (
+                <>
+                  The round arrow beside <strong>Inbox</strong> checks Google straight away.
+                </>
+              ),
+            },
+            {
+              icon: <KeyboardRoundedIcon />,
+              title: 'Shortcuts',
+              body: (
+                <>
+                  <Kbd>j</Kbd> and <Kbd>k</Kbd> move between reviews, <Kbd>/</Kbd> searches and{' '}
+                  <Kbd>?</Kbd> lists them all.
+                </>
+              ),
+            },
+          ]}
+        />
+      </Part>
     </>
   );
 }
