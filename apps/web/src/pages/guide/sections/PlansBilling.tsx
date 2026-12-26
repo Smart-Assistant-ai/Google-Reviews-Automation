@@ -6,7 +6,7 @@ import {
   TRIAL_PLAN,
   type Plan,
 } from '@replypilot/shared';
-import { SHOWN_PLANS, usersLine } from '../../../components/pricing/catalog';
+import { SHOWN_PLANS } from '../../../components/pricing/catalog';
 import Figure from '../Figure';
 import billing from '../images/billing.webp';
 import LookupTable from '../LookupTable';
@@ -15,6 +15,8 @@ import { Go, Subtitle, Text } from '../Text';
 
 const plans = SHOWN_PLANS.map((id) => PLANS[id]);
 const price = (cents: number | undefined) => (cents === undefined ? 'Contact us' : dollars(cents));
+const userLimit = (users: number | null) =>
+  users === null ? 'To fit your team' : users === 1 ? '1' : `Up to ${users}`;
 const has = (test: (plan: Plan) => boolean) => plans.map((plan) => (test(plan) ? 'Yes' : 'No'));
 
 const BILLING = {
@@ -39,7 +41,7 @@ export default function PlansBilling() {
         rows={[
           ['First location', ...plans.map((plan) => price(plan.rates?.month.first))],
           ['Each extra location', ...plans.map((plan) => price(plan.rates?.month.extra))],
-          ['Users', ...plans.map((plan) => usersLine(plan.id))],
+          ['Users', ...plans.map((plan) => userLimit(plan.users))],
           ['AI drafts, posting, one inbox, ratings', ...has(() => true)],
           ['A voice for each location', ...has((plan) => plan.voicePerLocation)],
           ['How reviews feel, and topics', ...has((plan) => plan.sentiment)],
