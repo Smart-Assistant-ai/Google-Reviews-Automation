@@ -6,6 +6,7 @@ import { useActiveSection } from '../../components/useActiveSection';
 import Contents from './Contents';
 import { GUIDE_PDF_URL } from './links';
 import Section from './Section';
+import SetupPrompt from './SetupPrompt';
 import TopicPicker from './TopicPicker';
 import { TOPICS } from './topics';
 import TourCard from './TourCard';
@@ -36,6 +37,7 @@ export default function GuidePage() {
         </Button>
       }
     >
+      <SetupPrompt />
       <TourCard />
       <Box
         sx={{
