@@ -1,9 +1,18 @@
 import { plansWith } from '@replypilot/shared';
-import Figure from '../Figure';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
+import DrawRoundedIcon from '@mui/icons-material/DrawRounded';
+import AddCommentRoundedIcon from '@mui/icons-material/AddCommentRounded';
+import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
+import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import voice from '../images/voice.webp';
-import LookupTable from '../LookupTable';
-import { Go, Text } from '../Text';
-import Tip from '../Tip';
+import Examples from '../parts/Examples';
+import InfoCards from '../parts/InfoCards';
+import Lead from '../parts/Lead';
+import Note from '../parts/Note';
+import Part from '../parts/Part';
+import Picture from '../parts/Picture';
+import Go from '../parts/Go';
 
 const VOICE = {
   src: voice,
@@ -15,37 +24,76 @@ const VOICE = {
 export default function ReplyVoice() {
   return (
     <>
-      <Text>
-        Set your voice once in <Go to="/settings?tab=voice">Settings → Reply voice</Go>, and every
-        new draft follows it. Click <strong>Save voice</strong> when you&apos;re done.
-      </Text>
-      <Figure picture={VOICE} />
-      <LookupTable
-        label="Reply voice settings"
-        head={['Setting', 'What it does']}
-        rows={[
-          [
-            'Tone',
-            <>
-              <strong>Warm</strong>, <strong>Professional</strong> or <strong>Playful</strong>
-            </>,
-          ],
-          ['Business name', 'The name replies use for your business'],
-          ['Owner / manager name', 'Who the reply comes from'],
-          ['Sign-off', 'Added at the end of every reply'],
-          ['Reply language', "Match the reviewer's language, or always English"],
-          ['Things to mention when natural', 'Details worth adding, such as free parking'],
-          ['Never mention', 'Words and topics to leave out'],
-        ]}
-      />
-      <Text>
-        <strong>A voice for each location:</strong> choose the location under{' '}
-        <strong>Voice for</strong>. This comes with the {plansWith('voicePerLocation')}.
-      </Text>
-      <Tip>
-        A new voice applies to new drafts. To refresh one that&apos;s already written, open it and
-        choose <strong>Rewrite → Regenerate</strong>.
-      </Tip>
+      <Lead>
+        <strong>Set your voice once, and every new draft follows it.</strong> It&apos;s in{' '}
+        <Go to="/settings?tab=voice">Settings → Reply voice</Go>. Click <strong>Save voice</strong>{' '}
+        when you&apos;re done.
+      </Lead>
+      <Part title="Pick a tone">
+        <Examples
+          review="Great service, but the wait was a bit long."
+          replies={[
+            {
+              label: 'Warm',
+              text: "Thank you so much, Sam! We're really glad you enjoyed the service, and we're sorry about the wait. We'd love to see you again soon.",
+            },
+            {
+              label: 'Professional',
+              text: 'Thank you for your feedback, Sam. We are pleased you liked the service, and we are working to shorten the wait.',
+            },
+            {
+              label: 'Playful',
+              text: "Thanks, Sam! Great service? Our favourite words. Long wait? Not so much, and we're on it. See you next time!",
+            },
+          ]}
+        />
+      </Part>
+      <Part title="Add the details">
+        <InfoCards
+          columns={3}
+          cards={[
+            {
+              icon: <StorefrontRoundedIcon />,
+              title: 'Business name',
+              body: 'The name replies use for your business.',
+            },
+            {
+              icon: <BadgeRoundedIcon />,
+              title: 'Owner / manager name',
+              body: 'Who the reply comes from.',
+            },
+            {
+              icon: <DrawRoundedIcon />,
+              title: 'Sign-off',
+              body: 'Added at the end of every reply.',
+            },
+            {
+              icon: <TranslateRoundedIcon />,
+              title: 'Reply language',
+              body: "Match the reviewer's language, or always English.",
+            },
+            {
+              icon: <AddCommentRoundedIcon />,
+              title: 'Things to mention',
+              body: 'Details worth adding when they fit, such as free parking.',
+            },
+            {
+              icon: <BlockRoundedIcon />,
+              title: 'Never mention',
+              body: 'Words and topics to leave out.',
+            },
+          ]}
+        />
+        <Picture picture={VOICE} />
+      </Part>
+      <Note title="Already have a draft?">
+        A new voice applies to new drafts. To refresh an old one, open it and choose{' '}
+        <strong>Rewrite → Regenerate</strong>.
+      </Note>
+      <Note kind="info" title="A voice for each location:">
+        choose the location under <strong>Voice for</strong>. This comes with the{' '}
+        {plansWith('voicePerLocation')}.
+      </Note>
     </>
   );
 }
