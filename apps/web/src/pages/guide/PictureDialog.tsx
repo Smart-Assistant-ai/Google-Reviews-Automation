@@ -1,6 +1,6 @@
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { Box, Dialog, IconButton } from '@mui/material';
-import type { Picture } from './Figure';
+import type { Picture } from './picture';
 
 // A screenshot as large as the screen allows, for reading its small print.
 export default function PictureDialog({

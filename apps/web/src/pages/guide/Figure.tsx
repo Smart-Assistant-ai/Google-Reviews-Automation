@@ -1,17 +1,7 @@
 import { ButtonBase, Box } from '@mui/material';
 import { useState } from 'react';
+import { lifeSize, type Picture } from './picture';
 import PictureDialog from './PictureDialog';
-
-export interface Picture {
-  src: string;
-  width: number;
-  height: number;
-  // Says what the picture shows, for anyone who can't see it.
-  alt: string;
-}
-
-// The screenshots are taken at one and a half times their size on screen, so they stay sharp.
-const SHARPNESS = 1.5;
 
 // A screenshot, opened larger with a click. Its size is given up front, so the text below it
 // doesn't move when it loads, and a link to a later topic lands in the right place.
@@ -26,7 +16,7 @@ export default function Figure({ picture }: { picture: Picture }) {
           display: 'block',
           width: '100%',
           // Never larger than life, so a small popup isn't blown up to the width of the page.
-          maxWidth: picture.width / SHARPNESS,
+          maxWidth: lifeSize(picture),
           borderRadius: 1,
           border: 1,
           borderColor: 'divider',
