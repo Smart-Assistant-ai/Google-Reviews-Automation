@@ -39,12 +39,14 @@ export default function Figure({ picture }: { picture: Picture }) {
         <Box
           component="img"
           src={picture.src}
-          width={picture.width}
-          height={picture.height}
           alt=""
           loading="lazy"
           decoding="async"
-          sx={{ display: 'block', width: '100%', height: 'auto' }}
+          sx={{
+            display: 'block',
+            width: '100%',
+            aspectRatio: `${picture.width} / ${picture.height}`,
+          }}
         />
       </ButtonBase>
       <PictureDialog picture={picture} open={open} onClose={() => setOpen(false)} />
