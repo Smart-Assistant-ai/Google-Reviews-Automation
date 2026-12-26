@@ -1,6 +1,15 @@
 import { plansWith } from '@replypilot/shared';
+import Figure from '../Figure';
+import dashboard from '../images/dashboard.webp';
 import LookupTable from '../LookupTable';
 import { Go, Text } from '../Text';
+
+const DASHBOARD = {
+  src: dashboard,
+  width: 1920,
+  height: 1140,
+  alt: 'The Dashboard, with ratings, response rate and how reviews feel',
+};
 
 export default function DashboardNumbers() {
   return (
@@ -11,6 +20,7 @@ export default function DashboardNumbers() {
         <strong>12m</strong> at the top, and use <strong>Location</strong> on the left to look at
         one place.
       </Text>
+      <Figure picture={DASHBOARD} />
       <LookupTable
         label="What each dashboard number tells you"
         head={['On the Dashboard', 'What it tells you']}
