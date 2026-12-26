@@ -1,6 +1,7 @@
 import { plansWith } from '@replypilot/shared';
 import Figure from '../Figure';
 import dashboard from '../images/dashboard.webp';
+import topics from '../images/topics.webp';
 import LookupTable from '../LookupTable';
 import { Go, Text } from '../Text';
 
@@ -9,6 +10,13 @@ const DASHBOARD = {
   width: 1920,
   height: 1140,
   alt: 'The Dashboard, with ratings, response rate and how reviews feel',
+};
+
+const TOPICS = {
+  src: topics,
+  width: 1536,
+  height: 670,
+  alt: 'Reviews per week, and what customers praise and complain about',
 };
 
 export default function DashboardNumbers() {
@@ -35,6 +43,7 @@ export default function DashboardNumbers() {
           ['What customers talk about', 'The topics they praise and complain about most'],
         ]}
       />
+      <Figure picture={TOPICS} />
       <Text>
         How reviews feel and what customers talk about come with the {plansWith('sentiment')}.{' '}
         <strong>Download report</strong>, on the {plansWith('reportDownloads')}, saves the numbers
