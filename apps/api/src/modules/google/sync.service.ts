@@ -165,18 +165,18 @@ async function importReview(
   if (shown) {
     if (await applyGoogleReply(row, local, shown, reading)) changed = true;
   } else {
-    const removed = await applyMissingReply(local, reading.askedAt, async () => {
+    const lost = await applyMissingReply(local, reading.askedAt, async () => {
       if (checker.left <= 0) return false;
       // Not being able to ask is not a yes. The next sync asks again.
       const askedAt = new Date();
       const single = await checker.read(googleReviewId).catch(() => null);
       return single !== null && !replyShown(single.reviewReply, row, askedAt);
     });
-    if (removed) changed = true;
+    if (lost) changed = true;
     const edited = known && !isOlderWording(known, content) && wasEdited(known, content);
     if (edited && (await redraft(local))) changed = true;
     // The drafting row is the to-do item. The job runner picks it up, so a restart loses nothing.
-    if ((!local || removed) && content.createTime.getTime() >= cutoff) {
+    if ((!local || lost === 'reply') && content.createTime.getTime() >= cutoff) {
       // Someone may start a reply here at this very moment. Theirs stays.
       await prisma.reply.createMany({
         data: {

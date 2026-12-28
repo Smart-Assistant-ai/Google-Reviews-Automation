@@ -322,6 +322,17 @@ describe('what a sync reports', () => {
     expect((await sync()).updated).toBe(1);
   });
 
+  it('counts a reply deleted on Google while a draft waits here, as the notice about it goes', async () => {
+    const { user, review, name, sync, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    expect((await post('My own words')).statusCode).toBe(409);
+    const shown = async () => (await req('GET', user, `/reviews/${review.id}`)).json().reply;
+    expect((await shown()).onGoogle.text).toBe('Answered on Google');
+    mockGbp.clearReply(name);
+    expect(await sync()).toMatchObject({ updated: 1 });
+    expect(await shown()).toMatchObject({ text: 'My own words', state: 'draft', onGoogle: null });
+  });
+
   it('counts a review edited or deleted by its customer', async () => {
     const { name, sync } = await setup();
     mockGbp.editReviewOnGoogle(name, { text: 'New words' });

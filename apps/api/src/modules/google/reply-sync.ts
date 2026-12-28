@@ -210,13 +210,14 @@ const FIRST_LISTED_WITHIN = 24 * 3_600_000;
 
 // Google shows no reply on this review. If ours was there before, it was deleted on Google, so it
 // goes here too and the review needs an answer again. `confirmGone` asks Google about this one
-// review, because its list is known to leave things out now and then. Returns whether our reply went.
+// review, because its list is known to leave things out now and then. Returns what that changed here:
+// our reply went, or only the note about the one on Google did, or nothing.
 export async function applyMissingReply(
   local: Reply | null,
   askedAt: Date,
   confirmGone: () => Promise<boolean>,
-): Promise<boolean> {
-  if (!local || local.updatedAt > askedAt) return false;
+): Promise<'reply' | 'note' | null> {
+  if (!local || local.updatedAt > askedAt) return null;
   const wasThere =
     local.state === 'live' ||
     (local.state === 'pending_google' &&
@@ -224,17 +225,17 @@ export async function applyMissingReply(
         (local.postedAt !== null && Date.now() - local.postedAt.getTime() > FIRST_LISTED_WITHIN)));
   // The owner's own draft stays when the reply it was going to replace is gone.
   const replaces = WAITING_HERE.includes(local.state) && local.googleText !== null;
-  if (!(wasThere || replaces) || !(await confirmGone())) return false;
+  if (!(wasThere || replaces) || !(await confirmGone())) return null;
   if (replaces) {
-    await write(local, WAITING_HERE, {
+    const forgotten = await write(local, WAITING_HERE, {
       ...NOT_ON_GOOGLE,
       postedAt: null,
       updatedAt: local.updatedAt,
     });
-    return false;
+    return forgotten ? 'note' : null;
   }
   const { count } = await prisma.reply.deleteMany({
     where: { id: local.id, updatedAt: local.updatedAt, state: { in: ['live', 'pending_google'] } },
   });
-  return count > 0;
+  return count > 0 ? 'reply' : null;
 }
