@@ -113,17 +113,41 @@ export async function applyGoogleReply(
   // The review was answered somewhere else: on Google itself, or from another copy of ReplyPilot.
   // A reply still waiting here gives way to that answer, so the review leaves the to-do list, when
   // nobody here touched it (an AI draft never edited or posted), or when the answer on Google is
-  // newer than the last change here. A draft the owner changed after that answer is the owner
-  // working on a new version, so it stays theirs.
+  // newer than the last change here. So does the very same text: our post did reach Google, although
+  // we never heard back.
   const untouched = local.source === 'ai' && local.postedAt === null;
   const answeredAfter = reply.updateTime ? new Date(reply.updateTime) > local.updatedAt : false;
-  if (!(untouched || answeredAfter)) return false;
+  const isOurs = sameText(reply.comment, local.text);
+  if (untouched || answeredAfter || isOurs) {
+    const { count } = await prisma.reply.updateMany({
+      where: { ...unchanged, state: { in: WAITING_HERE } },
+      data: {
+        ...values,
+        ...known,
+        source: isOurs ? local.source : 'google',
+        error: null,
+        postedAt: writtenAt(reply) ?? local.postedAt,
+      },
+    });
+    return count > 0;
+  }
+  // A draft the owner changed after that answer is the owner working on a new version, so it stays
+  // theirs. What is on Google is noted beside it, so the screen can say so.
   const { count } = await prisma.reply.updateMany({
     where: { ...unchanged, state: { in: WAITING_HERE } },
-    data: { ...values, ...known, source: 'google', error: null, postedAt: writtenAt(reply) },
+    data: { ...known, googleReplyState: values.googleReplyState, updatedAt: local.updatedAt },
   });
   return count > 0;
 }
+
+// What we note about Google's side of a reply when Google has none.
+export const NOT_ON_GOOGLE = {
+  googleText: null,
+  googleUpdatedAt: null,
+  googleListedAt: null,
+  googleReplyState: null,
+  policyViolation: null,
+};
 
 // Google can take a while to list a reply we just posted, so one it has never shown us is given this
 // long before its absence means anything.
@@ -143,7 +167,16 @@ export async function applyMissingReply(
     (local.state === 'pending_google' &&
       (local.googleListedAt !== null ||
         (local.postedAt !== null && Date.now() - local.postedAt.getTime() > FIRST_LISTED_WITHIN)));
-  if (!wasThere || !(await confirmGone())) return false;
+  // The owner's own draft stays when the reply it was going to replace is gone.
+  const replaces = WAITING_HERE.includes(local.state) && local.googleText !== null;
+  if (!(wasThere || replaces) || !(await confirmGone())) return false;
+  if (replaces) {
+    await prisma.reply.updateMany({
+      where: { id: local.id, updatedAt: local.updatedAt, state: { in: WAITING_HERE } },
+      data: { ...NOT_ON_GOOGLE, postedAt: null, updatedAt: local.updatedAt },
+    });
+    return false;
+  }
   const { count } = await prisma.reply.deleteMany({
     where: { id: local.id, updatedAt: local.updatedAt, state: { in: ['live', 'pending_google'] } },
   });

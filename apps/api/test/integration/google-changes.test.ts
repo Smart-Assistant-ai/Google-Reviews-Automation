@@ -154,3 +154,64 @@ describe('Google showing an older copy for a while', () => {
     expect(await reply()).toMatchObject({ text: 'First', state: 'live' });
   });
 });
+
+describe('a post that reached Google although we never heard back', () => {
+  it('counts as live once Google lists it, and stays the owner’s own', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Thank you!');
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { text: 'Thank you!', source: 'human', state: 'failed', error: 'fetch failed' },
+    });
+    await sync();
+    expect(await reply()).toMatchObject({ state: 'live', error: null, source: 'human' });
+  });
+});
+
+describe('a draft the owner is writing over a reply that is on Google', () => {
+  const draft = (reviewId: string, text: string) =>
+    prisma.reply.update({
+      where: { reviewId },
+      data: { text, source: 'human', state: 'draft' },
+    });
+
+  it('stays, and notes what is on Google', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    const before = await draft(review.id, 'My own words');
+    await sync();
+    expect(await reply()).toMatchObject({
+      text: 'My own words',
+      state: 'draft',
+      googleText: 'Answered on Google',
+      googleReplyState: 'APPROVED',
+      // The owner didn't change it now, so it doesn't look as if they had.
+      updatedAt: before.updatedAt,
+    });
+  });
+
+  it('gives way when the reply on Google is then edited there', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await draft(review.id, 'My own words');
+    await sync();
+    mockGbp.editReplyOnGoogle(name, 'Answered better on Google');
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Answered better on Google', state: 'live' });
+  });
+
+  it('stays when that reply is deleted on Google, and forgets it', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await draft(review.id, 'My own words');
+    await sync();
+    mockGbp.clearReply(name);
+    await sync();
+    expect(await reply()).toMatchObject({
+      text: 'My own words',
+      state: 'draft',
+      googleText: null,
+      googleReplyState: null,
+    });
+  });
+});
