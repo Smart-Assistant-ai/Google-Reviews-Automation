@@ -352,6 +352,8 @@ describe('forgot password', () => {
       payload: { email: user.email },
     });
     expect(res.statusCode).toBe(200);
+    // Let the email get as far as sending, so nothing is still being saved when the next test starts.
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
     release();
     send.mockRestore();
   });
