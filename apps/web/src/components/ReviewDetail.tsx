@@ -42,6 +42,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import Highlight from './Highlight';
 import Stars from './Stars';
 import StatusChip from './StatusChip';
+import { afterReplyChange } from './replyBox';
 import { LANGUAGE_NAMES, capitalize, timeAgo } from './format';
 import { ApiError, api } from '../api/client';
 import { useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../api/hooks';
@@ -82,7 +83,7 @@ interface Props {
 export default function ReviewDetail({ review, highlight, onUpdated, onBack }: Props) {
   const workspaceId = useWorkspaceId();
   const path = wsPath(workspaceId, `/reviews/${review.id}/reply`);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(review.reply?.text ?? '');
   const [busy, setBusy] = useState('');
   // One action at a time. A second click on Delete reply, while its box was closing, sent a second
   // delete for a reply the first had already removed.
@@ -104,13 +105,28 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
 
   const reply = review.reply;
   const status = review.status;
-  useEffect(() => {
-    setText(reply?.text || '');
-    setError('');
+  const posted = ON_GOOGLE.includes(status);
+  const saved = reply?.text ?? '';
+  // The saved text the box started from, to tell the person's own typing from it.
+  const startedFrom = useRef(saved);
+  const box = useRef({ text, editing: editingPosted });
+  box.current = { text, editing: editingPosted };
+  const showSaved = (value: string) => {
+    startedFrom.current = value;
+    setText(value);
     setEditingPosted(false);
-    setConfirmDelete(false);
     setWriting(false);
-  }, [review.id, reply?.text, reply?.state]);
+  };
+  // The reply changed under the open review: a draft finished, or it changed on Google.
+  useEffect(() => {
+    const next = afterReplyChange(box.current, startedFrom.current, saved, posted);
+    startedFrom.current = saved;
+    setText(next.text);
+    setEditingPosted(next.editing);
+    setError('');
+    if (!posted) setConfirmDelete(false);
+    if (saved) setWriting(false);
+  }, [saved, reply?.state, posted]);
   useEffect(() => setRefused(false), [review.id]);
   // The latest copy of the review decides once it arrives, so one Google lists again can be
   // answered without picking another review first.
@@ -128,6 +144,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     setError('');
     try {
       const updated = await fn();
+      // What they asked for, so the box shows the outcome rather than what was typed before it.
+      showSaved(updated.reply?.text ?? '');
       onUpdated(updated);
       const message = done?.(updated);
       if (message) setToast(message);
@@ -183,10 +201,9 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   };
 
   const bytes = byteLength(text);
-  const posted = ON_GOOGLE.includes(status);
   const editable =
     ['draft', 'rejected', 'failed', 'needs_reply', 'backlog'].includes(status) || editingPosted;
-  const dirty = text !== (reply?.text || '');
+  const dirty = text !== saved;
   const reconnect = review.reconnectNeeded || refused;
   const removed = review.removedOnGoogle || gone;
   // Any of these and nothing can reach Google from here, though the reply can still be edited and saved.
@@ -466,7 +483,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                         <Button
                           onClick={() => {
                             setEditingPosted(false);
-                            setText(reply?.text || '');
+                            setText(saved);
                           }}
                         >
                           Cancel
