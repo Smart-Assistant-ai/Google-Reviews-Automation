@@ -394,8 +394,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
             <Stack
               direction="row"
               alignItems="center"
-              spacing={1.5}
-              sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}
+              sx={{ mt: 1.5, flexWrap: 'wrap', columnGap: 1.5, rowGap: 1 }}
             >
               <Button
                 size="small"
