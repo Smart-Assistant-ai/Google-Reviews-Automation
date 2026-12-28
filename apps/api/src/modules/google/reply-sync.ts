@@ -167,6 +167,24 @@ export const NOT_ON_GOOGLE = {
   policyViolation: null,
 };
 
+// A reply on Google that nobody here has seen: added or changed there since we last looked. Posting
+// would replace it, so the person is asked first.
+export function unseenReply(
+  shown: GbpReply | null,
+  local: Pick<Reply, 'googleText' | 'googleUpdatedAt' | 'text'> | null,
+): GbpReply | null {
+  if (!shown || sameText(shown.comment, local?.text)) return null;
+  if (sameText(shown.comment, local?.googleText)) return null;
+  return isOlderCopy(shown, local?.googleUpdatedAt ?? null) ? null : shown;
+}
+
+// What we note about a reply on Google beside the owner's own draft.
+export const notedFrom = (reply: GbpReply) => ({
+  googleText: reply.comment,
+  googleUpdatedAt: writtenAt(reply),
+  googleListedAt: new Date(),
+});
+
 // Google can take a while to list a reply we just posted, so one it has never shown us is given this
 // long before its absence means anything.
 const FIRST_LISTED_WITHIN = 24 * 3_600_000;

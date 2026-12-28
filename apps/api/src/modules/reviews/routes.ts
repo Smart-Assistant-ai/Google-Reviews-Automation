@@ -102,7 +102,7 @@ export async function reviewRoutes(instance: FastifyInstance): Promise<void> {
       assertEmailVerified(request);
       const member = currentMember(request);
       await assertCanWrite(member);
-      await postReply(member, request.params.reviewId, request.body.text, request.ip);
+      await postReply(member, request.params.reviewId, request.body, request.ip);
       return getReview(member, request.params.reviewId);
     },
   );

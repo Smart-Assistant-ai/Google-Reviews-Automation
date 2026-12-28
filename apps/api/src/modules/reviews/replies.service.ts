@@ -11,6 +11,7 @@ import {
   needsReconnect,
   usesFakeData,
 } from '../google/connection.service';
+import { notedFrom, replyShown, unseenReply } from '../google/reply-sync';
 import { reviewResourceName } from '../google/sync.service';
 import type { MemberContext } from '../workspaces/access';
 import { draftForReview } from './draft.service';
@@ -51,6 +52,14 @@ const reviewGone = () =>
 
 const isNotFound = (err: unknown) => (err as { statusCode?: number }).statusCode === 404;
 
+const ANSWERED_ON_GOOGLE = 'answered_on_google';
+const answeredOnGoogle = () =>
+  new HttpError(
+    409,
+    'This review already has a reply on Google that was not made here. Have a look at it before you replace it. Your text is saved.',
+    ANSWERED_ON_GOOGLE,
+  );
+
 // The settled states a post can start from. Posting and drafting belong to work still running.
 const POSTABLE: ReplyState[] = ['draft', 'failed', 'rejected', 'live', 'pending_google'];
 
@@ -69,8 +78,10 @@ export function stateAfterRefusal(
 
 // A reply that ever reached Google may still be there even when our copy is now a draft, for
 // example an edit Google refused, so deleting it has to go through Google too.
-const mayBeOnGoogle = (reply: Pick<Reply, 'state' | 'postedAt'>) =>
-  ['pending_google', 'live', 'rejected'].includes(reply.state) || reply.postedAt !== null;
+const mayBeOnGoogle = (reply: Pick<Reply, 'state' | 'postedAt' | 'googleText'>) =>
+  ['pending_google', 'live', 'rejected'].includes(reply.state) ||
+  reply.postedAt !== null ||
+  reply.googleText !== null;
 
 // Only production talks to the real Google by default, so nobody posts publicly while testing.
 // An account Google already refused isn't tried again until it's reconnected.
@@ -145,10 +156,11 @@ export async function regenerate(
   await draftForReview(reviewId, { instructions });
 }
 
+// `replace` is the person saying they have seen the reply already on Google and want this one instead.
 export async function postReply(
   member: MemberContext,
   reviewId: string,
-  text: string | undefined,
+  { text, replace = false }: { text?: string; replace?: boolean },
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
@@ -196,11 +208,25 @@ export async function postReply(
   const sentAt = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
-    const result = await provider.updateReply(
-      ctx,
-      reviewResourceName(location, review.googleReviewId),
-      reply.text,
-    );
+    const reviewName = reviewResourceName(location, review.googleReviewId);
+    // Someone may have answered on Google since we last looked, and a post would silently replace
+    // that. Not being able to look says nothing, so then the post itself decides.
+    const askedAt = new Date();
+    const single = replace
+      ? null
+      : await provider.getReview(ctx, reviewName).catch((err: unknown) => {
+          if (isAuthFailure(err) || isNotFound(err)) throw err;
+          return null;
+        });
+    const unseen = unseenReply(replyShown(single?.reviewReply, review, askedAt), reply);
+    if (unseen) {
+      await prisma.reply.update({
+        where: { id: reply.id },
+        data: { ...notedFrom(unseen), state: 'draft', error: null },
+      });
+      throw answeredOnGoogle();
+    }
+    const result = await provider.updateReply(ctx, reviewName, reply.text);
     await prisma.reply.update({
       where: { id: reply.id },
       data: {
@@ -228,6 +254,8 @@ export async function postReply(
       ip,
     });
   } catch (err) {
+    // Nothing was sent, and the reply is already back with the owner.
+    if ((err as HttpError).code === ANSWERED_ON_GOOGLE) throw err;
     if (isAuthFailure(err)) {
       await markNeedsReconnect(location.connectionId);
       await prisma.reply.update({

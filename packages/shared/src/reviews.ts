@@ -89,7 +89,11 @@ export const saveReplyBody = z.object({ text: replyText });
 export const regenerateReplyBody = z.object({
   instructions: z.string().trim().max(500).optional(),
 });
-export const postReplyBody = z.object({ text: replyText.optional() });
+export const postReplyBody = z.object({
+  text: replyText.optional(),
+  // They have seen the reply already on Google, and want this one in its place.
+  replace: z.boolean().optional(),
+});
 
 export const simulateReviewBody = z.object({
   locationId: uuidSchema,
