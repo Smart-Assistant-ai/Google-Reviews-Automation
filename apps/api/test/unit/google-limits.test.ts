@@ -19,6 +19,17 @@ describe('CallWindow', () => {
     await pending;
     expect(third).toBe(true);
   });
+
+  it('has room until half the allowance is used, so work that can wait steps aside', async () => {
+    vi.useFakeTimers();
+    const gate = new CallWindow(4, 60_000);
+    await gate.acquire();
+    expect(gate.hasRoom()).toBe(true);
+    await gate.acquire();
+    expect(gate.hasRoom()).toBe(false);
+    vi.advanceTimersByTime(60_001);
+    expect(gate.hasRoom()).toBe(true);
+  });
 });
 
 describe('editLimiter', () => {

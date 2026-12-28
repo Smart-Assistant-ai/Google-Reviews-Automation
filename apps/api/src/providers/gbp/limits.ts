@@ -7,6 +7,12 @@ export class CallWindow {
     private readonly windowMs: number,
   ) {}
 
+  // Whether at least half of the allowance is unused, so work that can wait leaves room for the rest.
+  hasRoom(): boolean {
+    const now = Date.now();
+    return this.calls.filter((at) => now - at < this.windowMs).length < this.max / 2;
+  }
+
   async acquire(): Promise<void> {
     for (;;) {
       const now = Date.now();
