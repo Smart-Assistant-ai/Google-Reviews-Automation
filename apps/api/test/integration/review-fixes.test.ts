@@ -260,11 +260,11 @@ describe('a reply removed directly on Google', () => {
 
   it('sync keeps a draft the owner changed after the reply on Google', async () => {
     const { review, name, location } = await postedReply();
+    mockGbp.editReplyOnGoogle(name, 'Answered on Google');
     await prisma.reply.update({
       where: { reviewId: review.id },
       data: { text: 'My own words', state: 'draft', source: 'human', postedAt: null },
     });
-    mockGbp.editReplyOnGoogle(name, 'Answered on Google');
     await syncLocation(location.id);
     expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
       text: 'My own words',
@@ -274,11 +274,11 @@ describe('a reply removed directly on Google', () => {
 
   it('sync never replaces a new draft with the text on Google', async () => {
     const { review, name, location } = await postedReply();
+    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
     await prisma.reply.update({
       where: { reviewId: review.id },
       data: { text: 'A better reply I am still writing', state: 'draft' },
     });
-    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
     await syncLocation(location.id);
     expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
       text: 'A better reply I am still writing',

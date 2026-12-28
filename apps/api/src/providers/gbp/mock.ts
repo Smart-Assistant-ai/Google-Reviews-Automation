@@ -64,6 +64,8 @@ function load(): Store {
 }
 
 let store = load();
+// Lists a test holds back, to stand in for Google showing an older copy.
+const frozenLists = new Map<string, StoredReview[]>();
 
 function save(): void {
   if (!persists) return;
@@ -294,7 +296,7 @@ export const mockGbpProvider: GbpProvider = {
     const path = `${accountName}/${locationName}`;
     const location = store.accounts[accountName]?.locations[path];
     if (!location || location.removed) throw new GoogleApiError('Location not found', 404);
-    const reviews = reviewsOf(path, location);
+    const reviews = frozenLists.get(path) ?? reviewsOf(path, location);
     reviews.forEach(settle);
     const sorted = [...reviews].sort((a, b) => b.createTime.localeCompare(a.createTime));
     const result = page(sorted, REVIEW_PAGE_SIZE, pageToken);
@@ -326,6 +328,7 @@ export const mockGbpProvider: GbpProvider = {
 export const mockGbp = {
   reset() {
     store = { users: {}, accounts: {} };
+    frozenLists.clear();
   },
   simulateNewReview(
     accountName: string,
@@ -350,10 +353,34 @@ export const mockGbp = {
   clearReply(reviewName: string) {
     delete findReview(reviewName).reviewReply;
   },
+  // Like the owner answering a review directly on Google.
+  replyOnGoogle(reviewName: string, comment: string) {
+    findReview(reviewName).reviewReply = {
+      comment,
+      updateTime: new Date().toISOString(),
+      reviewReplyState: 'APPROVED',
+    };
+  },
   // Like the owner editing their reply directly on Google.
   editReplyOnGoogle(reviewName: string, comment: string) {
     const reply = findReview(reviewName).reviewReply;
-    if (reply) reply.comment = comment;
+    if (reply) Object.assign(reply, { comment, updateTime: new Date().toISOString() });
+  },
+  // Like a customer changing their review.
+  editReviewOnGoogle(reviewName: string, change: { stars?: number; text?: string }) {
+    const review = findReview(reviewName);
+    if (change.stars !== undefined) review.starRating = STAR[change.stars]!;
+    if (change.text !== undefined) review.comment = change.text;
+    review.updateTime = new Date().toISOString();
+  },
+  // Google's list can trail behind a change just made. This keeps serving the list as it is now.
+  freezeList(accountName: string, locationName: string) {
+    const path = `${accountName}/${locationName}`;
+    const location = store.accounts[accountName]?.locations[path];
+    if (location) frozenLists.set(path, structuredClone(reviewsOf(path, location)));
+  },
+  unfreezeLists() {
+    frozenLists.clear();
   },
   failReviews(email: string, failure: MockFailure | null) {
     const userId = googleUserIdFor(email);
