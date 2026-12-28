@@ -309,9 +309,13 @@ describe('replies', () => {
     const user = await ownerWithReviews();
     const review = await firstReview(user);
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thank you.' });
-    duringNextReviewList(() => prisma.reply.delete({ where: { reviewId: review.id } }));
+    duringNextReviewList(() => req('DELETE', user, `/reviews/${review.id}/reply`));
     await checkPendingReplies();
-    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toBeNull();
+    // Back to waiting for an answer, not live again from the list read before the delete.
+    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toMatchObject({
+      text: '',
+      state: 'drafting',
+    });
   });
 
   it("doesn't let an older verdict overwrite a reply posted again meanwhile", async () => {

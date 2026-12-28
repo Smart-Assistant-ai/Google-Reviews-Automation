@@ -35,12 +35,16 @@ function isOlderCopy(reply: GbpReply, changedAt: Date | null): boolean {
   return written < changedAt && Date.now() - changedAt.getTime() < OLDER_COPY_FOR;
 }
 
-// The reply Google shows on a review. One we deleted here can linger there for a while, and counts as
-// gone.
-export const replyShown = (
+// The reply Google shows on a review. One deleted here can linger there for a while, or be in an
+// answer that was already on its way, and counts as gone.
+export function replyShown(
   shown: GbpReply | undefined,
-  review: Pick<Review, 'replyDeletedAt'>,
-): GbpReply | null => (shown && !isOlderCopy(shown, review.replyDeletedAt) ? shown : null);
+  { replyDeletedAt }: Pick<Review, 'replyDeletedAt'>,
+  askedAt: Date,
+): GbpReply | null {
+  if (!shown || (replyDeletedAt && replyDeletedAt > askedAt)) return null;
+  return isOlderCopy(shown, replyDeletedAt) ? null : shown;
+}
 
 // What the reply Google lists means for our copy.
 function fromGoogle(reply: GbpReply) {

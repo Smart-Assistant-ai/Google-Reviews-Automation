@@ -11,6 +11,7 @@ import { analyze } from '../reviews/analysis';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
 import { applyGoogleReply, applyMissingReply, replyShown, type Reading } from './reply-sync';
+import { syncQueue } from './sync-queue';
 
 // Older reviews go to the backlog and aren't drafted automatically.
 export const AUTO_DRAFT_WINDOW_DAYS = 30;
@@ -136,15 +137,16 @@ async function importReview(
   const local = known?.reply ?? null;
   let changed = known ? await updateContent(known, content) : false;
 
-  const shown = replyShown(review.reviewReply, row);
+  const shown = replyShown(review.reviewReply, row, reading.askedAt);
   if (shown) {
     if (await applyGoogleReply(row, local, shown, reading)) changed = true;
   } else {
     const removed = await applyMissingReply(local, reading.askedAt, async () => {
       if (checker.left <= 0) return false;
       // Not being able to ask is not a yes. The next sync asks again.
+      const askedAt = new Date();
       const single = await checker.read(googleReviewId).catch(() => null);
-      return single !== null && !replyShown(single.reviewReply, row);
+      return single !== null && !replyShown(single.reviewReply, row, askedAt);
     });
     if (removed) changed = true;
     if (known && wasEdited(known, content) && (await redraft(local))) changed = true;
@@ -218,21 +220,31 @@ async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> 
   return updated;
 }
 
+const queue = syncQueue(readLocation);
+
+// Brings one location's reviews and replies in line with Google. `pages` keeps it to the reviews
+// changed most recently, for a quick look. Left out, it reads everything.
+export const syncLocation = (
+  locationId: string,
+  { pages = Infinity }: { pages?: number } = {},
+): Promise<SyncResult> => queue(locationId, pages);
+
 // One location's failure stays with that location or its connection, never the rest of the workspace.
-export async function syncLocation(locationId: string): Promise<SyncResult> {
+async function readLocation(locationId: string, pages: number): Promise<SyncResult> {
   const location = await prisma.location.findUnique({ where: { id: locationId } });
   if (!location || location.status !== 'active')
     return { fetched: 0, created: 0, updated: 0, failed: false };
 
+  const started = new Date();
+  // A quick look doesn't put off the next full sync, which is the one that reads everything.
   await prisma.location.update({
     where: { id: locationId },
-    data: { lastSyncAttemptAt: new Date() },
+    data: { lastCheckedAt: started, ...(pages === Infinity ? { lastSyncAttemptAt: started } : {}) },
   });
   let fetched = 0;
   let created = 0;
   let updated = 0;
   let failed = false;
-  const started = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
     const pass: Pass = {
@@ -241,6 +253,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       cutoff: Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000,
     };
     let pageToken: string | undefined;
+    let read = 0;
     do {
       const reading = { askedAt: new Date(), hasVerdict: true };
       const page = await provider.listReviews(
@@ -255,11 +268,18 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       created += result.created;
       updated += result.updated;
       pageToken = page.nextPageToken;
-    } while (pageToken);
-    updated += await checkUnlistedReviews(pass, started);
+      read += 1;
+    } while (pageToken && read < pages);
+    // Reaching the end makes it a full sync, however it was asked for.
+    const complete = !pageToken;
+    if (complete) updated += await checkUnlistedReviews(pass, started);
     await prisma.location.update({
       where: { id: locationId },
-      data: { lastSyncedAt: new Date(), lastSyncError: null },
+      data: {
+        lastSyncedAt: new Date(),
+        lastSyncError: null,
+        ...(complete ? { lastSyncAttemptAt: started } : {}),
+      },
     });
     await prisma.googleConnection.updateMany({
       where: { id: location.connectionId, apiError: { not: null } },

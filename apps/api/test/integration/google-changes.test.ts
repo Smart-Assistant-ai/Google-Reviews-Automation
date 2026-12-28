@@ -330,3 +330,53 @@ describe('what a sync reports', () => {
     expect(Date.now() - oldest.lastFetchedAt.getTime()).toBeLessThan(5_000);
   });
 });
+
+describe('a quick look at the latest reviews', () => {
+  // Enough reviews that Google needs three pages for them.
+  async function bigLocation() {
+    const made = await setup();
+    const { googleAccountName, googleLocationName, id } = made.location;
+    for (let i = 0; i < 110; i += 1)
+      mockGbp.simulateNewReview(googleAccountName, googleLocationName, { stars: 5, text: 'Good' });
+    await syncLocation(id);
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    await prisma.location.update({ where: { id }, data: { lastSyncAttemptAt: hourAgo } });
+    const newest = await prisma.review.findFirstOrThrow({
+      where: { locationId: id },
+      orderBy: { createTime: 'desc' },
+    });
+    const googleName = (googleReviewId: string) =>
+      `${googleAccountName}/${googleLocationName}/reviews/${googleReviewId}`;
+    return { ...made, hourAgo, newest: { ...newest, name: googleName(newest.googleReviewId) } };
+  }
+  const saved = (id: string) => prisma.location.findUniqueOrThrow({ where: { id } });
+
+  it('reads only the pages asked for, and does not put off the next full sync', async () => {
+    const { location, newest, hourAgo } = await bigLocation();
+    mockGbp.replyOnGoogle(newest.name, 'Answered on Google');
+    const result = await syncLocation(location.id, { pages: 1 });
+    expect(result).toMatchObject({ fetched: 50, updated: 1 });
+    expect((await saved(location.id)).lastSyncAttemptAt).toEqual(hourAgo);
+    expect((await saved(location.id)).lastCheckedAt!.getTime()).toBeGreaterThan(hourAgo.getTime());
+  });
+
+  it('never takes a review it did not get to for one that is gone', async () => {
+    const { location } = await bigLocation();
+    await syncLocation(location.id, { pages: 1 });
+    expect(
+      await prisma.review.count({
+        where: { locationId: location.id, removedOnGoogleAt: { not: null } },
+      }),
+    ).toBe(0);
+  });
+
+  it('counts as a full sync when it reached the end', async () => {
+    const { location } = await setup();
+    await prisma.location.update({
+      where: { id: location.id },
+      data: { lastSyncAttemptAt: new Date(0) },
+    });
+    await syncLocation(location.id, { pages: 2 });
+    expect((await saved(location.id)).lastSyncAttemptAt!.getTime()).toBeGreaterThan(0);
+  });
+});

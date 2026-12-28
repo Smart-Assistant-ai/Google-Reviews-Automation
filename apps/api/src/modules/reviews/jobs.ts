@@ -4,11 +4,10 @@ import { prisma } from '../../lib/prisma';
 import type { JobDefinition } from '../../jobs/runner';
 import { emailEnabled, sendEmail } from '../../providers/email';
 import { renderEmail } from '../../providers/email/template';
-import { getContext, usesFakeData, markNeedsReconnect } from '../google/connection.service';
+import { usesFakeData } from '../google/connection.service';
 import { writableWorkspaceFilter } from '../billing/service';
 import { scanConnection } from '../google/locations.service';
-import { applyGoogleReply, replyShown } from '../google/reply-sync';
-import { reviewIdOf, syncLocation } from '../google/sync.service';
+import { syncLocation } from '../google/sync.service';
 import { adminEmails } from '../workspaces/service';
 import { draftForReview } from './draft.service';
 import { purgeExpiredContent } from './purge.service';
@@ -16,12 +15,33 @@ import { purgeExpiredContent } from './purge.service';
 const MINUTE = 60_000;
 const SYNC_EVERY = 15 * MINUTE;
 const SYNC_BATCH = 20;
+const SYNC_CONCURRENCY = 4;
 const DRAFT_BATCH = 15;
 const DRAFT_CONCURRENCY = 3;
 const MAX_DRAFT_ATTEMPTS = 5;
 const STUCK_POSTING_AFTER = 5 * MINUTE;
 const LIVE_CHECK_EVERY = MINUTE;
 const CHECK_PAGES = 4;
+
+// A few at a time, so one slow location doesn't hold up everyone behind it.
+async function eachAtOnce<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
+  const queue = [...items];
+  const worker = async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await run(item);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+// Google failing is saved on the location by the sync itself. Anything else that goes wrong stays
+// with this location too, so the rest still get their turn.
+async function syncSafely(locationId: string, options?: { pages: number }): Promise<void> {
+  try {
+    await syncLocation(locationId, options);
+  } catch (err) {
+    console.warn('[sync]', locationId, (err as Error).message);
+    Sentry.captureException(err);
+  }
+}
 
 // Everything here reads what is due from the database, so a restart loses nothing.
 export async function syncDueLocations(): Promise<void> {
@@ -38,7 +58,7 @@ export async function syncDueLocations(): Promise<void> {
     take: SYNC_BATCH,
     select: { id: true },
   });
-  for (const location of due) await syncLocation(location.id);
+  await eachAtOnce(due, SYNC_CONCURRENCY, (location) => syncSafely(location.id));
 }
 
 export async function runDraftQueue(): Promise<void> {
@@ -81,9 +101,10 @@ export async function runDraftQueue(): Promise<void> {
 }
 
 // Picks up Google's verdict on posted replies. Google's lookup of a single review leaves the verdict
-// out, so each location's review list is read instead, newest first, a few pages deep. A reply further
-// back is settled by the next full sync, which reads every page. A real reply is checked at most once a
-// minute, because checking every few seconds would use up the whole quota with only 15 replies waiting.
+// out, so each location's review list is read instead, newest first, a few pages deep, which brings in
+// anything else that changed as well. A reply further back is settled by the next full sync, which
+// reads every page. A real reply is checked at most once a minute, because checking every few seconds
+// would use up the whole quota with only 15 replies waiting.
 export async function checkPendingReplies(): Promise<void> {
   const pending = await prisma.reply.findMany({
     // A review gone from Google takes its reply with it, so there is no verdict left to wait for.
@@ -92,52 +113,24 @@ export async function checkPendingReplies(): Promise<void> {
     orderBy: { lastCheckedAt: { sort: 'asc', nulls: 'first' } },
     take: 50,
   });
-  const byLocation = new Map<string, typeof pending>();
+  const byLocation = new Map<string, string[]>();
   for (const reply of pending) {
     const fake = usesFakeData(reply.review.location.connection);
     const recentlyChecked =
       reply.lastCheckedAt && Date.now() - reply.lastCheckedAt.getTime() < LIVE_CHECK_EVERY;
     if (!fake && recentlyChecked) continue;
     const key = reply.review.locationId;
-    byLocation.set(key, [...(byLocation.get(key) ?? []), reply]);
+    byLocation.set(key, [...(byLocation.get(key) ?? []), reply.id]);
   }
 
-  for (const replies of byLocation.values()) {
-    const { location } = replies[0]!.review;
-    const waiting = new Map(replies.map((reply) => [reply.review.googleReviewId, reply]));
-    try {
-      const { provider, ctx } = await getContext(location.connectionId);
-      let pageToken: string | undefined;
-      let pages = 0;
-      do {
-        const reading = { askedAt: new Date(), hasVerdict: true };
-        const page = await provider.listReviews(
-          ctx,
-          location.googleAccountName,
-          location.googleLocationName,
-          pageToken,
-        );
-        for (const review of page.reviews ?? []) {
-          const reply = waiting.get(reviewIdOf(review));
-          if (!reply) continue;
-          waiting.delete(reply.review.googleReviewId);
-          // No reply listed yet means Google hasn't caught up, so it stays pending.
-          const shown = replyShown(review.reviewReply, reply.review);
-          if (shown) await applyGoogleReply(reply.review, reply, shown, reading);
-        }
-        pageToken = page.nextPageToken;
-        pages += 1;
-      } while (pageToken && waiting.size > 0 && pages < CHECK_PAGES);
-    } catch (err) {
-      if ((err as { statusCode?: number }).statusCode === 401)
-        await markNeedsReconnect(location.connectionId);
-      console.warn('[moderation-check]', location.id, (err as Error).message);
-    }
+  await eachAtOnce([...byLocation], SYNC_CONCURRENCY, async ([locationId, replyIds]) => {
+    await syncSafely(locationId, { pages: CHECK_PAGES });
+    // Still the ones waiting only. The sync may have settled some, and those are done.
     await prisma.reply.updateMany({
-      where: { id: { in: replies.map((reply) => reply.id) } },
+      where: { id: { in: replyIds }, state: 'pending_google' },
       data: { lastCheckedAt: new Date() },
     });
-  }
+  });
 }
 
 // A crash mid-post leaves a reply stuck, so hand it back to the owner to check and retry.
