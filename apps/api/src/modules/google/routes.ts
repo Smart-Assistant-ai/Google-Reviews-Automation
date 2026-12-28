@@ -1,4 +1,6 @@
 import {
+  checkBody,
+  checkResponse,
   disconnectPreviewResponse,
   googleStatusResponse,
   okResponse,
@@ -14,6 +16,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { env } from '../../config';
 import { randomToken } from '../../lib/crypto';
+import { eachAtOnce } from '../../lib/each-at-once';
 import { prisma } from '../../lib/prisma';
 import { GOOGLE_COOKIE_PATH } from '../../lib/google-redirect';
 import { signState } from '../../lib/signed-state';
@@ -35,6 +38,7 @@ import {
   selectLocations,
   switchConnection,
 } from './locations.service';
+import { checkGoogle } from './check.service';
 import { syncLocation } from './sync.service';
 
 const CONNECT_COOKIE = 'rp_google_connect';
@@ -198,15 +202,28 @@ export async function googleRoutes(instance: FastifyInstance): Promise<void> {
       });
       let fetched = 0;
       let created = 0;
+      let updated = 0;
       let failed = 0;
-      for (const location of active) {
+      await eachAtOnce(active, 3, async (location) => {
         const result = await syncLocation(location.id);
         fetched += result.fetched;
         created += result.created;
+        updated += result.updated;
         if (result.failed) failed += 1;
-      }
-      return { synced: active.length, fetched, created, failed };
+      });
+      return { synced: active.length, fetched, created, updated, failed };
     },
+  );
+
+  // Asked by the screens themselves, not by a person pressing something, so it stays quiet: a
+  // location Google can't be read for says so in Settings, as after any sync.
+  app.post(
+    '/check',
+    {
+      config: { access: 'member', rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { params: workspaceParams, body: checkBody, response: { 200: checkResponse } },
+    },
+    async (request) => checkGoogle(currentMember(request), request.body),
   );
 }
 

@@ -4,6 +4,7 @@ import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
 import { syncLocation } from '../../src/modules/google/sync.service';
+import { googleCalls } from '../../src/providers/gbp/limits';
 import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp, type TestUser } from '../helpers/app';
 import { resetDb } from '../helpers/db';
@@ -466,5 +467,98 @@ describe('posting to a review that was answered on Google meanwhile', () => {
     expect((await post('My own words')).statusCode).toBe(200);
     getReview.mockRestore();
     expect(await onGoogle(name, location)).toBe('My own words');
+  });
+});
+
+describe('looking at Google when somebody opens the inbox', () => {
+  // As if the last look was a while ago.
+  async function opened() {
+    const made = await setup();
+    const { user, location } = made;
+    const later = async () => {
+      const ago = new Date(Date.now() - 60_000);
+      await prisma.location.update({ where: { id: location.id }, data: { lastCheckedAt: ago } });
+      await prisma.review.updateMany({ data: { lastFetchedAt: ago } });
+    };
+    await later();
+    const check = (body: object = {}) => req('POST', user, '/google/check', body);
+    return { ...made, later, check };
+  }
+  const inbox = async (user: TestUser, tab: string) =>
+    (await req('GET', user, `/reviews?tab=${tab}`)).json() as {
+      reviews: { id: string; reply: { text: string } | null }[];
+    };
+
+  it('a reply made on Google takes the review off the to-do list', async () => {
+    const { user, review, name, check } = await opened();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    expect((await check()).json()).toEqual({ created: 0, updated: 1 });
+    const ids = async (tab: string) => (await inbox(user, tab)).reviews.map((r) => r.id);
+    expect(await ids('todo')).not.toContain(review.id);
+    expect(await ids('posted')).toContain(review.id);
+  });
+
+  it('a reply posted here and edited on Google shows the new words', async () => {
+    const { user, review, name, sync, post, later, check } = await opened();
+    await post('Posted from here');
+    await sync();
+    await later();
+    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
+    await check({ locationId: review.locationId });
+    const shown = (await inbox(user, 'posted')).reviews.find((r) => r.id === review.id);
+    expect(shown?.reply?.text).toBe('Edited on Google');
+  });
+
+  it('a reply posted here and deleted on Google puts the review back on the to-do list', async () => {
+    const { user, review, name, sync, post, later, check } = await opened();
+    await post('Posted from here');
+    await sync();
+    await later();
+    mockGbp.clearReply(name);
+    await check();
+    expect((await inbox(user, 'todo')).reviews.map((r) => r.id)).toContain(review.id);
+    expect((await inbox(user, 'posted')).reviews.map((r) => r.id)).not.toContain(review.id);
+  });
+
+  it('asks Google once when the screen asks again straight away', async () => {
+    const { check } = await opened();
+    const list = vi.spyOn(mockGbpProvider, 'listReviews');
+    await Promise.all([check(), check(), check()]);
+    expect(list).toHaveBeenCalledTimes(1);
+    list.mockRestore();
+  });
+
+  it('looks up the open review itself when it is too far back for the quick look', async () => {
+    const { location, review, name, check } = await opened();
+    for (let i = 0; i < 110; i += 1)
+      mockGbp.simulateNewReview(location.googleAccountName, location.googleLocationName, {
+        stars: 5,
+        text: 'Good',
+      });
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await check();
+    const reply = () => prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } });
+    expect((await reply()).state).toBe('draft');
+    await check({ reviewId: review.id });
+    expect(await reply()).toMatchObject({ text: 'Answered on Google', state: 'live' });
+  });
+
+  it('leaves Google alone when its allowance is running low', async () => {
+    const { check } = await opened();
+    const room = vi.spyOn(googleCalls, 'hasRoom').mockReturnValue(false);
+    const list = vi.spyOn(mockGbpProvider, 'listReviews');
+    expect((await check()).json()).toEqual({ created: 0, updated: 0 });
+    expect(list).not.toHaveBeenCalled();
+    room.mockRestore();
+    list.mockRestore();
+  });
+
+  it('does not reach another workspace’s location or review', async () => {
+    const mine = await opened();
+    const theirs = await opened();
+    mockGbp.replyOnGoogle(theirs.name, 'Answered on Google');
+    expect((await mine.check({ locationId: theirs.location.id })).statusCode).toBe(404);
+    await mine.check({ reviewId: theirs.review.id });
+    expect((await theirs.reply())?.state).toBe('draft');
   });
 });

@@ -47,9 +47,19 @@ export const syncResponse = z.object({
   synced: z.number(),
   fetched: z.number(),
   created: z.number(),
+  // Reviews already here that changed on Google: edited, deleted, or their reply was.
+  updated: z.number(),
   // Locations Google couldn't be read for, so "no new reviews" isn't claimed for them.
   failed: z.number(),
 });
+
+// Asked by a screen that shows reviews, to catch up with Google while someone is looking.
+export const checkBody = z.object({
+  locationId: uuidSchema.optional(),
+  // The review they have open, which may be too far back for a quick look to reach.
+  reviewId: uuidSchema.optional(),
+});
+export const checkResponse = z.object({ created: z.number(), updated: z.number() });
 
 export const disconnectPreviewResponse = z.object({
   removes: z.array(z.object({ id: z.string(), title: z.string() })),
