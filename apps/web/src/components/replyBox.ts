@@ -17,6 +17,6 @@ export function afterReplyChange(
   onGoogle: boolean,
 ): ReplyBox {
   const typed = box.text !== before && box.text !== now;
-  if (typed) return { text: box.text, editing: box.editing || onGoogle };
+  if (typed) return { text: box.text, editing: onGoogle };
   return { text: now, editing: box.editing && onGoogle };
 }

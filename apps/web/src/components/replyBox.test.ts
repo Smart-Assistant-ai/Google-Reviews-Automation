@@ -33,6 +33,12 @@ describe('the reply box when the saved reply changes', () => {
     expect(afterReplyChange(editing, 'Posted', 'Posted', true)).toEqual(editing);
   });
 
+  it('keeps words typed over a reply that then left Google, as a draft', () => {
+    expect(afterReplyChange({ text: 'New words', editing: true }, 'Posted', '', false)).toEqual(
+      closed('New words'),
+    );
+  });
+
   it('closes an open edit when the reply is no longer on Google', () => {
     expect(afterReplyChange({ text: 'Posted', editing: true }, 'Posted', '', false)).toEqual(
       closed(''),
