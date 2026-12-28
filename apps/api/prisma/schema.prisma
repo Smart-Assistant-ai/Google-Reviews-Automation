@@ -350,8 +350,8 @@ model Review {
   topics            Json      @default("[]")
   lastFetchedAt     DateTime  @default(now()) @map("last_fetched_at") @db.Timestamptz(6)
   purgedAt          DateTime? @map("purged_at") @db.Timestamptz(6)
-  // Google stopped listing it: the reviewer deleted it, or an edit replaced it. It leaves the inbox
-  // and can't be answered, but stays for the numbers. Cleared if Google lists it again.
+  // Google no longer has it: the reviewer deleted it, or Google took it down. It leaves the inbox and
+  // the dashboard, and can't be answered. Cleared if Google shows it again.
   removedOnGoogleAt DateTime? @map("removed_on_google_at") @db.Timestamptz(6)
   // When the customer last changed their words or stars, as far as sync has seen.
   editedAt          DateTime? @map("edited_at") @db.Timestamptz(6)

@@ -33,8 +33,10 @@ export async function overview(
 
   const since = new Date(Date.now() - options.days * DAY);
   const prevSince = new Date(since.getTime() - options.days * DAY);
+  // A review deleted on Google no longer counts towards the rating people see there, so not here.
+  const counted = { locationId: { in: locationIds }, removedOnGoogleAt: null };
   const reviews = await prisma.review.findMany({
-    where: { locationId: { in: locationIds }, createTime: { gte: since } },
+    where: { ...counted, createTime: { gte: since } },
     select: {
       starRating: true,
       createTime: true,
@@ -45,7 +47,7 @@ export async function overview(
     orderBy: { createTime: 'asc' },
   });
   const previous = await prisma.review.findMany({
-    where: { locationId: { in: locationIds }, createTime: { gte: prevSince, lt: since } },
+    where: { ...counted, createTime: { gte: prevSince, lt: since } },
     select: { starRating: true },
   });
 

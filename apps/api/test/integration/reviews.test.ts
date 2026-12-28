@@ -807,6 +807,20 @@ describe('dashboard', () => {
     expect(stats.topics.length).toBeGreaterThan(0);
   });
 
+  it('leaves out reviews that are no longer on Google, as the inbox does', async () => {
+    const user = await ownerWithReviews();
+    const review = await firstReview(user);
+    const kpis = async () => (await req('GET', user, '/stats?days=365')).json().kpis;
+    const before = await kpis();
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    expect((await kpis()).totalReviews).toBe(before.totalReviews - 1);
+    const { counts } = await list(user, '?tab=all');
+    expect((await kpis()).totalReviews).toBe(counts.all);
+  });
+
   it('counts a topic once whatever its case or spacing', async () => {
     const user = await ownerWithReviews();
     await prisma.review.updateMany({
