@@ -416,7 +416,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           <Typography variant="subtitle2" sx={{ flex: 1 }}>
             {posted && !editingPosted
               ? 'Your reply'
-              : reply?.source === 'human'
+              : editingPosted || reply?.source === 'human'
                 ? 'Your draft'
                 : 'AI draft'}
           </Typography>
