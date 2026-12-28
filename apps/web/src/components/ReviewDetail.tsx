@@ -167,7 +167,11 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
         // Nothing was sent. The box with the reply on Google comes with the fresh copy.
         setToast('Not posted. This review already has a reply on Google.');
         void refresh();
-      } else setError((err as Error).message);
+      } else {
+        setError((err as Error).message);
+        // The reply they wanted to keep has just gone, so the notice about it goes too.
+        if (err instanceof ApiError && err.code === 'nothing_on_google') void refresh();
+      }
     } finally {
       running.current = false;
       setBusy('');
