@@ -66,6 +66,9 @@ function load(): Store {
 let store = load();
 // Lists a test holds back, to stand in for Google showing an older copy.
 const frozenLists = new Map<string, StoredReview[]>();
+// What the list leaves out although it is there, as Google's own list does now and then.
+let repliesHidden = false;
+const leftOut = new Set<string>();
 
 function save(): void {
   if (!persists) return;
@@ -301,7 +304,11 @@ export const mockGbpProvider: GbpProvider = {
     const sorted = [...reviews].sort((a, b) => b.createTime.localeCompare(a.createTime));
     const result = page(sorted, REVIEW_PAGE_SIZE, pageToken);
     save();
-    return { reviews: result.items.map(publicReview), nextPageToken: result.nextPageToken };
+    const reviewsShown = result.items
+      .filter((review) => !leftOut.has(review.name))
+      .map(publicReview)
+      .map((review) => (repliesHidden ? { ...review, reviewReply: undefined } : review));
+    return { reviews: reviewsShown, nextPageToken: result.nextPageToken };
   },
 
   async getReview(ctx, reviewName) {
@@ -342,6 +349,8 @@ export const mockGbp = {
   reset() {
     store = { users: {}, accounts: {} };
     frozenLists.clear();
+    repliesHidden = false;
+    leftOut.clear();
   },
   simulateNewReview(
     accountName: string,
@@ -391,6 +400,12 @@ export const mockGbp = {
     const path = `${accountName}/${locationName}`;
     const location = store.accounts[accountName]?.locations[path];
     if (location) frozenLists.set(path, structuredClone(reviewsOf(path, location)));
+  },
+  hideRepliesInList(hide: boolean) {
+    repliesHidden = hide;
+  },
+  leaveOutOfList(...reviewNames: string[]) {
+    reviewNames.forEach((name) => leftOut.add(name));
   },
   unfreezeLists() {
     frozenLists.clear();

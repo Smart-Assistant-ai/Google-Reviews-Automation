@@ -124,3 +124,28 @@ export async function applyGoogleReply(
   });
   return count > 0;
 }
+
+// Google can take a while to list a reply we just posted, so one it has never shown us is given this
+// long before its absence means anything.
+const FIRST_LISTED_WITHIN = 24 * 3_600_000;
+
+// Google shows no reply on this review. If ours was there before, it was deleted on Google, so it
+// goes here too and the review needs an answer again. `confirmGone` asks Google about this one
+// review, because its list is known to leave things out now and then. Returns whether our reply went.
+export async function applyMissingReply(
+  local: Reply | null,
+  { askedAt }: Reading,
+  confirmGone: () => Promise<boolean>,
+): Promise<boolean> {
+  if (!local || local.updatedAt > askedAt) return false;
+  const wasThere =
+    local.state === 'live' ||
+    (local.state === 'pending_google' &&
+      (local.googleListedAt !== null ||
+        (local.postedAt !== null && Date.now() - local.postedAt.getTime() > FIRST_LISTED_WITHIN)));
+  if (!wasThere || !(await confirmGone())) return false;
+  const { count } = await prisma.reply.deleteMany({
+    where: { id: local.id, updatedAt: local.updatedAt, state: { in: ['live', 'pending_google'] } },
+  });
+  return count > 0;
+}

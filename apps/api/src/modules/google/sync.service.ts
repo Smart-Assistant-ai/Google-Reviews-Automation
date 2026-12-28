@@ -1,9 +1,14 @@
-import type { Prisma } from '@prisma/client';
+import type { Location, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { STAR_TO_NUMBER, type GbpReview } from '../../providers/gbp';
+import {
+  STAR_TO_NUMBER,
+  type GbpContext,
+  type GbpProvider,
+  type GbpReview,
+} from '../../providers/gbp';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
-import { applyGoogleReply, replyShown } from './reply-sync';
+import { applyGoogleReply, applyMissingReply, replyShown } from './reply-sync';
 
 // Older reviews go to the backlog and aren't drafted automatically.
 export const AUTO_DRAFT_WINDOW_DAYS = 30;
@@ -23,11 +28,31 @@ export interface SyncResult {
   failed: boolean;
 }
 
+// How many single reviews one sync asks Google about. Whatever is left waits for the next one.
+const CONFIRMATIONS = 50;
+
+// Asks Google about one review at a time, for whatever its list left out.
+interface Checker {
+  left: number;
+  read(googleReviewId: string): Promise<GbpReview>;
+}
+
+function checkerFor(location: Location, provider: GbpProvider, ctx: GbpContext): Checker {
+  return {
+    left: CONFIRMATIONS,
+    read(googleReviewId) {
+      this.left -= 1;
+      return provider.getReview(ctx, reviewResourceName(location, googleReviewId));
+    },
+  };
+}
+
 async function importReview(
-  location: { id: string; workspaceId: string },
+  location: Location,
   review: GbpReview,
   cutoff: number,
   askedAt: Date,
+  checker: Checker,
 ): Promise<boolean> {
   const googleReviewId = reviewIdOf(review);
   const values = {
@@ -66,19 +91,23 @@ async function importReview(
   if (shown) {
     await applyGoogleReply(row, local, shown, { askedAt });
   } else {
-    // A reply that was live and Google no longer lists was removed on Google. One still pending
-    // stays, because Google may not be listing it yet.
-    if (local?.state === 'live') await prisma.reply.delete({ where: { id: local.id } });
-    const hasReply = local !== null && local.state !== 'live';
+    const removed = await applyMissingReply(local, { askedAt }, async () => {
+      if (checker.left <= 0) return false;
+      // Not being able to ask is not a yes. The next sync asks again.
+      const single = await checker.read(googleReviewId).catch(() => null);
+      return single !== null && !replyShown(single.reviewReply, row);
+    });
     // The drafting row is the to-do item. The job runner picks it up, so a restart loses nothing.
-    if (!hasReply && new Date(review.createTime).getTime() >= cutoff) {
-      await prisma.reply.create({
+    if ((!local || removed) && new Date(review.createTime).getTime() >= cutoff) {
+      // Someone may start a reply here at this very moment. Theirs stays.
+      await prisma.reply.createMany({
         data: {
           workspaceId: location.workspaceId,
           reviewId: row.id,
           source: 'ai',
           state: 'drafting',
         },
+        skipDuplicates: true,
       });
     }
   }
@@ -101,6 +130,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
   try {
     const { provider, ctx } = await getContext(location.connectionId);
     const cutoff = Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000;
+    const checker = checkerFor(location, provider, ctx);
     let pageToken: string | undefined;
     do {
       const askedAt = new Date();
@@ -112,7 +142,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       );
       for (const review of page.reviews ?? []) {
         fetched += 1;
-        if (await importReview(location, review, cutoff, askedAt)) created += 1;
+        if (await importReview(location, review, cutoff, askedAt, checker)) created += 1;
       }
       pageToken = page.nextPageToken;
     } while (pageToken);

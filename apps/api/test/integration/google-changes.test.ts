@@ -59,6 +59,51 @@ async function setup() {
   return { user, email, location, review, name, sync, reply, post, freeze };
 }
 
+describe('a reply deleted on Google', () => {
+  it('goes away here and puts the review back on the to-do list', async () => {
+    const { user, review, name, sync, reply, post } = await setup();
+    await post('Thanks');
+    await sync();
+    expect((await reply())?.state).toBe('live');
+    mockGbp.clearReply(name);
+    await sync();
+    expect(await reply()).toMatchObject({ text: '', state: 'drafting' });
+    const todo = (await req('GET', user, '/reviews?tab=todo')).json();
+    expect(todo.reviews.map((r: { id: string }) => r.id)).toContain(review.id);
+  });
+
+  it('goes away here even if Google was still reviewing it', async () => {
+    env.MOCK_MODERATION_SECONDS = 600;
+    const { name, sync, reply, post } = await setup();
+    await post('Thanks');
+    await sync();
+    expect((await reply())?.state).toBe('pending_google');
+    mockGbp.clearReply(name);
+    await sync();
+    expect((await reply())?.state).toBe('drafting');
+  });
+
+  it('stays here while Google has never listed it, as it may still be on its way', async () => {
+    const { name, sync, reply, post } = await setup();
+    await post('Thanks');
+    mockGbp.clearReply(name);
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Thanks', state: 'pending_google' });
+  });
+
+  it('is not believed to be gone when only the list leaves it out', async () => {
+    const { sync, reply, post, freeze } = await setup();
+    freeze();
+    await post('Thanks');
+    mockGbp.unfreezeLists();
+    await sync();
+    expect((await reply())?.state).toBe('live');
+    mockGbp.hideRepliesInList(true);
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Thanks', state: 'live' });
+  });
+});
+
 describe('Google showing an older copy for a while', () => {
   it('does not undo an edit just made here', async () => {
     const { sync, reply, post, freeze } = await setup();
