@@ -220,7 +220,15 @@ export async function googleRoutes(instance: FastifyInstance): Promise<void> {
   app.post(
     '/check',
     {
-      config: { access: 'member', rateLimit: { max: 30, timeWindow: '1 minute' } },
+      config: {
+        access: 'member',
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+          // Per person. A whole office can share one address, and every open inbox there asks.
+          keyGenerator: (request) => currentMember(request).userId,
+        },
+      },
       schema: { params: workspaceParams, body: checkBody, response: { 200: checkResponse } },
     },
     async (request) => checkGoogle(currentMember(request), request.body),

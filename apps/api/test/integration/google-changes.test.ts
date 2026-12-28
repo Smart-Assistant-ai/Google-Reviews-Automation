@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../../src/app';
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
@@ -566,6 +567,26 @@ describe('looking at Google when somebody opens the inbox', () => {
     expect(list).not.toHaveBeenCalled();
     room.mockRestore();
     list.mockRestore();
+  });
+
+  it('counts how often each person asks, not everyone in the same office together', async () => {
+    const limited = await buildApp({ rateLimit: { max: 1000 } });
+    const [one, other] = [await signup(app), await signup(app)];
+    const status = async (user: TestUser) =>
+      (
+        await limited.inject({
+          method: 'POST',
+          url: `/api/v1/workspaces/${user.workspaceId}/google/check`,
+          headers: user.headers,
+          payload: {},
+        })
+      ).statusCode;
+    const first = [];
+    for (let i = 0; i < 31; i += 1) first.push(await status(one));
+    expect(first.slice(0, 30).every((code) => code === 200)).toBe(true);
+    expect(first[30]).toBe(429);
+    expect(await status(other)).toBe(200);
+    await limited.close();
   });
 
   it('does not reach another workspace’s location or review', async () => {
