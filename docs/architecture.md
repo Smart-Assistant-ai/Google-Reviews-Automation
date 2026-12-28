@@ -66,6 +66,23 @@ Each of these lives in one place, so it can't drift between features:
 
 Reviews are unique per location, not globally. Two workspaces connected to the same business each keep their own copy.
 
+## Staying in step with Google
+
+People also work on Google itself, so our copy of a review or a reply is only ever a copy. Google doesn't tell us about replies made, edited or deleted there, so we look:
+
+| When                                                      | What is read                                                                                 |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Every 15 minutes, and on the refresh button               | Every review of the location, so removed ones are noticed                                    |
+| Someone opens the inbox or dashboard, or comes back to it | The newest 100 or so reviews of each location, and the open review, at most every 20 seconds |
+| Someone posts a reply                                     | That one review first, so a reply made on Google is never replaced unseen                    |
+| A posted reply waits for Google's approval                | The newest reviews of that location                                                          |
+
+- **Everything goes through `syncLocation` or `syncReview`** in `modules/google/sync.service.ts`, one at a time per location, so two readings can't overwrite each other out of order.
+- **`reply-sync.ts` decides what a reply on Google means for ours.** A reply that vanished puts the review back in To reply. A draft that was never posted is kept, and the reply on Google is shown beside it.
+- **A reading can be older than what we did since.** Google's list lags behind a post, edit or delete, so a copy from before our change is ignored for up to 24 hours.
+- **Missing from the list isn't proof.** Google's later pages sometimes skip reviews. One is only marked as gone after Google is asked for it by name and says it doesn't exist.
+- **Looks made for a screen use at most half of the calls Google allows a minute,** so they can't hold up posting or the regular sync.
+
 ## Background jobs
 
 There's no queue, on purpose. `jobs/runner.ts` ticks every 5 seconds and each job works out what's due from Postgres, so a restart loses nothing. A job claims its row in `job_runs` with one atomic statement, so two processes can't run it together, and a crash frees it when its lease ends. `last_error` makes a stopped job visible.
