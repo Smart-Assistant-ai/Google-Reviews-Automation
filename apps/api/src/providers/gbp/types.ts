@@ -66,6 +66,9 @@ export interface GbpProvider {
     locationName: string,
     pageToken?: string,
   ): Promise<{ reviews?: GbpReview[]; nextPageToken?: string }>;
+  // One review as it is on Google right now. It fails with 404 once the review is gone. Its reply
+  // comes without Google's moderation verdict, which only the list has.
+  getReview(ctx: GbpContext, reviewName: string): Promise<GbpReview>;
   updateReply(ctx: GbpContext, reviewName: string, comment: string): Promise<GbpReply>;
   deleteReply(ctx: GbpContext, reviewName: string): Promise<void>;
 }

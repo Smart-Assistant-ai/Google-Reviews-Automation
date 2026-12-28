@@ -304,6 +304,19 @@ export const mockGbpProvider: GbpProvider = {
     return { reviews: result.items.map(publicReview), nextPageToken: result.nextPageToken };
   },
 
+  async getReview(ctx, reviewName) {
+    assertReadable(ctx);
+    const review = publicReview(findReview(reviewName));
+    if (!review.reviewReply) return review;
+    // The real single lookup leaves Google's verdict out, so this one does too.
+    const {
+      reviewReplyState: _state,
+      policyViolation: _reason,
+      ...reviewReply
+    } = review.reviewReply;
+    return { ...review, reviewReply };
+  },
+
   async updateReply(ctx, reviewName, comment) {
     assertReadable(ctx);
     const review = findReview(reviewName);
