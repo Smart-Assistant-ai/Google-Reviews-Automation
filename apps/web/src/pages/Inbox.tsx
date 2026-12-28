@@ -46,6 +46,7 @@ import {
   useWorkspaceId,
   wsPath,
 } from '../api/hooks';
+import { useGoogleCheck } from '../api/useGoogleCheck';
 import GoogleEmptyState from '../components/GoogleEmptyState';
 import Highlight from '../components/Highlight';
 import ReviewDetail from '../components/ReviewDetail';
@@ -251,6 +252,7 @@ export default function Inbox() {
     isFetching: detailFetching,
     refetch: retryDetail,
   } = useReview(selectedId, poll);
+  useGoogleCheck({ enabled: managed.length > 0, locationId, reviewId: selectedId });
 
   // Refresh while anything is in motion, such as a draft being written or Google reviewing a reply.
   useEffect(() => {

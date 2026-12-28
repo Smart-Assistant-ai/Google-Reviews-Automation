@@ -28,8 +28,9 @@ import {
 import { chartColors } from '../theme/chartColors';
 import { brand } from '../theme';
 import { useBilling, useStats } from '../api/hooks';
+import { useGoogleCheck } from '../api/useGoogleCheck';
 import LoadFailed from '../components/LoadFailed';
-import { useShell } from '../layout/ShellContext';
+import { managedLocations, useShell } from '../layout/ShellContext';
 import Kpi from '../components/Kpi';
 import Page, { SectionTitle } from '../components/Page';
 import PlanUpsell from '../components/PlanUpsell';
@@ -149,6 +150,7 @@ export default function Dashboard() {
   const [days, setDays] = useState(90);
   const { locationId, status } = useShell();
   const { data, error, isError, isFetching, refetch } = useStats(days, locationId);
+  useGoogleCheck({ enabled: managedLocations(status).length > 0, locationId });
   // Waits for the plan, so the button never shows and then goes on a plan without it.
   const canDownload = useBilling().data?.limits.reportDownloads === true;
 
