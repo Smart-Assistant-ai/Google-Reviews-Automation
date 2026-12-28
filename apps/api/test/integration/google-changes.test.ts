@@ -73,6 +73,27 @@ describe('Google showing an older copy for a while', () => {
     expect(await reply()).toMatchObject({ text: 'Second', state: 'live' });
   });
 
+  it('does not bring back a reply just deleted here', async () => {
+    const { user, review, sync, reply, post, freeze } = await setup();
+    await post('First');
+    await sync();
+    freeze();
+    expect((await req('DELETE', user, `/reviews/${review.id}/reply`)).statusCode).toBe(200);
+    await sync();
+    expect((await reply())?.state).toBe('drafting');
+    expect((await reply())?.text).toBe('');
+  });
+
+  it('still takes a new reply made on Google after the one here was deleted', async () => {
+    const { user, review, name, sync, reply, post } = await setup();
+    await post('First');
+    await sync();
+    await req('DELETE', user, `/reviews/${review.id}/reply`);
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Answered on Google', state: 'live' });
+  });
+
   it('is taken as the truth after a day, so the two can never stay apart', async () => {
     const { review, sync, reply, post, freeze } = await setup();
     await post('First');

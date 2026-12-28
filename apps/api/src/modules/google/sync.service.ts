@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { STAR_TO_NUMBER, type GbpReview } from '../../providers/gbp';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
-import { applyGoogleReply } from './reply-sync';
+import { applyGoogleReply, replyShown } from './reply-sync';
 
 // Older reviews go to the backlog and aren't drafted automatically.
 export const AUTO_DRAFT_WINDOW_DAYS = 30;
@@ -62,8 +62,9 @@ async function importReview(
       });
 
   const local = await prisma.reply.findUnique({ where: { reviewId: row.id } });
-  if (review.reviewReply) {
-    await applyGoogleReply(row, local, review.reviewReply, { askedAt });
+  const shown = replyShown(review.reviewReply, row);
+  if (shown) {
+    await applyGoogleReply(row, local, shown, { askedAt });
   } else {
     // A reply that was live and Google no longer lists was removed on Google. One still pending
     // stays, because Google may not be listing it yet.

@@ -269,7 +269,9 @@ export async function deleteReply(
   // Already gone, say by a second click on Delete, is what was asked for.
   if (!reply) return;
   if (reply.state === 'posting') throw inProgress();
-  if (mayBeOnGoogle(reply)) {
+  const goesToGoogle = mayBeOnGoogle(reply);
+  const askedAt = new Date();
+  if (goesToGoogle) {
     assertRealActionAllowed(location.connection);
     if (!replyEdits.tryTake(location.id)) {
       throw new HttpError(
@@ -302,6 +304,8 @@ export async function deleteReply(
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.reply.deleteMany({ where: { id: reply.id } });
     if (count === 0) return;
+    if (goesToGoogle)
+      await tx.review.update({ where: { id: reviewId }, data: { replyDeletedAt: askedAt } });
     await recordAudit(
       {
         action: 'reply.deleted',

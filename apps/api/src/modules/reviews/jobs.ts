@@ -7,7 +7,7 @@ import { renderEmail } from '../../providers/email/template';
 import { getContext, usesFakeData, markNeedsReconnect } from '../google/connection.service';
 import { writableWorkspaceFilter } from '../billing/service';
 import { scanConnection } from '../google/locations.service';
-import { applyGoogleReply } from '../google/reply-sync';
+import { applyGoogleReply, replyShown } from '../google/reply-sync';
 import { reviewIdOf, syncLocation } from '../google/sync.service';
 import { adminEmails } from '../workspaces/service';
 import { draftForReview } from './draft.service';
@@ -122,8 +122,8 @@ export async function checkPendingReplies(): Promise<void> {
           if (!reply) continue;
           waiting.delete(reply.review.googleReviewId);
           // No reply listed yet means Google hasn't caught up, so it stays pending.
-          if (review.reviewReply)
-            await applyGoogleReply(reply.review, reply, review.reviewReply, { askedAt });
+          const shown = replyShown(review.reviewReply, reply.review);
+          if (shown) await applyGoogleReply(reply.review, reply, shown, { askedAt });
         }
         pageToken = page.nextPageToken;
         pages += 1;

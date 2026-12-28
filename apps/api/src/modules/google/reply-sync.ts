@@ -34,6 +34,13 @@ function isOlderCopy(reply: GbpReply, changedAt: Date | null): boolean {
   return written < changedAt && Date.now() - changedAt.getTime() < OLDER_COPY_FOR;
 }
 
+// The reply Google shows on a review. One we deleted here can linger there for a while, and counts as
+// gone.
+export const replyShown = (
+  shown: GbpReply | undefined,
+  review: Pick<Review, 'replyDeletedAt'>,
+): GbpReply | null => (shown && !isOlderCopy(shown, review.replyDeletedAt) ? shown : null);
+
 // What the reply Google lists means for our copy.
 function fromGoogle(reply: GbpReply) {
   // A reply with no verdict, or one we don't know, counts as approved.
@@ -55,7 +62,7 @@ export interface Reading {
   askedAt: Date;
 }
 
-type KnownReview = Pick<Review, 'id' | 'workspaceId' | 'replyDeletedAt'>;
+type KnownReview = Pick<Review, 'id' | 'workspaceId'>;
 
 // Google shows a reply on this review. Returns whether that changed anything here.
 export async function applyGoogleReply(
