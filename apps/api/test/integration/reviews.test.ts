@@ -333,12 +333,18 @@ describe('replies', () => {
     const review = await firstReview(user);
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thank you.' });
     await checkPendingReplies();
+    // Changed on Google too, so the sync has something to write over the draft with.
+    const location = await prisma.location.findUniqueOrThrow({ where: { id: review.locationId } });
+    mockGbp.editReplyOnGoogle(
+      `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`,
+      'Edited on Google',
+    );
     // Swapped by hand and put back, because a Vitest spy on a Prisma model breaks it for later tests.
-    const findUnique = prisma.reply.findUnique;
+    const findMany = prisma.review.findMany;
     let saved = false;
-    prisma.reply.findUnique = (async (args: Parameters<typeof findUnique>[0]) => {
-      const seen = await findUnique(args);
-      if (!saved && args.where.reviewId === review.id) {
+    prisma.review.findMany = (async (args: Parameters<typeof findMany>[0]) => {
+      const seen = await findMany(args);
+      if (!saved && seen.some((row) => row.id === review.id)) {
         saved = true;
         await pause();
         await req('PUT', user, `/reviews/${review.id}/reply`, { text: 'Thanks, see you soon.' });
@@ -348,7 +354,7 @@ describe('replies', () => {
     try {
       await syncLocation(review.locationId);
     } finally {
-      prisma.reply.findUnique = findUnique;
+      prisma.review.findMany = findMany;
     }
     expect(saved).toBe(true);
     expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toMatchObject({

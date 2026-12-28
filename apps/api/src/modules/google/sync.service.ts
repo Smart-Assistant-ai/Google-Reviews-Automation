@@ -1,4 +1,5 @@
-import type { Location, Prisma } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
+import type { Location, Prisma, Reply } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import {
   STAR_TO_NUMBER,
@@ -6,6 +7,7 @@ import {
   type GbpProvider,
   type GbpReview,
 } from '../../providers/gbp';
+import { analyze } from '../reviews/analysis';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
 import { applyGoogleReply, applyMissingReply, replyShown, type Reading } from './reply-sync';
@@ -24,6 +26,8 @@ export const reviewResourceName = (
 export interface SyncResult {
   fetched: number;
   created: number;
+  // Reviews already here whose words, reply or place in the inbox changed on Google.
+  updated: number;
   // Google couldn't be read. The reason is saved on the location or its connection.
   failed: boolean;
 }
@@ -47,49 +51,94 @@ function checkerFor(location: Location, provider: GbpProvider, ctx: GbpContext):
   };
 }
 
-async function importReview(
-  location: Location,
-  review: GbpReview,
-  cutoff: number,
-  reading: Reading,
-  checker: Checker,
-): Promise<boolean> {
-  const googleReviewId = reviewIdOf(review);
-  const values = {
-    reviewerName: review.reviewer?.isAnonymous
-      ? 'Anonymous'
-      : (review.reviewer?.displayName ?? null),
-    reviewerPhotoUrl: review.reviewer?.profilePhotoUrl ?? null,
-    starRating: STAR_TO_NUMBER[review.starRating] ?? 0,
-    comment: review.comment ?? null,
-    media: (review.reviewMediaItems ?? []) as Prisma.InputJsonValue,
-    createTime: new Date(review.createTime),
-    updateTime: review.updateTime ? new Date(review.updateTime) : null,
-    lastFetchedAt: new Date(),
-    purgedAt: null,
-    // Listed again, so it wasn't really gone.
-    removedOnGoogleAt: null,
-  };
-  // Looked up inside this location only, so one workspace's sync can't touch another's reviews.
-  const existing = await prisma.review.findUnique({
-    where: { locationId_googleReviewId: { locationId: location.id, googleReviewId } },
-    select: { id: true },
-  });
-  const row = existing
-    ? await prisma.review.update({ where: { id: existing.id }, data: values })
-    : await prisma.review.create({
-        data: {
-          ...values,
-          workspaceId: location.workspaceId,
-          locationId: location.id,
-          googleReviewId,
-        },
-      });
+interface Pass {
+  location: Location;
+  checker: Checker;
+  // Reviews written before this aren't drafted automatically.
+  cutoff: number;
+}
 
-  const local = await prisma.reply.findUnique({ where: { reviewId: row.id } });
+type KnownReview = Prisma.ReviewGetPayload<{ include: { reply: true } }>;
+
+const contentOf = (review: GbpReview) => ({
+  reviewerName: review.reviewer?.isAnonymous ? 'Anonymous' : (review.reviewer?.displayName ?? null),
+  reviewerPhotoUrl: review.reviewer?.profilePhotoUrl ?? null,
+  starRating: STAR_TO_NUMBER[review.starRating] ?? 0,
+  comment: review.comment ?? null,
+  media: (review.reviewMediaItems ?? []) as Prisma.InputJsonValue,
+  createTime: new Date(review.createTime),
+  updateTime: review.updateTime ? new Date(review.updateTime) : null,
+});
+type Content = ReturnType<typeof contentOf>;
+
+// The customer changed what they wrote or how many stars they gave. Google can also reword a review
+// itself, by adding or dropping a translation, but only a customer's change moves its update time.
+function wasEdited(known: KnownReview, content: Content): boolean {
+  if (known.purgedAt) return false;
+  const differs = known.comment !== content.comment || known.starRating !== content.starRating;
+  return differs && !isDeepStrictEqual(known.updateTime, content.updateTime);
+}
+
+// Brings our copy of a review in line with Google's. Returns whether anything a person sees changed.
+async function updateContent(known: KnownReview, content: Content): Promise<boolean> {
+  const same = (Object.keys(content) as (keyof Content)[]).every((key) =>
+    isDeepStrictEqual(known[key], content[key]),
+  );
+  if (same && !known.purgedAt && !known.removedOnGoogleAt) return false;
+  const edited = wasEdited(known, content);
+  await prisma.review.update({
+    where: { id: known.id },
+    data: {
+      ...content,
+      purgedAt: null,
+      // Google has it, so it wasn't really gone.
+      removedOnGoogleAt: null,
+      // How it feels and what it is about came from the old words.
+      ...(edited ? { ...analyze(content), editedAt: content.updateTime ?? new Date() } : {}),
+    },
+  });
+  return (
+    edited ||
+    known.comment !== content.comment ||
+    known.purgedAt !== null ||
+    known.removedOnGoogleAt !== null
+  );
+}
+
+// An AI draft nobody touched answers what the review used to say, so it is written again.
+async function redraft(reply: Reply | null): Promise<boolean> {
+  if (!reply || reply.source !== 'ai' || reply.postedAt || reply.googleText) return false;
+  const { count } = await prisma.reply.updateMany({
+    where: { id: reply.id, updatedAt: reply.updatedAt, state: { in: ['draft', 'failed'] } },
+    data: { state: 'drafting', draftAttempts: 0, error: null },
+  });
+  return count > 0;
+}
+
+async function importReview(
+  { location, checker, cutoff }: Pass,
+  review: GbpReview,
+  known: KnownReview | undefined,
+  reading: Reading,
+): Promise<'created' | 'updated' | 'same'> {
+  const googleReviewId = reviewIdOf(review);
+  const content = contentOf(review);
+  const row =
+    known ??
+    (await prisma.review.create({
+      data: {
+        ...content,
+        workspaceId: location.workspaceId,
+        locationId: location.id,
+        googleReviewId,
+      },
+    }));
+  const local = known?.reply ?? null;
+  let changed = known ? await updateContent(known, content) : false;
+
   const shown = replyShown(review.reviewReply, row);
   if (shown) {
-    await applyGoogleReply(row, local, shown, reading);
+    if (await applyGoogleReply(row, local, shown, reading)) changed = true;
   } else {
     const removed = await applyMissingReply(local, reading.askedAt, async () => {
       if (checker.left <= 0) return false;
@@ -97,8 +146,10 @@ async function importReview(
       const single = await checker.read(googleReviewId).catch(() => null);
       return single !== null && !replyShown(single.reviewReply, row);
     });
+    if (removed) changed = true;
+    if (known && wasEdited(known, content) && (await redraft(local))) changed = true;
     // The drafting row is the to-do item. The job runner picks it up, so a restart loses nothing.
-    if ((!local || removed) && new Date(review.createTime).getTime() >= cutoff) {
+    if ((!local || removed) && content.createTime.getTime() >= cutoff) {
       // Someone may start a reply here at this very moment. Theirs stays.
       await prisma.reply.createMany({
         data: {
@@ -111,41 +162,67 @@ async function importReview(
       });
     }
   }
-  return !existing;
+  if (!known) return 'created';
+  return changed ? 'updated' : 'same';
+}
+
+// Imports what one reading of Google showed. Most reviews are as they were, so they are looked up
+// together, and only what changed is written.
+async function importReviews(
+  pass: Pass,
+  listed: GbpReview[],
+  reading: Reading,
+): Promise<{ created: number; updated: number }> {
+  const reviews = new Map(listed.map((review) => [reviewIdOf(review), review]));
+  // Looked up inside this location only, so one workspace's sync can't touch another's reviews.
+  const here = { locationId: pass.location.id, googleReviewId: { in: [...reviews.keys()] } };
+  const rows = await prisma.review.findMany({ where: here, include: { reply: true } });
+  const known = new Map(rows.map((row) => [row.googleReviewId, row]));
+  const result = { created: 0, updated: 0 };
+  for (const [id, review] of reviews) {
+    const outcome = await importReview(pass, review, known.get(id), reading);
+    if (outcome !== 'same') result[outcome] += 1;
+  }
+  // Seen on Google just now, which also restarts how long its content may be kept.
+  await prisma.review.updateMany({ where: here, data: { lastFetchedAt: new Date() } });
+  return result;
 }
 
 // Google should list every review the location still has, so one that a full pass didn't see was
 // probably deleted by its reviewer. Probably, because Google says its list can miss some, so each is
 // looked up on its own first, and only a review Google no longer knows is marked as gone.
-async function checkUnlistedReviews(
-  location: Location,
-  started: Date,
-  cutoff: number,
-  checker: Checker,
-): Promise<void> {
+async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> {
   const unlisted = await prisma.review.findMany({
-    where: { locationId: location.id, lastFetchedAt: { lt: started }, removedOnGoogleAt: null },
+    where: {
+      locationId: pass.location.id,
+      lastFetchedAt: { lt: started },
+      removedOnGoogleAt: null,
+    },
     orderBy: { lastFetchedAt: 'asc' },
-    take: Math.max(checker.left, 0),
+    take: Math.max(pass.checker.left, 0),
     select: { id: true, googleReviewId: true },
   });
+  let updated = 0;
   for (const { id, googleReviewId } of unlisted) {
     const reading = { askedAt: new Date(), hasVerdict: false };
     try {
-      const review = await checker.read(googleReviewId);
-      await importReview(location, review, cutoff, reading, checker);
+      const review = await pass.checker.read(googleReviewId);
+      updated += (await importReviews(pass, [review], reading)).updated;
     } catch (err) {
       // Anything but "no such review" says nothing about it. The next sync asks again.
-      if ((err as { statusCode?: number }).statusCode !== 404) return;
+      if ((err as { statusCode?: number }).statusCode !== 404) break;
       await prisma.review.update({ where: { id }, data: { removedOnGoogleAt: new Date() } });
+      updated += 1;
     }
   }
+  return updated;
 }
 
 // One location's failure stays with that location or its connection, never the rest of the workspace.
 export async function syncLocation(locationId: string): Promise<SyncResult> {
   const location = await prisma.location.findUnique({ where: { id: locationId } });
-  if (!location || location.status !== 'active') return { fetched: 0, created: 0, failed: false };
+  if (!location || location.status !== 'active')
+    return { fetched: 0, created: 0, updated: 0, failed: false };
 
   await prisma.location.update({
     where: { id: locationId },
@@ -153,12 +230,16 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
   });
   let fetched = 0;
   let created = 0;
+  let updated = 0;
   let failed = false;
   const started = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
-    const cutoff = Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000;
-    const checker = checkerFor(location, provider, ctx);
+    const pass: Pass = {
+      location,
+      checker: checkerFor(location, provider, ctx),
+      cutoff: Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000,
+    };
     let pageToken: string | undefined;
     do {
       const reading = { askedAt: new Date(), hasVerdict: true };
@@ -168,13 +249,14 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
         location.googleLocationName,
         pageToken,
       );
-      for (const review of page.reviews ?? []) {
-        fetched += 1;
-        if (await importReview(location, review, cutoff, reading, checker)) created += 1;
-      }
+      const reviews = page.reviews ?? [];
+      const result = await importReviews(pass, reviews, reading);
+      fetched += reviews.length;
+      created += result.created;
+      updated += result.updated;
       pageToken = page.nextPageToken;
     } while (pageToken);
-    await checkUnlistedReviews(location, started, cutoff, checker);
+    updated += await checkUnlistedReviews(pass, started);
     await prisma.location.update({
       where: { id: locationId },
       data: { lastSyncedAt: new Date(), lastSyncError: null },
@@ -204,5 +286,5 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       await prisma.location.update({ where: { id: locationId }, data: { lastSyncError: message } });
     }
   }
-  return { fetched, created, failed };
+  return { fetched, created, updated, failed };
 }

@@ -236,3 +236,97 @@ describe('a review Google leaves out of its list', () => {
     expect(await reply()).toMatchObject({ text: 'Edited on Google', state: 'live' });
   });
 });
+
+describe('a customer changing their review', () => {
+  const saved = (id: string) => prisma.review.findUniqueOrThrow({ where: { id } });
+
+  it('shows the new words, and an AI draft nobody touched is written again', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.editReviewOnGoogle(name, { stars: 1, text: 'I changed my mind. Terrible service.' });
+    await sync();
+    expect(await saved(review.id)).toMatchObject({
+      starRating: 1,
+      comment: 'I changed my mind. Terrible service.',
+      sentiment: 'negative',
+    });
+    expect((await saved(review.id)).editedAt).not.toBeNull();
+    expect((await reply())?.state).toBe('drafting');
+  });
+
+  it('keeps a draft the owner wrote, and a reply that is live', async () => {
+    const { review, name, sync, reply, post } = await setup();
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { text: 'My own words', source: 'human' },
+    });
+    mockGbp.editReviewOnGoogle(name, { stars: 2, text: 'Changed once.' });
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'My own words', state: 'draft' });
+    await post('My own words');
+    await sync();
+    mockGbp.editReviewOnGoogle(name, { stars: 1, text: 'Changed twice.' });
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'My own words', state: 'live' });
+  });
+
+  it('is not what happened when Google only adds a translation', async () => {
+    const { review, sync, reply } = await setup();
+    // Our copy is from before Google added one. The time of the last change is the same.
+    await prisma.review.update({ where: { id: review.id }, data: { comment: 'Sin traducir' } });
+    await sync();
+    expect((await saved(review.id)).comment).toBe(review.comment);
+    expect((await saved(review.id)).editedAt).toBeNull();
+    expect((await reply())?.state).toBe('draft');
+  });
+});
+
+describe('what a sync reports', () => {
+  it('nothing when nothing changed on Google', async () => {
+    const { sync, post } = await setup();
+    await post('Thanks');
+    await sync();
+    expect(await sync()).toMatchObject({ created: 0, updated: 0, failed: false });
+  });
+
+  it('counts replies added, edited and deleted on Google', async () => {
+    const { name, sync } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    expect((await sync()).updated).toBe(1);
+    mockGbp.editReplyOnGoogle(name, 'Answered better');
+    expect((await sync()).updated).toBe(1);
+    mockGbp.clearReply(name);
+    expect((await sync()).updated).toBe(1);
+  });
+
+  it('counts a review edited or deleted by its customer', async () => {
+    const { name, sync } = await setup();
+    mockGbp.editReviewOnGoogle(name, { text: 'New words' });
+    expect((await sync()).updated).toBe(1);
+    mockGbp.removeReview(name);
+    expect((await sync()).updated).toBe(1);
+  });
+
+  it('leaves alone what did not change, so a big location stays quick', async () => {
+    const { location, sync } = await setup();
+    await sync();
+    // Swapped by hand and put back, because a Vitest spy on a Prisma model breaks it for later tests.
+    const update = prisma.review.update;
+    let written = 0;
+    prisma.review.update = ((args: Parameters<typeof update>[0]) => {
+      written += 1;
+      return update(args);
+    }) as never;
+    try {
+      expect((await sync()).fetched).toBeGreaterThan(5);
+    } finally {
+      prisma.review.update = update;
+    }
+    expect(written).toBe(0);
+    const oldest = await prisma.review.findFirstOrThrow({
+      where: { locationId: location.id },
+      orderBy: { lastFetchedAt: 'asc' },
+    });
+    // Still noted as seen, or its content would be cleared after 30 days.
+    expect(Date.now() - oldest.lastFetchedAt.getTime()).toBeLessThan(5_000);
+  });
+});

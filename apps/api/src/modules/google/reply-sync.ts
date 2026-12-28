@@ -1,4 +1,5 @@
-import type { Reply, ReplyState, Review } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
+import type { Prisma, Reply, ReplyState, Review } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import type { GbpReply } from '../../providers/gbp';
 
@@ -98,17 +99,10 @@ export async function applyGoogleReply(
   if (!sameText(reply.comment, local.googleText) && isOlderCopy(reply, local.googleUpdatedAt))
     return false;
 
-  // Every write below lands only if the reply hasn't changed since it was read, so what a person
-  // does at the same moment is never undone.
-  const unchanged = { id: local.id, updatedAt: local.updatedAt };
-
   // A posted reply follows Google, so an edit made directly on Google shows here too.
   if (FOLLOWS_GOOGLE.includes(local.state)) {
-    const { count } = await prisma.reply.updateMany({
-      where: { ...unchanged, state: { in: FOLLOWS_GOOGLE } },
-      data: { ...(hasVerdict ? values : { text: values.text }), ...known },
-    });
-    return count > 0;
+    const data = { ...(hasVerdict ? values : { text: values.text }), ...known };
+    return write(local, FOLLOWS_GOOGLE, data);
   }
   if (!WAITING_HERE.includes(local.state)) return false;
 
@@ -121,25 +115,43 @@ export async function applyGoogleReply(
   const answeredAfter = reply.updateTime ? new Date(reply.updateTime) > local.updatedAt : false;
   const isOurs = sameText(reply.comment, local.text);
   if (untouched || answeredAfter || isOurs) {
-    const { count } = await prisma.reply.updateMany({
-      where: { ...unchanged, state: { in: WAITING_HERE } },
-      data: {
-        ...values,
-        ...known,
-        source: isOurs ? local.source : 'google',
-        error: null,
-        postedAt: writtenAt(reply) ?? local.postedAt,
-      },
+    return write(local, WAITING_HERE, {
+      ...values,
+      ...known,
+      source: isOurs ? local.source : 'google',
+      error: null,
+      postedAt: writtenAt(reply) ?? local.postedAt,
     });
-    return count > 0;
   }
   // A draft the owner changed after that answer is the owner working on a new version, so it stays
   // theirs. What is on Google is noted beside it, so the screen can say so.
-  const { count } = await prisma.reply.updateMany({
-    where: { ...unchanged, state: { in: WAITING_HERE } },
-    data: { ...known, googleReplyState: values.googleReplyState, updatedAt: local.updatedAt },
+  return write(local, WAITING_HERE, {
+    ...known,
+    googleReplyState: values.googleReplyState,
+    updatedAt: local.updatedAt,
   });
-  return count > 0;
+}
+
+// Saves what Google says about a reply, if that differs from what we have. It lands only if the
+// reply hasn't changed since it was read, so what a person does at the same moment is never undone.
+// Returns whether anything a person sees changed.
+async function write(
+  local: Reply,
+  states: ReplyState[],
+  data: Prisma.ReplyUncheckedUpdateManyInput,
+): Promise<boolean> {
+  const differs = (Object.keys(data) as (keyof Reply)[]).filter(
+    (key) => !isDeepStrictEqual(local[key], data[key as keyof typeof data]),
+  );
+  if (differs.length === 0) return false;
+  const { count } = await prisma.reply.updateMany({
+    where: { id: local.id, updatedAt: local.updatedAt, state: { in: states } },
+    data,
+  });
+  const seen: (keyof Reply)[] = ['text', 'state', 'policyViolation'];
+  // While a draft waits here, the screen also shows what is on Google.
+  if (WAITING_HERE.includes(local.state)) seen.push('googleText');
+  return count > 0 && differs.some((key) => seen.includes(key));
 }
 
 // What we note about Google's side of a reply when Google has none.
@@ -173,9 +185,10 @@ export async function applyMissingReply(
   const replaces = WAITING_HERE.includes(local.state) && local.googleText !== null;
   if (!(wasThere || replaces) || !(await confirmGone())) return false;
   if (replaces) {
-    await prisma.reply.updateMany({
-      where: { id: local.id, updatedAt: local.updatedAt, state: { in: WAITING_HERE } },
-      data: { ...NOT_ON_GOOGLE, postedAt: null, updatedAt: local.updatedAt },
+    await write(local, WAITING_HERE, {
+      ...NOT_ON_GOOGLE,
+      postedAt: null,
+      updatedAt: local.updatedAt,
     });
     return false;
   }
