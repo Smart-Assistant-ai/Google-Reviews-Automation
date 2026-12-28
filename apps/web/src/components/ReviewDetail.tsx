@@ -372,6 +372,12 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
             Live on Google{reply?.source === 'google' ? ` · not written in ${APP_NAME}` : ''}.
           </Alert>
         )}
+        {review.changedAfterReply && !removed && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {review.reviewerName ?? 'The customer'} changed this review after your reply. Check that
+            your reply still fits.
+          </Alert>
+        )}
         {theirs !== null && !removed && (
           <Alert severity="info" sx={{ mb: 2, '& .MuiAlert-message': { width: '100%' } }}>
             <AlertTitle>
