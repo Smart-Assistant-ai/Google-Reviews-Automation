@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
+  AlertTitle,
   Avatar,
   Box,
   Button,
@@ -99,6 +100,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const [refused, setRefused] = useState(false);
   // Google said just now that the review is gone, before the review on screen could know it.
   const [gone, setGone] = useState(false);
+  // The reply on Google changed while the person was typing here.
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false);
   const refresh = useRefreshWorkspaceData();
   const { workspace } = useAuth();
   const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
@@ -107,6 +110,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const status = review.status;
   const posted = ON_GOOGLE.includes(status);
   const saved = reply?.text ?? '';
+  // A draft waits here while Google shows another reply.
+  const onGoogle = reply?.onGoogle ?? null;
   // The saved text the box started from, to tell the person's own typing from it.
   const startedFrom = useRef(saved);
   const box = useRef({ text, editing: editingPosted });
@@ -115,11 +120,13 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     startedFrom.current = value;
     setText(value);
     setEditingPosted(false);
+    setChangedMeanwhile(false);
     setWriting(false);
   };
   // The reply changed under the open review: a draft finished, or it changed on Google.
   useEffect(() => {
     const next = afterReplyChange(box.current, startedFrom.current, saved, posted);
+    setChangedMeanwhile(next.editing && next.text !== saved && startedFrom.current !== saved);
     startedFrom.current = saved;
     setText(next.text);
     setEditingPosted(next.editing);
@@ -156,6 +163,10 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
       else if (err instanceof ApiError && err.code === 'review_removed') {
         setGone(true);
         void refresh();
+      } else if (err instanceof ApiError && err.code === 'answered_on_google') {
+        // Nothing was sent. The box with the reply on Google comes with the fresh copy.
+        setToast('Not posted. This review already has a reply on Google.');
+        void refresh();
       } else setError((err as Error).message);
     } finally {
       running.current = false;
@@ -169,7 +180,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     const updating = editingPosted;
     return run(
       'post',
-      () => api.post<Review>(`${path}/post`, { text }),
+      // With the reply on Google in front of them, posting means putting this one in its place.
+      () => api.post<Review>(`${path}/post`, { text, ...(onGoogle ? { replace: true } : {}) }),
       // A post that Google refused comes back as rejected or failed, and the alert explains it.
       (updated) =>
         ON_GOOGLE.includes(updated.status)
@@ -191,6 +203,12 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
       () => api.delete<Review>(path),
       () => 'Reply deleted from Google',
     );
+  const keepGoogle = () =>
+    run(
+      'keep',
+      () => api.post<Review>(`${path}/keep-google`),
+      () => 'Kept the reply on Google',
+    );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text.trim());
@@ -204,6 +222,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const editable =
     ['draft', 'rejected', 'failed', 'needs_reply', 'backlog'].includes(status) || editingPosted;
   const dirty = text !== saved;
+  // The reply on Google that posting from here would replace, when the person may not know of it.
+  const theirs = onGoogle?.text ?? (editingPosted && changedMeanwhile ? saved : null);
   const reconnect = review.reconnectNeeded || refused;
   const removed = review.removedOnGoogle || gone;
   // Any of these and nothing can reach Google from here, though the reply can still be edited and saved.
@@ -349,7 +369,39 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
         )}
         {status === 'live' && !removed && (
           <Alert severity="success" variant="outlined" sx={{ mb: 2 }}>
-            Live on Google{reply?.source === 'google' ? ` · replied before ${APP_NAME}` : ''}.
+            Live on Google{reply?.source === 'google' ? ` · not written in ${APP_NAME}` : ''}.
+          </Alert>
+        )}
+        {theirs !== null && !removed && (
+          <Alert severity="info" sx={{ mb: 2, '& .MuiAlert-message': { width: '100%' } }}>
+            <AlertTitle>
+              {onGoogle
+                ? 'This review already has a reply on Google'
+                : 'The reply on Google changed while you were typing'}
+            </AlertTitle>
+            <Typography
+              variant="body2"
+              sx={{ whiteSpace: 'pre-wrap', maxHeight: 160, overflowY: 'auto' }}
+            >
+              {theirs}
+            </Typography>
+            <Stack
+              direction="row"
+              alignItems="center"
+              spacing={1.5}
+              sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}
+            >
+              <Button
+                size="small"
+                color="inherit"
+                variant="outlined"
+                onClick={() => (onGoogle ? void keepGoogle() : showSaved(saved))}
+                disabled={!!busy}
+              >
+                Keep this reply
+              </Button>
+              <Typography variant="caption">Or post yours below to replace it.</Typography>
+            </Stack>
           </Alert>
         )}
 
@@ -495,7 +547,11 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                         onClick={() => void post()}
                         disabled={!!busy || postingOff || !text.trim() || bytes > MAX_BYTES}
                       >
-                        {editingPosted ? 'Update reply' : 'Post reply'}
+                        {theirs !== null
+                          ? 'Replace reply'
+                          : editingPosted
+                            ? 'Update reply'
+                            : 'Post reply'}
                       </Button>
                     </>
                   )}
