@@ -8,7 +8,7 @@ import {
 } from '../../providers/gbp';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
-import { applyGoogleReply, applyMissingReply, replyShown } from './reply-sync';
+import { applyGoogleReply, applyMissingReply, replyShown, type Reading } from './reply-sync';
 
 // Older reviews go to the backlog and aren't drafted automatically.
 export const AUTO_DRAFT_WINDOW_DAYS = 30;
@@ -51,7 +51,7 @@ async function importReview(
   location: Location,
   review: GbpReview,
   cutoff: number,
-  askedAt: Date,
+  reading: Reading,
   checker: Checker,
 ): Promise<boolean> {
   const googleReviewId = reviewIdOf(review);
@@ -89,9 +89,9 @@ async function importReview(
   const local = await prisma.reply.findUnique({ where: { reviewId: row.id } });
   const shown = replyShown(review.reviewReply, row);
   if (shown) {
-    await applyGoogleReply(row, local, shown, { askedAt });
+    await applyGoogleReply(row, local, shown, reading);
   } else {
-    const removed = await applyMissingReply(local, { askedAt }, async () => {
+    const removed = await applyMissingReply(local, reading.askedAt, async () => {
       if (checker.left <= 0) return false;
       // Not being able to ask is not a yes. The next sync asks again.
       const single = await checker.read(googleReviewId).catch(() => null);
@@ -114,6 +114,34 @@ async function importReview(
   return !existing;
 }
 
+// Google should list every review the location still has, so one that a full pass didn't see was
+// probably deleted by its reviewer. Probably, because Google says its list can miss some, so each is
+// looked up on its own first, and only a review Google no longer knows is marked as gone.
+async function checkUnlistedReviews(
+  location: Location,
+  started: Date,
+  cutoff: number,
+  checker: Checker,
+): Promise<void> {
+  const unlisted = await prisma.review.findMany({
+    where: { locationId: location.id, lastFetchedAt: { lt: started }, removedOnGoogleAt: null },
+    orderBy: { lastFetchedAt: 'asc' },
+    take: Math.max(checker.left, 0),
+    select: { id: true, googleReviewId: true },
+  });
+  for (const { id, googleReviewId } of unlisted) {
+    const reading = { askedAt: new Date(), hasVerdict: false };
+    try {
+      const review = await checker.read(googleReviewId);
+      await importReview(location, review, cutoff, reading, checker);
+    } catch (err) {
+      // Anything but "no such review" says nothing about it. The next sync asks again.
+      if ((err as { statusCode?: number }).statusCode !== 404) return;
+      await prisma.review.update({ where: { id }, data: { removedOnGoogleAt: new Date() } });
+    }
+  }
+}
+
 // One location's failure stays with that location or its connection, never the rest of the workspace.
 export async function syncLocation(locationId: string): Promise<SyncResult> {
   const location = await prisma.location.findUnique({ where: { id: locationId } });
@@ -133,7 +161,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
     const checker = checkerFor(location, provider, ctx);
     let pageToken: string | undefined;
     do {
-      const askedAt = new Date();
+      const reading = { askedAt: new Date(), hasVerdict: true };
       const page = await provider.listReviews(
         ctx,
         location.googleAccountName,
@@ -142,19 +170,11 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       );
       for (const review of page.reviews ?? []) {
         fetched += 1;
-        if (await importReview(location, review, cutoff, askedAt, checker)) created += 1;
+        if (await importReview(location, review, cutoff, reading, checker)) created += 1;
       }
       pageToken = page.nextPageToken;
     } while (pageToken);
-    // Google lists every review the location still has, so one this full pass didn't see was
-    // deleted by its reviewer, or replaced by an edit. An empty list is more likely a hiccup than
-    // every review gone, so it changes nothing. A review wrongly marked comes back next sync.
-    if (fetched > 0) {
-      await prisma.review.updateMany({
-        where: { locationId, lastFetchedAt: { lt: started }, removedOnGoogleAt: null },
-        data: { removedOnGoogleAt: new Date() },
-      });
-    }
+    await checkUnlistedReviews(location, started, cutoff, checker);
     await prisma.location.update({
       where: { id: locationId },
       data: { lastSyncedAt: new Date(), lastSyncError: null },

@@ -537,11 +537,29 @@ describe('a review removed on Google', () => {
     expect(await removed(review.locationId)).toEqual([]);
   });
 
-  it('an empty list from Google marks nothing', async () => {
+  it('a review only the list left out is not marked, since Google still has it', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.leaveOutOfList(await googleName(review));
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('an empty list from Google marks nothing while Google still has the reviews', async () => {
+    const { user } = await connected();
+    const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
+    for (const review of reviews) mockGbp.leaveOutOfList(await googleName(review));
+    await syncLocation(reviews[0]!.locationId);
+    expect(await removed(reviews[0]!.locationId)).toEqual([]);
+  });
+
+  it('the last reviews of a location leave the inbox too, when Google then lists none', async () => {
     const { user } = await connected();
     const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
     for (const review of reviews) mockGbp.removeReview(await googleName(review));
     await syncLocation(reviews[0]!.locationId);
-    expect(await removed(reviews[0]!.locationId)).toEqual([]);
+    expect((await req('GET', user, '/reviews?tab=all')).json().counts.all).toBe(0);
   });
 });

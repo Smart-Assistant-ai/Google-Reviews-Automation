@@ -215,3 +215,24 @@ describe('a draft the owner is writing over a reply that is on Google', () => {
     });
   });
 });
+
+describe('a review Google leaves out of its list', () => {
+  it('is looked up on its own, and its reply still waits for the verdict', async () => {
+    env.MOCK_MODERATION_SECONDS = 600;
+    const { name, sync, reply, post } = await setup();
+    await post('Thanks');
+    mockGbp.leaveOutOfList(name);
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Thanks', state: 'pending_google' });
+  });
+
+  it('still brings in an edit of its reply', async () => {
+    const { name, sync, reply, post } = await setup();
+    await post('Thanks');
+    await sync();
+    mockGbp.leaveOutOfList(name);
+    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Edited on Google', state: 'live' });
+  });
+});

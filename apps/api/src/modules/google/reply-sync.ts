@@ -60,6 +60,8 @@ function fromGoogle(reply: GbpReply) {
 export interface Reading {
   // When we asked. Whatever changed here after that is newer than the answer.
   askedAt: Date;
+  // Only the list says whether Google approved a reply. A single review's lookup leaves that out.
+  hasVerdict: boolean;
 }
 
 type KnownReview = Pick<Review, 'id' | 'workspaceId'>;
@@ -69,7 +71,7 @@ export async function applyGoogleReply(
   review: KnownReview,
   local: Reply | null,
   reply: GbpReply,
-  { askedAt }: Reading,
+  { askedAt, hasVerdict }: Reading,
 ): Promise<boolean> {
   const values = fromGoogle(reply);
   const known = {
@@ -104,7 +106,7 @@ export async function applyGoogleReply(
   if (FOLLOWS_GOOGLE.includes(local.state)) {
     const { count } = await prisma.reply.updateMany({
       where: { ...unchanged, state: { in: FOLLOWS_GOOGLE } },
-      data: { ...values, ...known },
+      data: { ...(hasVerdict ? values : { text: values.text }), ...known },
     });
     return count > 0;
   }
@@ -158,7 +160,7 @@ const FIRST_LISTED_WITHIN = 24 * 3_600_000;
 // review, because its list is known to leave things out now and then. Returns whether our reply went.
 export async function applyMissingReply(
   local: Reply | null,
-  { askedAt }: Reading,
+  askedAt: Date,
   confirmGone: () => Promise<boolean>,
 ): Promise<boolean> {
   if (!local || local.updatedAt > askedAt) return false;

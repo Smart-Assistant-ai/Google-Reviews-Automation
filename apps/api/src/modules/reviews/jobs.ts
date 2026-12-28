@@ -110,7 +110,7 @@ export async function checkPendingReplies(): Promise<void> {
       let pageToken: string | undefined;
       let pages = 0;
       do {
-        const askedAt = new Date();
+        const reading = { askedAt: new Date(), hasVerdict: true };
         const page = await provider.listReviews(
           ctx,
           location.googleAccountName,
@@ -123,7 +123,7 @@ export async function checkPendingReplies(): Promise<void> {
           waiting.delete(reply.review.googleReviewId);
           // No reply listed yet means Google hasn't caught up, so it stays pending.
           const shown = replyShown(review.reviewReply, reply.review);
-          if (shown) await applyGoogleReply(reply.review, reply, shown, { askedAt });
+          if (shown) await applyGoogleReply(reply.review, reply, shown, reading);
         }
         pageToken = page.nextPageToken;
         pages += 1;
