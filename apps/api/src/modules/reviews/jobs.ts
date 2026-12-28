@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { env } from '../../config';
+import { eachAtOnce } from '../../lib/each-at-once';
 import { prisma } from '../../lib/prisma';
 import type { JobDefinition } from '../../jobs/runner';
 import { emailEnabled, sendEmail } from '../../providers/email';
@@ -22,15 +23,6 @@ const MAX_DRAFT_ATTEMPTS = 5;
 const STUCK_POSTING_AFTER = 5 * MINUTE;
 const LIVE_CHECK_EVERY = MINUTE;
 const CHECK_PAGES = 4;
-
-// A few at a time, so one slow location doesn't hold up everyone behind it.
-async function eachAtOnce<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
-  const queue = [...items];
-  const worker = async () => {
-    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await run(item);
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-}
 
 // Google failing is saved on the location by the sync itself. Anything else that goes wrong stays
 // with this location too, so the rest still get their turn.
