@@ -255,7 +255,7 @@ describe('a customer changing their review', () => {
   });
 
   it('keeps a draft the owner wrote, and a reply that is live', async () => {
-    const { review, name, sync, reply, post } = await setup();
+    const { user, review, name, sync, reply, post } = await setup();
     await prisma.reply.update({
       where: { reviewId: review.id },
       data: { text: 'My own words', source: 'human' },
@@ -265,9 +265,15 @@ describe('a customer changing their review', () => {
     expect(await reply()).toMatchObject({ text: 'My own words', state: 'draft' });
     await post('My own words');
     await sync();
+    const shown = async () => (await req('GET', user, `/reviews/${review.id}`)).json();
+    expect((await shown()).changedAfterReply).toBe(false);
     mockGbp.editReviewOnGoogle(name, { stars: 1, text: 'Changed twice.' });
     await sync();
     expect(await reply()).toMatchObject({ text: 'My own words', state: 'live' });
+    // Says so until the owner answers again.
+    expect((await shown()).changedAfterReply).toBe(true);
+    await post('Better words');
+    expect((await shown()).changedAfterReply).toBe(false);
   });
 
   it('is not what happened when Google only adds a translation', async () => {
@@ -413,6 +419,26 @@ describe('posting to a review that was answered on Google meanwhile', () => {
     expect(res.statusCode).toBe(200);
     expect(await reply()).toMatchObject({ text: 'My own words', state: 'pending_google' });
     expect(await onGoogle(name, location)).toBe('My own words');
+  });
+
+  it('goes back to the reply on Google when the owner keeps that one', async () => {
+    const { user, review, name, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await post('My own words');
+    const waiting = (await req('GET', user, `/reviews/${review.id}`)).json();
+    expect(waiting).toMatchObject({
+      status: 'draft',
+      reply: { text: 'My own words', onGoogle: { text: 'Answered on Google' } },
+    });
+    const kept = await req('POST', user, `/reviews/${review.id}/reply/keep-google`);
+    expect(kept.statusCode).toBe(200);
+    expect(kept.json()).toMatchObject({
+      status: 'live',
+      reply: { text: 'Answered on Google', onGoogle: null },
+    });
+    // Nothing left to go back to.
+    const again = await req('POST', user, `/reviews/${review.id}/reply/keep-google`);
+    expect(again.json().error.code).toBe('nothing_on_google');
   });
 
   it('stops as well when a reply made here was then changed on Google', async () => {

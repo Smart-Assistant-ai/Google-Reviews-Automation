@@ -11,7 +11,7 @@ import {
   needsReconnect,
   usesFakeData,
 } from '../google/connection.service';
-import { notedFrom, replyShown, unseenReply } from '../google/reply-sync';
+import { keepGoogleReply, notedFrom, replyShown, unseenReply } from '../google/reply-sync';
 import { reviewResourceName } from '../google/sync.service';
 import type { MemberContext } from '../workspaces/access';
 import { draftForReview } from './draft.service';
@@ -117,6 +117,28 @@ export async function saveDraft(
   } else {
     await prisma.reply.create({ data: { workspaceId: member.workspaceId, reviewId, ...values } });
   }
+  await recordAudit({
+    action: 'reply.edited',
+    workspaceId: member.workspaceId,
+    locationId: review.locationId,
+    actorUserId: member.userId,
+    targetType: 'review',
+    targetId: reviewId,
+    ip,
+  });
+}
+
+// Drops the draft here in favour of the reply that is already on Google.
+export async function discardDraft(
+  member: MemberContext,
+  reviewId: string,
+  ip?: string,
+): Promise<void> {
+  const review = await loadReview(member, reviewId);
+  if (review.reply?.state === 'posting') throw inProgress();
+  // Nothing on Google to go back to, say because it was deleted there a moment ago.
+  if (!review.reply || !(await keepGoogleReply(review.reply)))
+    throw new HttpError(409, 'There is no reply on Google to keep any more', 'nothing_on_google');
   await recordAudit({
     action: 'reply.edited',
     workspaceId: member.workspaceId,

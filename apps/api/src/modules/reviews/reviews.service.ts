@@ -11,6 +11,7 @@ import {
 } from '../workspaces/access';
 import { planLimits } from '../billing/service';
 import { needsReconnect, usesFakeData } from '../google/connection.service';
+import { sameText, WAITING_HERE } from '../google/reply-sync';
 import { cleanTopics } from './analysis';
 
 const BACKLOG_DAYS = 30;
@@ -40,6 +41,18 @@ function statusOf(review: ReviewRow): ReviewStatus {
   return review.createTime < backlogCutoff() ? 'backlog' : 'needs_reply';
 }
 
+function onGoogle(reply: Reply) {
+  if (reply.googleText === null || !WAITING_HERE.includes(reply.state)) return null;
+  if (sameText(reply.googleText, reply.text)) return null;
+  return { text: reply.googleText, updatedAt: reply.googleUpdatedAt?.toISOString() ?? null };
+}
+
+function changedAfterReply({ editedAt, reply }: ReviewRow): boolean {
+  if (!editedAt || !reply || !['pending_google', 'live'].includes(reply.state)) return false;
+  const answeredAt = reply.googleUpdatedAt ?? reply.postedAt;
+  return answeredAt !== null && editedAt > answeredAt;
+}
+
 // `analysed` is whether the workspace's plan shows how each review feels and what it is about.
 function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
   const { reply } = review;
@@ -61,6 +74,7 @@ function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
     postingOff: !usesFakeData(review.location.connection) && !env.GOOGLE_POSTING_ENABLED,
     reconnectNeeded: needsReconnect(review.location.connection),
     removedOnGoogle: review.removedOnGoogleAt !== null,
+    changedAfterReply: changedAfterReply(review),
     reply: reply
       ? {
           id: reply.id,
@@ -71,6 +85,7 @@ function reviewDto(review: ReviewRow, analysed: boolean): ReviewDto {
           policyViolation: reply.policyViolation,
           error: reply.error,
           postedAt: reply.postedAt?.toISOString() ?? null,
+          onGoogle: onGoogle(reply),
         }
       : null,
   };

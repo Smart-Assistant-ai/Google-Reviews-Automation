@@ -25,7 +25,7 @@ import { usesFakeData } from '../google/connection.service';
 import { syncLocation } from '../google/sync.service';
 import { assertCanWrite } from '../billing/service';
 import { assertLocationAccess } from '../workspaces/access';
-import { deleteReply, postReply, regenerate, saveDraft } from './replies.service';
+import { deleteReply, discardDraft, postReply, regenerate, saveDraft } from './replies.service';
 import { getReview, listReviews } from './reviews.service';
 import { overview } from './stats.service';
 import {
@@ -103,6 +103,21 @@ export async function reviewRoutes(instance: FastifyInstance): Promise<void> {
       const member = currentMember(request);
       await assertCanWrite(member);
       await postReply(member, request.params.reviewId, request.body, request.ip);
+      return getReview(member, request.params.reviewId);
+    },
+  );
+
+  // Keeps the reply already on Google and drops the draft here. Nothing is sent to Google, so it
+  // works without a plan too.
+  app.post(
+    '/reviews/:reviewId/reply/keep-google',
+    {
+      config: { access: 'member' },
+      schema: { params: reviewParams, response: { 200: reviewSchema } },
+    },
+    async (request) => {
+      const member = currentMember(request);
+      await discardDraft(member, request.params.reviewId, request.ip);
       return getReview(member, request.params.reviewId);
     },
   );

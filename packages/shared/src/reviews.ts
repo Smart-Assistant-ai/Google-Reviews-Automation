@@ -23,6 +23,8 @@ export const replySchema = z.object({
   policyViolation: z.string().nullable(),
   error: z.string().nullable(),
   postedAt: z.string().nullable(),
+  // While a draft waits here, the different reply that is on Google now. Posting replaces it.
+  onGoogle: z.object({ text: z.string(), updatedAt: z.string().nullable() }).nullable(),
 });
 export type Reply = z.infer<typeof replySchema>;
 
@@ -48,6 +50,8 @@ export const reviewSchema = z.object({
   reconnectNeeded: z.boolean(),
   // Google no longer lists it: the reviewer deleted it, or an edit replaced it. It can't be answered.
   removedOnGoogle: z.boolean(),
+  // The customer changed their words or stars after the reply went up, so it may no longer fit.
+  changedAfterReply: z.boolean(),
   reply: replySchema.nullable(),
 });
 export type Review = z.infer<typeof reviewSchema>;
