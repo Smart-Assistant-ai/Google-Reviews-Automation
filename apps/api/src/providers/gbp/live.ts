@@ -10,10 +10,23 @@ const BUSINESS_INFO = 'https://mybusinessbusinessinformation.googleapis.com/v1';
 
 const SCOPES = ['https://www.googleapis.com/auth/business.manage', 'openid', 'email'];
 
+// Google normally answers within a second or two. Without a limit, one call that never answers would
+// hold up its location's sync for good.
+const ANSWER_WITHIN = 20_000;
+
+async function ask(url: string, options: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(ANSWER_WITHIN) });
+  } catch (err) {
+    if ((err as Error).name !== 'TimeoutError') throw err;
+    throw new GoogleApiError('Google took too long to answer', 408);
+  }
+}
+
 async function call<T>(ctx: GbpContext, url: string, options: RequestInit = {}): Promise<T> {
   await googleCalls.acquire();
   const token = await ctx.getAccessToken();
-  const res = await fetch(url, {
+  const res = await ask(url, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -62,7 +75,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async exchangeCode(code) {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
+    const res = await ask('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -84,7 +97,7 @@ export const liveGbpProvider: GbpProvider = {
         tokens.error_description ?? 'Google token exchange failed',
         res.status,
       );
-    const infoRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    const infoRes = await ask('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
     if (!infoRes.ok) throw new GoogleApiError('Could not read the Google account', infoRes.status);
@@ -99,7 +112,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async refreshAccessToken(refreshToken) {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
+    const res = await ask('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -131,7 +144,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async revoke(token) {
-    await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+    await ask(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
       method: 'POST',
     }).catch(() => {});
   },
