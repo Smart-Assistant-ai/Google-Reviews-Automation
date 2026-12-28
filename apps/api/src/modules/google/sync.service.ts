@@ -59,6 +59,12 @@ interface Pass {
   cutoff: number;
 }
 
+const passFor = (location: Location, provider: GbpProvider, ctx: GbpContext): Pass => ({
+  location,
+  checker: checkerFor(location, provider, ctx),
+  cutoff: Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000,
+});
+
 type KnownReview = Prisma.ReviewGetPayload<{ include: { reply: true } }>;
 
 const contentOf = (review: GbpReview) => ({
@@ -190,6 +196,28 @@ async function importReviews(
   return result;
 }
 
+// Asks Google about a single review. One that Google no longer knows is marked as gone.
+async function lookUp(
+  pass: Pass,
+  { id, googleReviewId }: { id: string; googleReviewId: string },
+): Promise<'updated' | 'same' | 'unknown'> {
+  const reading = { askedAt: new Date(), hasVerdict: false };
+  let review: GbpReview;
+  try {
+    review = await pass.checker.read(googleReviewId);
+  } catch (err) {
+    // Anything but "no such review" says nothing about it.
+    if ((err as { statusCode?: number }).statusCode !== 404) return 'unknown';
+    const { count } = await prisma.review.updateMany({
+      where: { id, removedOnGoogleAt: null },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    return count > 0 ? 'updated' : 'same';
+  }
+  const { updated } = await importReviews(pass, [review], reading);
+  return updated > 0 ? 'updated' : 'same';
+}
+
 // Google should list every review the location still has, so one that a full pass didn't see was
 // probably deleted by its reviewer. Probably, because Google says its list can miss some, so each is
 // looked up on its own first, and only a review Google no longer knows is marked as gone.
@@ -205,19 +233,26 @@ async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> 
     select: { id: true, googleReviewId: true },
   });
   let updated = 0;
-  for (const { id, googleReviewId } of unlisted) {
-    const reading = { askedAt: new Date(), hasVerdict: false };
-    try {
-      const review = await pass.checker.read(googleReviewId);
-      updated += (await importReviews(pass, [review], reading)).updated;
-    } catch (err) {
-      // Anything but "no such review" says nothing about it. The next sync asks again.
-      if ((err as { statusCode?: number }).statusCode !== 404) break;
-      await prisma.review.update({ where: { id }, data: { removedOnGoogleAt: new Date() } });
-      updated += 1;
-    }
+  for (const review of unlisted) {
+    const outcome = await lookUp(pass, review);
+    // Google isn't answering, so the rest wait for the next sync.
+    if (outcome === 'unknown') break;
+    if (outcome === 'updated') updated += 1;
   }
   return updated;
+}
+
+// Brings one review in line with Google, for the one somebody has open. Returns whether it changed.
+export async function syncReview(reviewId: string): Promise<boolean> {
+  const review = await prisma.review.findUnique({
+    where: { id: reviewId },
+    include: { location: true },
+  });
+  if (!review || review.location.status !== 'active') return false;
+  const { provider, ctx } = await getContext(review.location.connectionId);
+  const pass = passFor(review.location, provider, ctx);
+  const outcome = await lookUp(pass, review);
+  return outcome === 'updated';
 }
 
 const queue = syncQueue(readLocation);
@@ -247,11 +282,7 @@ async function readLocation(locationId: string, pages: number): Promise<SyncResu
   let failed = false;
   try {
     const { provider, ctx } = await getContext(location.connectionId);
-    const pass: Pass = {
-      location,
-      checker: checkerFor(location, provider, ctx),
-      cutoff: Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000,
-    };
+    const pass = passFor(location, provider, ctx);
     let pageToken: string | undefined;
     let read = 0;
     do {
