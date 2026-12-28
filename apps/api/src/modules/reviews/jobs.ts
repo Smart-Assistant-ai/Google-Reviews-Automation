@@ -23,6 +23,9 @@ const MAX_DRAFT_ATTEMPTS = 5;
 const STUCK_POSTING_AFTER = 5 * MINUTE;
 const LIVE_CHECK_EVERY = MINUTE;
 const CHECK_PAGES = 4;
+// Google settles most replies within minutes. One that takes longer can take days, and is left to the
+// full sync.
+const CHECK_CLOSELY_FOR = 60 * MINUTE;
 
 // Google failing is saved on the location by the sync itself. Anything else that goes wrong stays
 // with this location too, so the rest still get their turn.
@@ -94,13 +97,17 @@ export async function runDraftQueue(): Promise<void> {
 
 // Picks up Google's verdict on posted replies. Google's lookup of a single review leaves the verdict
 // out, so each location's review list is read instead, newest first, a few pages deep, which brings in
-// anything else that changed as well. A reply further back is settled by the next full sync, which
-// reads every page. A real reply is checked at most once a minute, because checking every few seconds
+// anything else that changed as well. A reply further back, or posted a while ago, is settled by the
+// next full sync, which reads every page. A real reply is checked at most once a minute, because checking every few seconds
 // would use up the whole quota with only 15 replies waiting.
 export async function checkPendingReplies(): Promise<void> {
   const pending = await prisma.reply.findMany({
     // A review gone from Google takes its reply with it, so there is no verdict left to wait for.
-    where: { state: 'pending_google', review: { removedOnGoogleAt: null } },
+    where: {
+      state: 'pending_google',
+      review: { removedOnGoogleAt: null },
+      OR: [{ postedAt: null }, { postedAt: { gte: new Date(Date.now() - CHECK_CLOSELY_FOR) } }],
+    },
     include: { review: { include: { location: { include: { connection: true } } } } },
     orderBy: { lastCheckedAt: { sort: 'asc', nulls: 'first' } },
     take: 50,

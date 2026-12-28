@@ -10,7 +10,7 @@ import {
   syncDueLocations,
 } from '../../src/modules/reviews/jobs';
 import { mockEmailProvider, sentEmails } from '../../src/providers/email/mock';
-import { mockGbp } from '../../src/providers/gbp/mock';
+import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp } from '../helpers/app';
 import { resetDb } from '../helpers/db';
 import { connectGoogle, googleStatus, verifyEmail } from '../helpers/google';
@@ -296,6 +296,36 @@ describe('moderation checks', () => {
     expect(
       (await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).lastCheckedAt,
     ).toEqual(checkedAt);
+  });
+});
+
+describe('a reply Google has been reviewing for hours', () => {
+  it('is left to the regular sync, so the quick checks are for replies just posted', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.reply.deleteMany({ where: { reviewId: review.id } });
+    await prisma.reply.create({
+      data: {
+        workspaceId: user.workspaceId,
+        reviewId: review.id,
+        text: 'Hi',
+        source: 'human',
+        state: 'pending_google',
+        postedAt: new Date(Date.now() - 2 * 3_600_000),
+      },
+    });
+    const list = vi.spyOn(mockGbpProvider, 'listReviews');
+    await checkPendingReplies();
+    expect(list).not.toHaveBeenCalled();
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { postedAt: new Date() },
+    });
+    await checkPendingReplies();
+    expect(list).toHaveBeenCalled();
+    list.mockRestore();
   });
 });
 
