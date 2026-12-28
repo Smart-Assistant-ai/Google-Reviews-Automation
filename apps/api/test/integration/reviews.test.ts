@@ -899,7 +899,10 @@ describe('30-day content purge', () => {
     });
     expect(after.purgedAt).not.toBeNull();
     expect(after.reply?.text).toBe('Owner words');
-    expect((await prisma.reply.findUniqueOrThrow({ where: { id: imported.id } })).text).toBe('');
+    expect(await prisma.reply.findUniqueOrThrow({ where: { id: imported.id } })).toMatchObject({
+      text: '',
+      googleText: null,
+    });
     expect((await req('GET', user, `/reviews/${review.id}`)).json().purged).toBe(true);
   });
 
