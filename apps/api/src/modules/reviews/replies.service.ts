@@ -193,6 +193,7 @@ export async function postReply(
   });
   if (claimed.count === 0) throw inProgress();
 
+  const sentAt = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
     const result = await provider.updateReply(
@@ -210,6 +211,9 @@ export async function postReply(
         error: null,
         policyViolation: null,
         lastCheckedAt: null,
+        googleText: result?.comment ?? reply.text,
+        googleUpdatedAt: result?.updateTime ? new Date(result.updateTime) : sentAt,
+        googleListedAt: null,
       },
     });
     await recordAudit({

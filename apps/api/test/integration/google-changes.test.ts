@@ -1,0 +1,90 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { env } from '../../src/config';
+import { prisma } from '../../src/lib/prisma';
+import { syncLocation } from '../../src/modules/google/sync.service';
+import { mockGbp } from '../../src/providers/gbp/mock';
+import { signup, testApp, type TestUser } from '../helpers/app';
+import { resetDb } from '../helpers/db';
+import { connectGoogle, googleStatus, verifyEmail } from '../helpers/google';
+
+// What happens here when reviews and replies change on Google itself, not through the app.
+let app: FastifyInstance;
+const moderationSeconds = env.MOCK_MODERATION_SECONDS;
+
+beforeAll(async () => {
+  app = await testApp();
+});
+afterAll(() => app.close());
+beforeEach(async () => {
+  await resetDb();
+  mockGbp.reset();
+  env.MOCK_MODERATION_SECONDS = moderationSeconds;
+});
+
+const req = (
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  user: TestUser,
+  path: string,
+  payload?: object,
+) =>
+  app.inject({
+    method,
+    url: `/api/v1/workspaces/${user.workspaceId}${path}`,
+    headers: user.headers,
+    payload,
+  });
+
+// A connected business and one of its recent reviews with no answer yet, holding an AI draft.
+async function setup() {
+  const user = await signup(app);
+  await verifyEmail(app, user);
+  const email = `${user.id}@sample.test`;
+  await connectGoogle(app, user, { email });
+  const { locations } = await googleStatus(app, user);
+  const location = await prisma.location.findUniqueOrThrow({ where: { id: locations[0]!.id } });
+  const review = await prisma.review.findFirstOrThrow({
+    where: { workspaceId: user.workspaceId, reply: { is: { state: 'drafting' } } },
+    orderBy: { createTime: 'desc' },
+  });
+  await prisma.reply.update({
+    where: { reviewId: review.id },
+    data: { state: 'draft', text: 'An AI draft', source: 'ai' },
+  });
+  const name = `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`;
+  const sync = () => syncLocation(location.id);
+  const reply = () => prisma.reply.findUnique({ where: { reviewId: review.id } });
+  const post = (text: string) => req('POST', user, `/reviews/${review.id}/reply/post`, { text });
+  const freeze = () => mockGbp.freezeList(location.googleAccountName, location.googleLocationName);
+  return { user, email, location, review, name, sync, reply, post, freeze };
+}
+
+describe('Google showing an older copy for a while', () => {
+  it('does not undo an edit just made here', async () => {
+    const { sync, reply, post, freeze } = await setup();
+    await post('First');
+    await sync();
+    freeze();
+    await post('Second');
+    await sync();
+    expect((await reply())?.text).toBe('Second');
+    mockGbp.unfreezeLists();
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'Second', state: 'live' });
+  });
+
+  it('is taken as the truth after a day, so the two can never stay apart', async () => {
+    const { review, sync, reply, post, freeze } = await setup();
+    await post('First');
+    await sync();
+    freeze();
+    await post('Second');
+    const dayAgo = new Date(Date.now() - 25 * 3_600_000);
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { googleUpdatedAt: dayAgo, updatedAt: dayAgo },
+    });
+    await sync();
+    expect(await reply()).toMatchObject({ text: 'First', state: 'live' });
+  });
+});

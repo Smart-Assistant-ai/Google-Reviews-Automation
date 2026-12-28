@@ -1,17 +1,12 @@
-import type { Prisma, ReplyState } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { STAR_TO_NUMBER, type GbpReply, type GbpReview } from '../../providers/gbp';
+import { STAR_TO_NUMBER, type GbpReview } from '../../providers/gbp';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
+import { applyGoogleReply } from './reply-sync';
 
 // Older reviews go to the backlog and aren't drafted automatically.
 export const AUTO_DRAFT_WINDOW_DAYS = 30;
-
-const GOOGLE_STATE_TO_LOCAL = {
-  PENDING: 'pending_google',
-  APPROVED: 'live',
-  REJECTED: 'rejected',
-} as const;
 
 export const reviewIdOf = (review: GbpReview) =>
   review.reviewId ?? review.name.split('/reviews/')[1] ?? review.name;
@@ -20,84 +15,6 @@ export const reviewResourceName = (
   location: { googleAccountName: string; googleLocationName: string },
   googleReviewId: string,
 ) => `${location.googleAccountName}/${location.googleLocationName}/reviews/${googleReviewId}`;
-
-// The states where our copy follows Google. Anything else is the owner's work in progress.
-const FOLLOWS_GOOGLE: ReplyState[] = ['pending_google', 'live', 'rejected'];
-// A reply still waiting for the owner here: being drafted, drafted, or given up on.
-const WAITING_HERE: ReplyState[] = ['drafting', 'draft', 'failed'];
-
-// What the reply Google lists means for our copy.
-function fromGoogle(reply: GbpReply) {
-  // A reply with no verdict, or one we don't know, counts as approved.
-  const googleReplyState =
-    reply.reviewReplyState === 'PENDING' || reply.reviewReplyState === 'REJECTED'
-      ? reply.reviewReplyState
-      : 'APPROVED';
-  return {
-    text: reply.comment,
-    state: GOOGLE_STATE_TO_LOCAL[googleReplyState],
-    googleReplyState,
-    policyViolation: reply.policyViolation ?? null,
-  };
-}
-
-async function applyGoogleReply(
-  workspaceId: string,
-  reviewId: string,
-  reply: GbpReply,
-): Promise<void> {
-  const values = fromGoogle(reply);
-  const local = await prisma.reply.findUnique({ where: { reviewId } });
-  if (!local) {
-    await prisma.reply.create({
-      data: {
-        workspaceId,
-        reviewId,
-        source: 'google',
-        ...values,
-        postedAt: reply.updateTime ? new Date(reply.updateTime) : null,
-      },
-    });
-    return;
-  }
-  // A posted reply follows Google, so an edit made directly on Google shows here too. A draft in
-  // progress is the owner's work, so sync never overwrites it, even one saved after the read above:
-  // the write lands only if the reply hasn't changed since.
-  await prisma.reply.updateMany({
-    where: { id: local.id, updatedAt: local.updatedAt, state: { in: FOLLOWS_GOOGLE } },
-    data: values,
-  });
-  // The review was answered somewhere else: on Google itself, or from another copy of ReplyPilot.
-  // A reply still waiting here gives way to that answer, so the review leaves the to-do list, when
-  // nobody here touched it (an AI draft never edited or posted), or when the answer on Google is
-  // newer than the last change here. A draft the owner changed after that answer is the owner
-  // working on a new version, so it stays theirs.
-  const untouched = local.source === 'ai' && local.postedAt === null;
-  const answeredAfter = reply.updateTime ? new Date(reply.updateTime) > local.updatedAt : false;
-  if (!WAITING_HERE.includes(local.state) || !(untouched || answeredAfter)) return;
-  await prisma.reply.updateMany({
-    where: { id: local.id, updatedAt: local.updatedAt, state: { in: WAITING_HERE } },
-    data: {
-      ...values,
-      source: 'google',
-      error: null,
-      postedAt: reply.updateTime ? new Date(reply.updateTime) : null,
-    },
-  });
-}
-
-// Google's verdict on a reply we posted, read a moment ago. It lands only if that reply is still
-// waiting and hasn't changed since it was picked for checking. One deleted, edited or posted again
-// meanwhile keeps what the owner did, and a deleted reply never comes back from the older list.
-export async function applyModerationResult(
-  posted: { id: string; updatedAt: Date },
-  reply: GbpReply,
-): Promise<void> {
-  await prisma.reply.updateMany({
-    where: { id: posted.id, updatedAt: posted.updatedAt, state: 'pending_google' },
-    data: fromGoogle(reply),
-  });
-}
 
 export interface SyncResult {
   fetched: number;
@@ -110,6 +27,7 @@ async function importReview(
   location: { id: string; workspaceId: string },
   review: GbpReview,
   cutoff: number,
+  askedAt: Date,
 ): Promise<boolean> {
   const googleReviewId = reviewIdOf(review);
   const values = {
@@ -143,10 +61,10 @@ async function importReview(
         },
       });
 
+  const local = await prisma.reply.findUnique({ where: { reviewId: row.id } });
   if (review.reviewReply) {
-    await applyGoogleReply(location.workspaceId, row.id, review.reviewReply);
+    await applyGoogleReply(row, local, review.reviewReply, { askedAt });
   } else {
-    const local = await prisma.reply.findUnique({ where: { reviewId: row.id } });
     // A reply that was live and Google no longer lists was removed on Google. One still pending
     // stays, because Google may not be listing it yet.
     if (local?.state === 'live') await prisma.reply.delete({ where: { id: local.id } });
@@ -184,6 +102,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
     const cutoff = Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000;
     let pageToken: string | undefined;
     do {
+      const askedAt = new Date();
       const page = await provider.listReviews(
         ctx,
         location.googleAccountName,
@@ -192,7 +111,7 @@ export async function syncLocation(locationId: string): Promise<SyncResult> {
       );
       for (const review of page.reviews ?? []) {
         fetched += 1;
-        if (await importReview(location, review, cutoff)) created += 1;
+        if (await importReview(location, review, cutoff, askedAt)) created += 1;
       }
       pageToken = page.nextPageToken;
     } while (pageToken);

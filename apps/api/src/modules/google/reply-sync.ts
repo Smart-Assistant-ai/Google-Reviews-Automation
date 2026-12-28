@@ -1,0 +1,119 @@
+import type { Reply, ReplyState, Review } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import type { GbpReply } from '../../providers/gbp';
+
+// How a reply on Google and our copy of it are kept in step. Every read of Google goes through here,
+// so each case is settled in one place.
+
+const GOOGLE_STATE_TO_LOCAL = {
+  PENDING: 'pending_google',
+  APPROVED: 'live',
+  REJECTED: 'rejected',
+} as const;
+
+// The states where our copy follows Google. Anything else is the owner's work in progress.
+export const FOLLOWS_GOOGLE: ReplyState[] = ['pending_google', 'live', 'rejected'];
+// A reply still waiting for the owner here: being drafted, drafted, or given up on.
+export const WAITING_HERE: ReplyState[] = ['drafting', 'draft', 'failed'];
+
+// Google can go on showing the version before a change for a while, most of all while it reviews the
+// new one. After this long, whatever it shows is taken as the truth.
+const OLDER_COPY_FOR = 24 * 3_600_000;
+
+// Google may tidy the spacing of a reply, which doesn't make it another reply.
+const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+export const sameText = (a: string | null | undefined, b: string | null | undefined) =>
+  tidy(a ?? '') === tidy(b ?? '');
+
+const writtenAt = (reply: GbpReply) => (reply.updateTime ? new Date(reply.updateTime) : null);
+
+// Whether Google is showing a version from before a change we know about.
+function isOlderCopy(reply: GbpReply, changedAt: Date | null): boolean {
+  const written = writtenAt(reply);
+  if (!written || !changedAt) return false;
+  return written < changedAt && Date.now() - changedAt.getTime() < OLDER_COPY_FOR;
+}
+
+// What the reply Google lists means for our copy.
+function fromGoogle(reply: GbpReply) {
+  // A reply with no verdict, or one we don't know, counts as approved.
+  const googleReplyState =
+    reply.reviewReplyState === 'PENDING' || reply.reviewReplyState === 'REJECTED'
+      ? reply.reviewReplyState
+      : 'APPROVED';
+  return {
+    text: reply.comment,
+    state: GOOGLE_STATE_TO_LOCAL[googleReplyState],
+    googleReplyState,
+    policyViolation: reply.policyViolation ?? null,
+  };
+}
+
+// One reading of Google: a page of its list, or a single review.
+export interface Reading {
+  // When we asked. Whatever changed here after that is newer than the answer.
+  askedAt: Date;
+}
+
+type KnownReview = Pick<Review, 'id' | 'workspaceId' | 'replyDeletedAt'>;
+
+// Google shows a reply on this review. Returns whether that changed anything here.
+export async function applyGoogleReply(
+  review: KnownReview,
+  local: Reply | null,
+  reply: GbpReply,
+  { askedAt }: Reading,
+): Promise<boolean> {
+  const values = fromGoogle(reply);
+  const known = {
+    googleText: reply.comment,
+    googleUpdatedAt: writtenAt(reply),
+    googleListedAt: local?.googleListedAt ?? new Date(),
+  };
+  if (!local) {
+    // Someone may add a reply here at this very moment. Theirs stays, and the next sync compares.
+    const { count } = await prisma.reply.createMany({
+      data: {
+        workspaceId: review.workspaceId,
+        reviewId: review.id,
+        source: 'google',
+        ...values,
+        ...known,
+        postedAt: writtenAt(reply),
+      },
+      skipDuplicates: true,
+    });
+    return count > 0;
+  }
+  if (local.updatedAt > askedAt) return false;
+  if (!sameText(reply.comment, local.googleText) && isOlderCopy(reply, local.googleUpdatedAt))
+    return false;
+
+  // Every write below lands only if the reply hasn't changed since it was read, so what a person
+  // does at the same moment is never undone.
+  const unchanged = { id: local.id, updatedAt: local.updatedAt };
+
+  // A posted reply follows Google, so an edit made directly on Google shows here too.
+  if (FOLLOWS_GOOGLE.includes(local.state)) {
+    const { count } = await prisma.reply.updateMany({
+      where: { ...unchanged, state: { in: FOLLOWS_GOOGLE } },
+      data: { ...values, ...known },
+    });
+    return count > 0;
+  }
+  if (!WAITING_HERE.includes(local.state)) return false;
+
+  // The review was answered somewhere else: on Google itself, or from another copy of ReplyPilot.
+  // A reply still waiting here gives way to that answer, so the review leaves the to-do list, when
+  // nobody here touched it (an AI draft never edited or posted), or when the answer on Google is
+  // newer than the last change here. A draft the owner changed after that answer is the owner
+  // working on a new version, so it stays theirs.
+  const untouched = local.source === 'ai' && local.postedAt === null;
+  const answeredAfter = reply.updateTime ? new Date(reply.updateTime) > local.updatedAt : false;
+  if (!(untouched || answeredAfter)) return false;
+  const { count } = await prisma.reply.updateMany({
+    where: { ...unchanged, state: { in: WAITING_HERE } },
+    data: { ...values, ...known, source: 'google', error: null, postedAt: writtenAt(reply) },
+  });
+  return count > 0;
+}
