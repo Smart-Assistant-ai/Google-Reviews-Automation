@@ -32,11 +32,11 @@ export function keepChecking(check: () => void, page: Page = thisPage): () => vo
   let timer: ReturnType<typeof setTimeout> | undefined;
   let startedAt = -Infinity;
 
-  const checkIn = (delay: number) => {
+  const nextIn = (delay: number) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       check();
-      checkIn(LOOK_EVERY);
+      nextIn(LOOK_EVERY);
     }, delay);
   };
   const start = () => {
@@ -49,7 +49,7 @@ export function keepChecking(check: () => void, page: Page = thisPage): () => vo
     if (Date.now() - startedAt < SAME_RETURN) return;
     startedAt = Date.now();
     check();
-    checkIn(LOOK_AGAIN_AFTER);
+    nextIn(LOOK_AGAIN_AFTER);
   };
 
   const stopListening = page.onReturn(start);
