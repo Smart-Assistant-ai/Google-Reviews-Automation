@@ -98,6 +98,10 @@ export interface ReviewFilters {
   pageSize?: number;
 }
 
+// Reviews change without anyone touching this screen: a sync brings in new ones, a colleague posts a
+// reply. So what is on screen is read again on coming back to it, and every minute while in view.
+const LIVE = { refetchOnWindowFocus: true, refetchInterval: 60_000 } as const;
+
 export function useReviews(filters: ReviewFilters, poll: boolean) {
   const id = useWorkspaceId();
   return useQuery({
@@ -105,7 +109,8 @@ export function useReviews(filters: ReviewFilters, poll: boolean) {
     queryFn: () => api.get<ReviewList>(wsPath(id, '/reviews'), filters),
     enabled: !!id,
     placeholderData: keepPreviousData,
-    refetchInterval: poll ? 3000 : false,
+    ...LIVE,
+    ...(poll ? { refetchInterval: 3000 } : {}),
   });
 }
 
@@ -120,7 +125,7 @@ export function useTodoCount(locationId?: string) {
         .get<ReviewList>(wsPath(id, '/reviews'), { tab: 'todo', page: 1, pageSize: 1, locationId })
         .then((res) => res.counts.todo),
     enabled: !!id,
-    refetchInterval: 60_000,
+    ...LIVE,
   });
 }
 
@@ -130,7 +135,8 @@ export function useReview(reviewId: string | null, poll: boolean) {
     queryKey: ['review', id, reviewId],
     queryFn: () => api.get<Review>(wsPath(id, `/reviews/${reviewId}`)),
     enabled: !!id && !!reviewId,
-    refetchInterval: poll ? 3000 : false,
+    ...LIVE,
+    ...(poll ? { refetchInterval: 3000 } : {}),
   });
 }
 
@@ -140,6 +146,7 @@ export function useStats(days: number, locationId?: string) {
     queryKey: ['stats', id, days, locationId],
     queryFn: () => api.get<Stats>(wsPath(id, '/stats'), { days, locationId }),
     enabled: !!id,
+    ...LIVE,
   });
 }
 
