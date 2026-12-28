@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
-import { syncLocation } from '../../src/modules/google/sync.service';
+import { syncLocation, syncReview } from '../../src/modules/google/sync.service';
 import { googleCalls } from '../../src/providers/gbp/limits';
 import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp, type TestUser } from '../helpers/app';
@@ -275,6 +275,21 @@ describe('a customer changing their review', () => {
     expect((await shown()).changedAfterReply).toBe(true);
     await post('Better words');
     expect((await shown()).changedAfterReply).toBe(false);
+  });
+
+  it('is not undone by a list that still shows the old words', async () => {
+    const { review, name, sync, freeze } = await setup();
+    freeze();
+    mockGbp.editReviewOnGoogle(name, { stars: 1, text: 'I changed my mind.' });
+    await syncReview(review.id);
+    expect((await saved(review.id)).comment).toBe('I changed my mind.');
+    const { editedAt } = await saved(review.id);
+    await sync();
+    expect(await saved(review.id)).toMatchObject({
+      starRating: 1,
+      comment: 'I changed my mind.',
+      editedAt,
+    });
   });
 
   it('is not what happened when Google only adds a translation', async () => {

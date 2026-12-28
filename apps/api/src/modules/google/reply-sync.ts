@@ -19,7 +19,7 @@ export const WAITING_HERE: ReplyState[] = ['drafting', 'draft', 'failed'];
 
 // Google can go on showing the version before a change for a while, most of all while it reviews the
 // new one. After this long, whatever it shows is taken as the truth.
-const OLDER_COPY_FOR = 24 * 3_600_000;
+export const OLDER_COPY_FOR = 24 * 3_600_000;
 
 // Google may tidy the spacing of a reply, which doesn't make it another reply.
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();

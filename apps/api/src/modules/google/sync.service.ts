@@ -10,7 +10,13 @@ import {
 import { analyze } from '../reviews/analysis';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
-import { applyGoogleReply, applyMissingReply, replyShown, type Reading } from './reply-sync';
+import {
+  applyGoogleReply,
+  applyMissingReply,
+  OLDER_COPY_FOR,
+  replyShown,
+  type Reading,
+} from './reply-sync';
 import { syncQueue } from './sync-queue';
 
 // Older reviews go to the backlog and aren't drafted automatically.
@@ -86,13 +92,25 @@ function wasEdited(known: KnownReview, content: Content): boolean {
   return differs && !isDeepStrictEqual(known.updateTime, content.updateTime);
 }
 
+// Google's list can lag behind its answer about a single review, so it may still show what the
+// customer wrote before the change we already have.
+function isOlderWording(known: KnownReview, content: Content): boolean {
+  if (known.purgedAt || !known.updateTime || !content.updateTime) return false;
+  return (
+    content.updateTime < known.updateTime &&
+    Date.now() - known.updateTime.getTime() < OLDER_COPY_FOR
+  );
+}
+
 // Brings our copy of a review in line with Google's. Returns whether anything a person sees changed.
-async function updateContent(known: KnownReview, content: Content): Promise<boolean> {
+async function updateContent(known: KnownReview, listed: Content): Promise<boolean> {
+  const older = isOlderWording(known, listed);
+  const content: Partial<Content> = older ? {} : listed;
   const same = (Object.keys(content) as (keyof Content)[]).every((key) =>
     isDeepStrictEqual(known[key], content[key]),
   );
   if (same && !known.purgedAt && !known.removedOnGoogleAt) return false;
-  const edited = wasEdited(known, content);
+  const edited = !older && wasEdited(known, listed);
   await prisma.review.update({
     where: { id: known.id },
     data: {
@@ -101,12 +119,12 @@ async function updateContent(known: KnownReview, content: Content): Promise<bool
       // Google has it, so it wasn't really gone.
       removedOnGoogleAt: null,
       // How it feels and what it is about came from the old words.
-      ...(edited ? { ...analyze(content), editedAt: content.updateTime ?? new Date() } : {}),
+      ...(edited ? { ...analyze(listed), editedAt: listed.updateTime ?? new Date() } : {}),
     },
   });
   return (
     edited ||
-    known.comment !== content.comment ||
+    (!older && known.comment !== listed.comment) ||
     known.purgedAt !== null ||
     known.removedOnGoogleAt !== null
   );
@@ -155,7 +173,8 @@ async function importReview(
       return single !== null && !replyShown(single.reviewReply, row, askedAt);
     });
     if (removed) changed = true;
-    if (known && wasEdited(known, content) && (await redraft(local))) changed = true;
+    const edited = known && !isOlderWording(known, content) && wasEdited(known, content);
+    if (edited && (await redraft(local))) changed = true;
     // The drafting row is the to-do item. The job runner picks it up, so a restart loses nothing.
     if ((!local || removed) && content.createTime.getTime() >= cutoff) {
       // Someone may start a reply here at this very moment. Theirs stays.
