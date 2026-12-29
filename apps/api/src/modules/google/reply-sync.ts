@@ -177,23 +177,33 @@ export const NOT_ON_GOOGLE = {
   policyViolation: null,
 };
 
-// The owner drops their draft and keeps the reply that is on Google.
-export async function keepGoogleReply(local: Reply): Promise<boolean> {
-  if (local.googleText === null) return false;
-  const googleReplyState = (local.googleReplyState ??
-    'APPROVED') as keyof typeof GOOGLE_STATE_TO_LOCAL;
-  const { count } = await prisma.reply.updateMany({
-    where: { id: local.id, googleText: { not: null }, state: { in: WAITING_HERE } },
-    data: {
-      text: local.googleText,
-      state: GOOGLE_STATE_TO_LOCAL[googleReplyState] ?? 'live',
-      googleReplyState,
-      source: 'google',
-      error: null,
-      postedAt: local.googleUpdatedAt ?? local.postedAt,
-    },
-  });
-  return count > 0;
+// The owner drops their draft and keeps the reply that is on Google. A sync can bring in a newer
+// version of that reply at the same moment, and then the newer one is what is on Google to keep.
+export async function keepGoogleReply(asLoaded: Reply): Promise<boolean> {
+  let local: Reply | null = asLoaded;
+  while (local && local.googleText !== null && WAITING_HERE.includes(local.state)) {
+    const { id, googleText, googleUpdatedAt, googleReplyState, policyViolation }: Reply = local;
+    const { count } = await prisma.reply.updateMany({
+      where: {
+        id,
+        googleText,
+        googleUpdatedAt,
+        googleReplyState,
+        policyViolation,
+        state: { in: WAITING_HERE },
+      },
+      data: {
+        text: googleText,
+        state: stateFor(local),
+        source: 'google',
+        error: null,
+        postedAt: googleUpdatedAt ?? local.postedAt,
+      },
+    });
+    if (count > 0) return true;
+    local = await prisma.reply.findUnique({ where: { id } });
+  }
+  return false;
 }
 
 // A reply on Google that nobody here has seen: added or changed there since we last looked. Posting
