@@ -206,15 +206,18 @@ export async function keepGoogleReply(asLoaded: Reply): Promise<boolean> {
   return false;
 }
 
-// A reply on Google that nobody here has seen: added or changed there since we last looked. Posting
-// would replace it, so the person is asked first.
+// A reply on Google that isn't the one the person had on screen as they pressed Post. Posting would
+// replace it, so they are asked first. Our own note of what is on Google says nothing here, because a
+// sync can write that down while their screen still shows what was there before.
 export function unseenReply(
   shown: GbpReply | null,
-  local: Pick<Reply, 'googleText' | 'googleUpdatedAt' | 'text'> | null,
+  posting: Pick<Reply, 'text' | 'googleUpdatedAt'>,
+  seen: string | undefined,
 ): GbpReply | null {
-  if (!shown || sameText(shown.comment, local?.text)) return null;
-  if (sameText(shown.comment, local?.googleText)) return null;
-  return isOlderCopy(shown, local?.googleUpdatedAt ?? null) ? null : shown;
+  // Already on Google word for word, so nothing would be lost.
+  if (!shown || sameText(shown.comment, posting.text)) return null;
+  if (sameText(shown.comment, seen)) return null;
+  return isOlderCopy(shown, posting.googleUpdatedAt) ? null : shown;
 }
 
 // What we note about a reply on Google beside the owner's own draft.

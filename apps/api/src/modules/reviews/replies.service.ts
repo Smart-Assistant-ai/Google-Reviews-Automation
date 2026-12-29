@@ -56,7 +56,7 @@ const ANSWERED_ON_GOOGLE = 'answered_on_google';
 const answeredOnGoogle = () =>
   new HttpError(
     409,
-    'This review already has a reply on Google that was not made here. Have a look at it before you replace it. Your text is saved.',
+    'This review has a reply on Google that you have not seen yet. Have a look at it before you replace it. Your text is saved.',
     ANSWERED_ON_GOOGLE,
   );
 
@@ -193,11 +193,11 @@ export async function regenerate(
   await draftForReview(reviewId, { instructions });
 }
 
-// `replace` is the person saying they have seen the reply already on Google and want this one instead.
+// `seen` is the reply on Google that the person had on screen.
 export async function postReply(
   member: MemberContext,
   reviewId: string,
-  { text, replace = false }: { text?: string; replace?: boolean },
+  { text, seen }: { text?: string; seen?: string },
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
@@ -249,12 +249,10 @@ export async function postReply(
     // Someone may have answered on Google since we last looked, and a post would silently replace
     // that. So nothing is sent until Google has said what is there.
     const askedAt = new Date();
-    const single = replace
-      ? null
-      : await provider.getReview(ctx, reviewName).catch((err: unknown) => {
-          throw gaveNoAnswer(err) ? notAnswering() : err;
-        });
-    const unseen = unseenReply(replyShown(single?.reviewReply, review, askedAt), reply);
+    const single = await provider.getReview(ctx, reviewName).catch((err: unknown) => {
+      throw gaveNoAnswer(err) ? notAnswering() : err;
+    });
+    const unseen = unseenReply(replyShown(single.reviewReply, review, askedAt), reply, seen);
     if (unseen) {
       await prisma.reply.update({
         where: { id: reply.id },
