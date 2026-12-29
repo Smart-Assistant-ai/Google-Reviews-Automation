@@ -97,6 +97,9 @@ export const postReplyBody = z.object({
   text: replyText.optional(),
   // They have seen the reply already on Google, and want this one in its place.
   replace: z.boolean().optional(),
+  // The reply on Google they had on screen, if any. One with other words is news to them, so they are
+  // asked before theirs takes its place.
+  seen: replyText.optional(),
 });
 
 export const simulateReviewBody = z.object({
