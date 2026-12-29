@@ -7,6 +7,7 @@ import {
   type GbpProvider,
   type GbpReview,
 } from '../../providers/gbp';
+import { googleCalls } from '../../providers/gbp/limits';
 import { analyze } from '../reviews/analysis';
 import { getContext, markNeedsReconnect } from './connection.service';
 import { classifyGoogleFailure, projectProblem } from './google-errors';
@@ -42,15 +43,30 @@ export interface SyncResult {
 // How many single reviews one sync asks Google about. Whatever is left waits for the next one.
 const CONFIRMATIONS = 50;
 
+// Whether a sync may ask Google one more thing. A quick look can wait, so it stops once half of the
+// calls Google allows are used, which leaves the rest for posting and the full syncs.
+type MayAsk = () => boolean;
+const whileSpare: MayAsk = () => googleCalls.hasRoom();
+const always: MayAsk = () => true;
+
 // Asks Google about one review at a time, for whatever its list left out.
 interface Checker {
   left: number;
+  canRead(): boolean;
   read(googleReviewId: string): Promise<GbpReview>;
 }
 
-function checkerFor(location: Location, provider: GbpProvider, ctx: GbpContext): Checker {
+function checkerFor(
+  location: Location,
+  provider: GbpProvider,
+  ctx: GbpContext,
+  mayAsk: MayAsk,
+): Checker {
   return {
     left: CONFIRMATIONS,
+    canRead() {
+      return this.left > 0 && mayAsk();
+    },
     read(googleReviewId) {
       this.left -= 1;
       return provider.getReview(ctx, reviewResourceName(location, googleReviewId));
@@ -65,9 +81,14 @@ interface Pass {
   cutoff: number;
 }
 
-const passFor = (location: Location, provider: GbpProvider, ctx: GbpContext): Pass => ({
+const passFor = (
+  location: Location,
+  provider: GbpProvider,
+  ctx: GbpContext,
+  mayAsk: MayAsk,
+): Pass => ({
   location,
-  checker: checkerFor(location, provider, ctx),
+  checker: checkerFor(location, provider, ctx, mayAsk),
   cutoff: Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000,
 });
 
@@ -182,7 +203,7 @@ async function importReview(
     if (await applyGoogleReply(row, local, shown, reading)) changed = true;
   } else {
     const lost = await applyMissingReply(local, reading.askedAt, async () => {
-      if (checker.left <= 0) return false;
+      if (!checker.canRead()) return false;
       // Not being able to ask is not a yes. The next sync asks again.
       const askedAt = new Date();
       const single = await checker.read(googleReviewId).catch(() => null);
@@ -269,7 +290,7 @@ async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> 
   let updated = 0;
   for (const review of unlisted) {
     // Making sure a reply is gone takes a second lookup, so the limit can be reached early.
-    if (pass.checker.left <= 0) break;
+    if (!pass.checker.canRead()) break;
     const outcome = await lookUp(pass, review);
     // Google isn't answering, so the rest wait for the next sync.
     if (outcome === 'unknown') break;
@@ -278,7 +299,8 @@ async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> 
   return updated;
 }
 
-// Brings one review in line with Google, for the one somebody has open. Returns whether it changed.
+// Brings one review in line with Google, for the one somebody has open. It is a quick look too, so it
+// waits for its next turn when Google's allowance runs low. Returns whether anything changed.
 export async function syncReview(reviewId: string): Promise<boolean> {
   const review = await prisma.review.findUnique({
     where: { id: reviewId },
@@ -286,7 +308,8 @@ export async function syncReview(reviewId: string): Promise<boolean> {
   });
   if (!review || review.location.status !== 'active') return false;
   const { provider, ctx } = await getContext(review.location.connectionId);
-  const pass = passFor(review.location, provider, ctx);
+  const pass = passFor(review.location, provider, ctx, whileSpare);
+  if (!pass.checker.canRead()) return false;
   const outcome = await lookUp(pass, review);
   return outcome === 'updated';
 }
@@ -294,7 +317,7 @@ export async function syncReview(reviewId: string): Promise<boolean> {
 const queue = syncQueue(readLocation);
 
 // Brings one location's reviews and replies in line with Google. `pages` keeps it to the reviews
-// changed most recently, for a quick look. Left out, it reads everything.
+// changed most recently, for a quick look that can wait. Left out, it reads everything.
 export const syncLocation = (
   locationId: string,
   { pages = Infinity }: { pages?: number } = {},
@@ -318,10 +341,12 @@ async function readLocation(locationId: string, pages: number): Promise<SyncResu
   let failed = false;
   try {
     const { provider, ctx } = await getContext(location.connectionId);
-    const pass = passFor(location, provider, ctx);
+    const mayAsk = pages === Infinity ? always : whileSpare;
+    const pass = passFor(location, provider, ctx, mayAsk);
     let pageToken: string | undefined;
     let read = 0;
-    do {
+    let complete = false;
+    while (!complete && read < pages && mayAsk()) {
       const reading = { askedAt: new Date(), hasVerdict: true };
       const page = await provider.listReviews(
         ctx,
@@ -335,17 +360,20 @@ async function readLocation(locationId: string, pages: number): Promise<SyncResu
       created += result.created;
       updated += result.updated;
       pageToken = page.nextPageToken;
+      complete = !pageToken;
       read += 1;
-    } while (pageToken && read < pages);
-    // Reaching the end makes it a full sync, however it was asked for.
-    const complete = !pageToken;
+    }
+    // Nothing could be asked, so nothing is known about this location that wasn't before.
+    if (read === 0) return { fetched, created, updated, failed };
     if (complete) updated += await checkUnlistedReviews(pass, started);
     await prisma.location.update({
       where: { id: locationId },
       data: {
         lastSyncedAt: new Date(),
         lastSyncError: null,
-        ...(complete ? { lastSyncAttemptAt: started } : {}),
+        // Reaching the end makes it a full sync, however it was asked for. Not when it ran out of
+        // calls, as it may have left something to be looked up.
+        ...(complete && mayAsk() ? { lastSyncAttemptAt: started } : {}),
       },
     });
     await prisma.googleConnection.updateMany({
