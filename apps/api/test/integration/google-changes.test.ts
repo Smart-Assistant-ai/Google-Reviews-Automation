@@ -240,6 +240,32 @@ describe('a review Google leaves out of its list', () => {
   });
 });
 
+describe('how much one sync asks Google', () => {
+  it('stays within its limit when reviews and their replies are both missing', async () => {
+    const { user, location, sync } = await setup();
+    const names = Array.from(
+      { length: 40 },
+      () =>
+        mockGbp.simulateNewReview(location.googleAccountName, location.googleLocationName, {
+          stars: 5,
+          text: 'Good',
+        }).name,
+    );
+    await sync();
+    // Each needs two lookups: one for the review, and one to be sure its reply is gone.
+    const listed = names.map((name) => name.split('/reviews/')[1]!);
+    await prisma.reply.updateMany({
+      where: { workspaceId: user.workspaceId, review: { googleReviewId: { in: listed } } },
+      data: { state: 'live', text: 'Thanks', googleText: 'Thanks', googleListedAt: new Date() },
+    });
+    mockGbp.leaveOutOfList(...names);
+    const lookups = vi.spyOn(mockGbpProvider, 'getReview');
+    await sync();
+    expect(lookups.mock.calls.length).toBeLessThanOrEqual(50);
+    lookups.mockRestore();
+  });
+});
+
 describe('a customer changing their review', () => {
   const saved = (id: string) => prisma.review.findUniqueOrThrow({ where: { id } });
 
