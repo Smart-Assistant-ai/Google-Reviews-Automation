@@ -81,7 +81,9 @@ People also work on Google itself, so our copy of a review or a reply is only ev
 - **`reply-sync.ts` decides what a reply on Google means for ours.** A reply that vanished puts the review back in To reply. A draft that was never posted is kept, and the reply on Google is shown beside it.
 - **A reading can be older than what we did since.** Google's list lags behind a post, edit or delete, so a copy from before our change is ignored for up to 24 hours.
 - **Missing from the list isn't proof.** Google's later pages sometimes skip reviews. One is only marked as gone after Google is asked for it by name and says it doesn't exist.
-- **Looks made for a screen use at most half of the calls Google allows a minute,** so they can't hold up posting or the regular sync.
+- **Only the list says whether Google approved a reply.** One we have only seen by looking up its review waits as pending until the list says.
+- **Nothing is posted until Google has said what is there.** The browser sends the reply the person had on screen, and if Google shows another one, they are asked first.
+- **Quick looks stop once half of the calls Google allows a minute are used,** before each call and not only at the start, so they can't hold up posting or the regular sync. What they leave out waits for the next look or the regular sync.
 
 ## Background jobs
 
