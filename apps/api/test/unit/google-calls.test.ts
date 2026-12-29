@@ -26,6 +26,39 @@ describe('asking Google', () => {
     );
   });
 
+  // Google starts to answer in time, and then the rest never comes.
+  const stalled = (status: number) =>
+    new Response(
+      new ReadableStream({
+        pull: (stream) =>
+          stream.error(
+            new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+          ),
+      }),
+      { status },
+    );
+
+  it('never takes an answer that stopped half way for an empty list', async () => {
+    vi.stubGlobal('fetch', async () => stalled(200));
+    await expect(
+      liveGbpProvider.listReviews(ctx, 'accounts/1', 'locations/2'),
+    ).rejects.toMatchObject({ message: 'Google took too long to answer', statusCode: 408 });
+  });
+
+  it.each([200, 400])('never takes one for a dead sign-in either (%i)', async (status) => {
+    vi.stubGlobal('fetch', async () => stalled(status));
+    await expect(liveGbpProvider.refreshAccessToken('refresh')).rejects.toMatchObject({
+      statusCode: 408,
+    });
+  });
+
+  it('still copes with an answer that is not in Google’s usual form', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>Bad gateway</html>', { status: 502 }));
+    await expect(
+      liveGbpProvider.listReviews(ctx, 'accounts/1', 'locations/2'),
+    ).rejects.toMatchObject({ message: 'Google API error 502', statusCode: 502 });
+  });
+
   it('looks up one review by its own address', async () => {
     const fetch = vi.fn(async (_url: string, _options: RequestInit) => answer({ name: 'r' }));
     vi.stubGlobal('fetch', fetch);
