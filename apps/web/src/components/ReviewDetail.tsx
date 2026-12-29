@@ -540,16 +540,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                           Save draft
                         </Button>
                       )}
-                      {editingPosted && (
-                        <Button
-                          onClick={() => {
-                            setEditingPosted(false);
-                            setText(saved);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      )}
+                      {editingPosted && <Button onClick={() => showSaved(saved)}>Cancel</Button>}
                       <Button
                         variant="contained"
                         endIcon={<SendRoundedIcon />}
