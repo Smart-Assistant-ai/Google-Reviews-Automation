@@ -19,8 +19,8 @@ export default function GoogleLocations() {
   return (
     <>
       <Lead>
-        <strong>Connect once, and your reviews arrive by themselves.</strong> We check Google for
-        new ones every 15 minutes.
+        <strong>Connect once, and your reviews arrive by themselves.</strong> We check Google every
+        15 minutes, and again whenever you open or come back to the app.
       </Lead>
       <Split picture={<Picture picture={LOCATIONS} />}>
         <StepList
@@ -79,7 +79,7 @@ export default function GoogleLocations() {
                 <strong>Stop managing</strong> next to it
               </>,
             ],
-            ['Check for new reviews now', <strong key="sync">Sync all now</strong>],
+            ['Check every review again now', <strong key="sync">Sync all now</strong>],
             [
               'Fix an account marked “Needs reconnect”',
               <>

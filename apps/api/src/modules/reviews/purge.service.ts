@@ -24,6 +24,11 @@ export async function purgeExpiredContent(now = new Date()): Promise<number> {
       where: { reviewId: { in: ids }, source: 'google' },
       data: { text: '' },
     }),
+    // Our note of what Google showed is Google's content too, whoever wrote the reply.
+    prisma.reply.updateMany({
+      where: { reviewId: { in: ids } },
+      data: { googleText: null },
+    }),
   ]);
   return ids.length;
 }

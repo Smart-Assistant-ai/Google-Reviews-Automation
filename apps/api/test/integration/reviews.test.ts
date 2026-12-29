@@ -309,9 +309,13 @@ describe('replies', () => {
     const user = await ownerWithReviews();
     const review = await firstReview(user);
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thank you.' });
-    duringNextReviewList(() => prisma.reply.delete({ where: { reviewId: review.id } }));
+    duringNextReviewList(() => req('DELETE', user, `/reviews/${review.id}/reply`));
     await checkPendingReplies();
-    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toBeNull();
+    // Back to waiting for an answer, not live again from the list read before the delete.
+    expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toMatchObject({
+      text: '',
+      state: 'drafting',
+    });
   });
 
   it("doesn't let an older verdict overwrite a reply posted again meanwhile", async () => {
@@ -333,12 +337,18 @@ describe('replies', () => {
     const review = await firstReview(user);
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thank you.' });
     await checkPendingReplies();
+    // Changed on Google too, so the sync has something to write over the draft with.
+    const location = await prisma.location.findUniqueOrThrow({ where: { id: review.locationId } });
+    mockGbp.editReplyOnGoogle(
+      `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`,
+      'Edited on Google',
+    );
     // Swapped by hand and put back, because a Vitest spy on a Prisma model breaks it for later tests.
-    const findUnique = prisma.reply.findUnique;
+    const findMany = prisma.review.findMany;
     let saved = false;
-    prisma.reply.findUnique = (async (args: Parameters<typeof findUnique>[0]) => {
-      const seen = await findUnique(args);
-      if (!saved && args.where.reviewId === review.id) {
+    prisma.review.findMany = (async (args: Parameters<typeof findMany>[0]) => {
+      const seen = await findMany(args);
+      if (!saved && seen.some((row) => row.id === review.id)) {
         saved = true;
         await pause();
         await req('PUT', user, `/reviews/${review.id}/reply`, { text: 'Thanks, see you soon.' });
@@ -348,7 +358,7 @@ describe('replies', () => {
     try {
       await syncLocation(review.locationId);
     } finally {
-      prisma.reply.findUnique = findUnique;
+      prisma.review.findMany = findMany;
     }
     expect(saved).toBe(true);
     expect(await prisma.reply.findUnique({ where: { reviewId: review.id } })).toMatchObject({
@@ -426,14 +436,15 @@ describe('replies', () => {
     await connectGoogle(app, user, { email: `${user.id}@limit.test` });
     const reviews = await prisma.review.findMany({
       where: { workspaceId: user.workspaceId },
+      include: { reply: true },
       take: 11,
     });
     const codes: number[] = [];
-    for (const review of reviews)
-      codes.push(
-        (await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' }))
-          .statusCode,
-      );
+    for (const review of reviews) {
+      // Some already have a reply on Google, which the person has on screen.
+      const body = { text: 'Thanks', seen: review.reply?.text };
+      codes.push((await req('POST', user, `/reviews/${review.id}/reply/post`, body)).statusCode);
+    }
     expect(codes.slice(0, 10).every((c) => c === 200)).toBe(true);
     expect(codes[10]).toBe(429);
   });
@@ -797,6 +808,20 @@ describe('dashboard', () => {
     expect(stats.topics.length).toBeGreaterThan(0);
   });
 
+  it('leaves out reviews that are no longer on Google, as the inbox does', async () => {
+    const user = await ownerWithReviews();
+    const review = await firstReview(user);
+    const kpis = async () => (await req('GET', user, '/stats?days=365')).json().kpis;
+    const before = await kpis();
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { removedOnGoogleAt: new Date() },
+    });
+    expect((await kpis()).totalReviews).toBe(before.totalReviews - 1);
+    const { counts } = await list(user, '?tab=all');
+    expect((await kpis()).totalReviews).toBe(counts.all);
+  });
+
   it('counts a topic once whatever its case or spacing', async () => {
     const user = await ownerWithReviews();
     await prisma.review.updateMany({
@@ -875,7 +900,10 @@ describe('30-day content purge', () => {
     });
     expect(after.purgedAt).not.toBeNull();
     expect(after.reply?.text).toBe('Owner words');
-    expect((await prisma.reply.findUniqueOrThrow({ where: { id: imported.id } })).text).toBe('');
+    expect(await prisma.reply.findUniqueOrThrow({ where: { id: imported.id } })).toMatchObject({
+      text: '',
+      googleText: null,
+    });
     expect((await req('GET', user, `/reviews/${review.id}`)).json().purged).toBe(true);
   });
 

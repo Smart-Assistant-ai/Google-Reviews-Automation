@@ -23,6 +23,8 @@ export const replySchema = z.object({
   policyViolation: z.string().nullable(),
   error: z.string().nullable(),
   postedAt: z.string().nullable(),
+  // While a draft waits here, the different reply that is on Google now. Posting replaces it.
+  onGoogle: z.object({ text: z.string(), updatedAt: z.string().nullable() }).nullable(),
 });
 export type Reply = z.infer<typeof replySchema>;
 
@@ -48,6 +50,8 @@ export const reviewSchema = z.object({
   reconnectNeeded: z.boolean(),
   // Google no longer lists it: the reviewer deleted it, or an edit replaced it. It can't be answered.
   removedOnGoogle: z.boolean(),
+  // The customer changed their words or stars after the reply went up, so it may no longer fit.
+  changedAfterReply: z.boolean(),
   reply: replySchema.nullable(),
 });
 export type Review = z.infer<typeof reviewSchema>;
@@ -89,7 +93,12 @@ export const saveReplyBody = z.object({ text: replyText });
 export const regenerateReplyBody = z.object({
   instructions: z.string().trim().max(500).optional(),
 });
-export const postReplyBody = z.object({ text: replyText.optional() });
+export const postReplyBody = z.object({
+  text: replyText.optional(),
+  // The reply on Google they had on screen, if any. One with other words is news to them, so they are
+  // asked before theirs takes its place.
+  seen: replyText.optional(),
+});
 
 export const simulateReviewBody = z.object({
   locationId: uuidSchema,

@@ -47,7 +47,7 @@ describe('with email switched off', () => {
     const user = await signup(app);
     await connectGoogle(app, user, { email: `${user.id}@sample.test` });
     const review = await prisma.review.findFirstOrThrow({
-      where: { workspaceId: user.workspaceId },
+      where: { workspaceId: user.workspaceId, reply: { is: { state: 'drafting' } } },
     });
     const res = await call(
       'POST',

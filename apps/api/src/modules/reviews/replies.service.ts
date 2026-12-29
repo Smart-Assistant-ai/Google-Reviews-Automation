@@ -11,6 +11,7 @@ import {
   needsReconnect,
   usesFakeData,
 } from '../google/connection.service';
+import { keepGoogleReply, notedFrom, replyShown, unseenReply } from '../google/reply-sync';
 import { reviewResourceName } from '../google/sync.service';
 import type { MemberContext } from '../workspaces/access';
 import { draftForReview } from './draft.service';
@@ -51,10 +52,33 @@ const reviewGone = () =>
 
 const isNotFound = (err: unknown) => (err as { statusCode?: number }).statusCode === 404;
 
+const ANSWERED_ON_GOOGLE = 'answered_on_google';
+const answeredOnGoogle = () =>
+  new HttpError(
+    409,
+    'This review has a reply on Google that you have not seen yet. Have a look at it before you replace it. Your text is saved.',
+    ANSWERED_ON_GOOGLE,
+  );
+
+const NOT_ANSWERING = 'google_not_answering';
+const notAnswering = () =>
+  new HttpError(
+    OUTSIDE_SERVICE_FAILED,
+    "Google isn't answering right now, so nothing was posted. Your reply is saved here. Please try again in a moment.",
+    NOT_ANSWERING,
+  );
+
+// Google didn't get to answer: no connection, too slow, too busy, or a fault of its own. Trying again
+// can work, which a refusal never does.
+function gaveNoAnswer(err: unknown): boolean {
+  const status = (err as { statusCode?: number }).statusCode;
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
 // The settled states a post can start from. Posting and drafting belong to work still running.
 const POSTABLE: ReplyState[] = ['draft', 'failed', 'rejected', 'live', 'pending_google'];
 
-// Where a reply goes after Google refused the account mid-post, which means nothing reached Google.
+// Where a reply goes when a post stopped before anything reached Google.
 // Sent unchanged, it goes back to the state it had, such as live. A new or edited one stays a draft,
 // so the edit is kept. So does one whose earlier state was another request's unfinished post, which
 // would otherwise be left posting with nobody to finish it.
@@ -69,8 +93,10 @@ export function stateAfterRefusal(
 
 // A reply that ever reached Google may still be there even when our copy is now a draft, for
 // example an edit Google refused, so deleting it has to go through Google too.
-const mayBeOnGoogle = (reply: Pick<Reply, 'state' | 'postedAt'>) =>
-  ['pending_google', 'live', 'rejected'].includes(reply.state) || reply.postedAt !== null;
+const mayBeOnGoogle = (reply: Pick<Reply, 'state' | 'postedAt' | 'googleText'>) =>
+  ['pending_google', 'live', 'rejected'].includes(reply.state) ||
+  reply.postedAt !== null ||
+  reply.googleText !== null;
 
 // Only production talks to the real Google by default, so nobody posts publicly while testing.
 // An account Google already refused isn't tried again until it's reconnected.
@@ -117,6 +143,28 @@ export async function saveDraft(
   });
 }
 
+// Drops the draft here in favour of the reply that is already on Google.
+export async function discardDraft(
+  member: MemberContext,
+  reviewId: string,
+  ip?: string,
+): Promise<void> {
+  const review = await loadReview(member, reviewId);
+  if (review.reply?.state === 'posting') throw inProgress();
+  // Nothing on Google to go back to, say because it was deleted there a moment ago.
+  if (!review.reply || !(await keepGoogleReply(review.reply)))
+    throw new HttpError(409, 'There is no reply on Google to keep any more', 'nothing_on_google');
+  await recordAudit({
+    action: 'reply.edited',
+    workspaceId: member.workspaceId,
+    locationId: review.locationId,
+    actorUserId: member.userId,
+    targetType: 'review',
+    targetId: reviewId,
+    ip,
+  });
+}
+
 export async function regenerate(
   member: MemberContext,
   reviewId: string,
@@ -145,10 +193,11 @@ export async function regenerate(
   await draftForReview(reviewId, { instructions });
 }
 
+// `seen` is the reply on Google that the person had on screen.
 export async function postReply(
   member: MemberContext,
   reviewId: string,
-  text: string | undefined,
+  { text, seen }: { text?: string; seen?: string },
   ip?: string,
 ): Promise<void> {
   const review = await loadReview(member, reviewId);
@@ -193,13 +242,25 @@ export async function postReply(
   });
   if (claimed.count === 0) throw inProgress();
 
+  const sentAt = new Date();
   try {
     const { provider, ctx } = await getContext(location.connectionId);
-    const result = await provider.updateReply(
-      ctx,
-      reviewResourceName(location, review.googleReviewId),
-      reply.text,
-    );
+    const reviewName = reviewResourceName(location, review.googleReviewId);
+    // Someone may have answered on Google since we last looked, and a post would silently replace
+    // that. So nothing is sent until Google has said what is there.
+    const askedAt = new Date();
+    const single = await provider.getReview(ctx, reviewName).catch((err: unknown) => {
+      throw gaveNoAnswer(err) ? notAnswering() : err;
+    });
+    const unseen = unseenReply(replyShown(single.reviewReply, review, askedAt), reply, seen);
+    if (unseen) {
+      await prisma.reply.update({
+        where: { id: reply.id },
+        data: { ...notedFrom(unseen), state: 'draft', error: null },
+      });
+      throw answeredOnGoogle();
+    }
+    const result = await provider.updateReply(ctx, reviewName, reply.text);
     await prisma.reply.update({
       where: { id: reply.id },
       data: {
@@ -210,6 +271,9 @@ export async function postReply(
         error: null,
         policyViolation: null,
         lastCheckedAt: null,
+        googleText: result?.comment ?? reply.text,
+        googleUpdatedAt: result?.updateTime ? new Date(result.updateTime) : sentAt,
+        googleListedAt: null,
       },
     });
     await recordAudit({
@@ -224,12 +288,16 @@ export async function postReply(
       ip,
     });
   } catch (err) {
-    if (isAuthFailure(err)) {
-      await markNeedsReconnect(location.connectionId);
+    // Nothing was sent, and the reply is already back with the owner.
+    if ((err as HttpError).code === ANSWERED_ON_GOOGLE) throw err;
+    const unanswered = (err as HttpError).code === NOT_ANSWERING;
+    if (unanswered || isAuthFailure(err)) {
       await prisma.reply.update({
         where: { id: reply.id },
         data: { state: stateAfterRefusal(before, reply.text) },
       });
+      if (unanswered) throw err;
+      await markNeedsReconnect(location.connectionId);
       throw reconnectFirst();
     }
     // Google has no such review any more. It leaves the inbox now, rather than at the next sync.
@@ -265,7 +333,9 @@ export async function deleteReply(
   // Already gone, say by a second click on Delete, is what was asked for.
   if (!reply) return;
   if (reply.state === 'posting') throw inProgress();
-  if (mayBeOnGoogle(reply)) {
+  const goesToGoogle = mayBeOnGoogle(reply);
+  const askedAt = new Date();
+  if (goesToGoogle) {
     assertRealActionAllowed(location.connection);
     if (!replyEdits.tryTake(location.id)) {
       throw new HttpError(
@@ -298,6 +368,8 @@ export async function deleteReply(
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.reply.deleteMany({ where: { id: reply.id } });
     if (count === 0) return;
+    if (goesToGoogle)
+      await tx.review.update({ where: { id: reviewId }, data: { replyDeletedAt: askedAt } });
     await recordAudit(
       {
         action: 'reply.deleted',

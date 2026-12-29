@@ -10,10 +10,38 @@ const BUSINESS_INFO = 'https://mybusinessbusinessinformation.googleapis.com/v1';
 
 const SCOPES = ['https://www.googleapis.com/auth/business.manage', 'openid', 'email'];
 
+// Google normally answers within a second or two. Without a limit, one call that never answers would
+// hold up its location's sync for good.
+const ANSWER_WITHIN = 20_000;
+
+const inPlainWords = (err: unknown) =>
+  (err as Error).name === 'TimeoutError'
+    ? new GoogleApiError('Google took too long to answer', 408)
+    : err;
+
+async function ask(url: string, options: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(ANSWER_WITHIN) });
+  } catch (err) {
+    throw inPlainWords(err);
+  }
+}
+
+// Google sometimes answers with something other than JSON, such as an error page, which counts as
+// saying nothing. An answer that stopped half way is a failure, or it would pass for an empty list.
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch (err) {
+    if (err instanceof SyntaxError) return {};
+    throw inPlainWords(err);
+  }
+}
+
 async function call<T>(ctx: GbpContext, url: string, options: RequestInit = {}): Promise<T> {
   await googleCalls.acquire();
   const token = await ctx.getAccessToken();
-  const res = await fetch(url, {
+  const res = await ask(url, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -22,7 +50,7 @@ async function call<T>(ctx: GbpContext, url: string, options: RequestInit = {}):
     },
   });
   if (res.status === 204) return null as T;
-  const body = (await res.json().catch(() => ({}))) as {
+  const body = (await readJson(res)) as {
     error?: { message?: string; status?: string; details?: { reason?: string }[] };
   };
   if (!res.ok) {
@@ -62,7 +90,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async exchangeCode(code) {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
+    const res = await ask('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -84,7 +112,7 @@ export const liveGbpProvider: GbpProvider = {
         tokens.error_description ?? 'Google token exchange failed',
         res.status,
       );
-    const infoRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    const infoRes = await ask('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
     if (!infoRes.ok) throw new GoogleApiError('Could not read the Google account', infoRes.status);
@@ -99,7 +127,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async refreshAccessToken(refreshToken) {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
+    const res = await ask('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -109,7 +137,7 @@ export const liveGbpProvider: GbpProvider = {
         grant_type: 'refresh_token',
       }),
     });
-    const tokens = (await res.json().catch(() => ({}))) as {
+    const tokens = (await readJson(res)) as {
       access_token: string;
       refresh_token?: string;
       expires_in: number;
@@ -131,7 +159,7 @@ export const liveGbpProvider: GbpProvider = {
   },
 
   async revoke(token) {
-    await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+    await ask(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
       method: 'POST',
     }).catch(() => {});
   },
@@ -150,6 +178,8 @@ export const liveGbpProvider: GbpProvider = {
       ctx,
       `${V4}/${accountName}/${locationName}/reviews?${query({ pageSize: '50', pageToken })}`,
     ),
+
+  getReview: (ctx, reviewName) => call(ctx, `${V4}/${reviewName}`),
 
   updateReply: (ctx, reviewName, comment) =>
     call(ctx, `${V4}/${reviewName}/reply`, { method: 'PUT', body: JSON.stringify({ comment }) }),

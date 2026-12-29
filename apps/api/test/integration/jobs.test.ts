@@ -10,7 +10,7 @@ import {
   syncDueLocations,
 } from '../../src/modules/reviews/jobs';
 import { mockEmailProvider, sentEmails } from '../../src/providers/email/mock';
-import { mockGbp } from '../../src/providers/gbp/mock';
+import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp } from '../helpers/app';
 import { resetDb } from '../helpers/db';
 import { connectGoogle, googleStatus, verifyEmail } from '../helpers/google';
@@ -217,7 +217,59 @@ describe('sync schedule', () => {
   });
 });
 
+describe('syncing many locations', () => {
+  it('one that goes wrong here does not keep the others from their turn', async () => {
+    const [first, second] = [await connected(), await connected()];
+    const longAgo = new Date(Date.now() - 16 * 60_000);
+    await prisma.location.updateMany({ data: { lastSyncAttemptAt: longAgo } });
+    const broken = (await googleStatus(app, first.user)).locations[0]!;
+    // Swapped by hand and put back, because a Vitest spy on a Prisma model breaks it for later tests.
+    const update = prisma.location.update;
+    prisma.location.update = ((args: Parameters<typeof update>[0]) => {
+      if (args.where.id === broken.id) return Promise.reject(new Error('database hiccup'));
+      return update(args);
+    }) as never;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await syncDueLocations();
+    } finally {
+      prisma.location.update = update;
+      warn.mockRestore();
+    }
+    const other = (await googleStatus(app, second.user)).locations[0]!;
+    expect(
+      (await prisma.location.findUniqueOrThrow({ where: { id: other.id } })).lastSyncAttemptAt!,
+    ).not.toEqual(longAgo);
+  });
+});
+
 describe('moderation checks', () => {
+  it('also brings in anything else that changed on Google', async () => {
+    const { user } = await connected();
+    const [answered, waiting] = await prisma.review.findMany({
+      where: { workspaceId: user.workspaceId, reply: { is: { state: 'drafting' } } },
+      take: 2,
+    });
+    const location = await prisma.location.findUniqueOrThrow({
+      where: { id: answered!.locationId },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/workspaces/${user.workspaceId}/reviews/${waiting!.id}/reply/post`,
+      headers: user.headers,
+      payload: { text: 'Thanks' },
+    });
+    mockGbp.replyOnGoogle(
+      `${location.googleAccountName}/${location.googleLocationName}/reviews/${answered!.googleReviewId}`,
+      'Answered on Google',
+    );
+    await checkPendingReplies();
+    const replies = await prisma.reply.findMany({
+      where: { reviewId: { in: [answered!.id, waiting!.id] } },
+    });
+    expect(replies.map((reply) => reply.state)).toEqual(['live', 'live']);
+  });
+
   it('asks Google about a real reply at most once a minute, which protects the quota', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
@@ -244,6 +296,36 @@ describe('moderation checks', () => {
     expect(
       (await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).lastCheckedAt,
     ).toEqual(checkedAt);
+  });
+});
+
+describe('a reply Google has been reviewing for hours', () => {
+  it('is left to the regular sync, so the quick checks are for replies just posted', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    await prisma.reply.deleteMany({ where: { reviewId: review.id } });
+    await prisma.reply.create({
+      data: {
+        workspaceId: user.workspaceId,
+        reviewId: review.id,
+        text: 'Hi',
+        source: 'human',
+        state: 'pending_google',
+        postedAt: new Date(Date.now() - 2 * 3_600_000),
+      },
+    });
+    const list = vi.spyOn(mockGbpProvider, 'listReviews');
+    await checkPendingReplies();
+    expect(list).not.toHaveBeenCalled();
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { postedAt: new Date() },
+    });
+    await checkPendingReplies();
+    expect(list).toHaveBeenCalled();
+    list.mockRestore();
   });
 });
 

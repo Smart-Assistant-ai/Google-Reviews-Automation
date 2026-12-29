@@ -162,6 +162,7 @@ describe('a reply removed directly on Google', () => {
       where: {
         workspaceId: setup.user.workspaceId,
         createTime: { gte: new Date(Date.now() - 20 * 86_400_000) },
+        reply: { is: { state: 'drafting' } },
       },
     });
     await req('POST', setup.user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
@@ -260,11 +261,11 @@ describe('a reply removed directly on Google', () => {
 
   it('sync keeps a draft the owner changed after the reply on Google', async () => {
     const { review, name, location } = await postedReply();
+    mockGbp.editReplyOnGoogle(name, 'Answered on Google');
     await prisma.reply.update({
       where: { reviewId: review.id },
       data: { text: 'My own words', state: 'draft', source: 'human', postedAt: null },
     });
-    mockGbp.editReplyOnGoogle(name, 'Answered on Google');
     await syncLocation(location.id);
     expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
       text: 'My own words',
@@ -274,11 +275,11 @@ describe('a reply removed directly on Google', () => {
 
   it('sync never replaces a new draft with the text on Google', async () => {
     const { review, name, location } = await postedReply();
+    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
     await prisma.reply.update({
       where: { reviewId: review.id },
       data: { text: 'A better reply I am still writing', state: 'draft' },
     });
-    mockGbp.editReplyOnGoogle(name, 'Edited on Google');
     await syncLocation(location.id);
     expect(await prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } })).toMatchObject({
       text: 'A better reply I am still writing',
@@ -352,6 +353,8 @@ describe('forgot password', () => {
       payload: { email: user.email },
     });
     expect(res.statusCode).toBe(200);
+    // Let the email get as far as sending, so nothing is still being saved when the next test starts.
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
     release();
     send.mockRestore();
   });
@@ -464,7 +467,7 @@ describe('a review removed on Google', () => {
   it('a reply that was live becomes a draft when its review turns out to be gone', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
-      where: { workspaceId: user.workspaceId },
+      where: { workspaceId: user.workspaceId, reply: { is: { state: 'drafting' } } },
     });
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
     await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'live' } });
@@ -535,11 +538,29 @@ describe('a review removed on Google', () => {
     expect(await removed(review.locationId)).toEqual([]);
   });
 
-  it('an empty list from Google marks nothing', async () => {
+  it('a review only the list left out is not marked, since Google still has it', async () => {
+    const { user } = await connected();
+    const review = await prisma.review.findFirstOrThrow({
+      where: { workspaceId: user.workspaceId },
+    });
+    mockGbp.leaveOutOfList(await googleName(review));
+    await syncLocation(review.locationId);
+    expect(await removed(review.locationId)).toEqual([]);
+  });
+
+  it('an empty list from Google marks nothing while Google still has the reviews', async () => {
+    const { user } = await connected();
+    const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
+    for (const review of reviews) mockGbp.leaveOutOfList(await googleName(review));
+    await syncLocation(reviews[0]!.locationId);
+    expect(await removed(reviews[0]!.locationId)).toEqual([]);
+  });
+
+  it('the last reviews of a location leave the inbox too, when Google then lists none', async () => {
     const { user } = await connected();
     const reviews = await prisma.review.findMany({ where: { workspaceId: user.workspaceId } });
     for (const review of reviews) mockGbp.removeReview(await googleName(review));
     await syncLocation(reviews[0]!.locationId);
-    expect(await removed(reviews[0]!.locationId)).toEqual([]);
+    expect((await req('GET', user, '/reviews?tab=all')).json().counts.all).toBe(0);
   });
 });

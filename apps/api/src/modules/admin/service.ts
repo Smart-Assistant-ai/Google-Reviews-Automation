@@ -43,8 +43,11 @@ const statusOf = (row: {
 // The same states the inbox's Posted tab shows, so the numbers match what owners see.
 const POSTED: ReplyState[] = ['posting', 'pending_google', 'live'];
 const postedReply: Prisma.ReplyWhereInput = { state: { in: POSTED } };
-// The inbox's To reply and Backlog tabs together: every review without a posted reply.
-const awaitingReply: Prisma.ReviewWhereInput = { NOT: { reply: { is: postedReply } } };
+// The inbox's To reply and Backlog tabs together: every review still on Google without a posted reply.
+const awaitingReply: Prisma.ReviewWhereInput = {
+  removedOnGoogleAt: null,
+  NOT: { reply: { is: postedReply } },
+};
 // Counts cover workspaces still in use. Lists show deleted ones too, marked as deleted.
 const inUse = { workspace: { deletedAt: null } };
 

@@ -1,6 +1,8 @@
 import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import KeyboardRoundedIcon from '@mui/icons-material/KeyboardRounded';
+import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import { Kbd } from '../../../components/ShortcutsDialog';
 import StatusChip from '../../../components/StatusChip';
@@ -119,6 +121,16 @@ export default function InboxReplies() {
                   <strong>Draft reply with AI</strong>, or <strong>Write my own</strong>.
                 </>
               ),
+            },
+            {
+              icon: <StorefrontRoundedIcon />,
+              title: 'Replied on Google instead?',
+              body: 'Replies you add, edit or delete on Google itself show here too. If you have a draft waiting, you choose which one to keep.',
+            },
+            {
+              icon: <EditNoteRoundedIcon />,
+              title: 'Edited reviews',
+              body: 'If a customer changes their review, you see the new one. If you had already replied, it says so, in case your reply no longer fits.',
             },
             {
               icon: <DeleteSweepRoundedIcon />,

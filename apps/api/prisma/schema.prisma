@@ -268,6 +268,8 @@ model Location {
   lastSyncedAt         DateTime?      @map("last_synced_at") @db.Timestamptz(6)
   lastSyncAttemptAt    DateTime?      @map("last_sync_attempt_at") @db.Timestamptz(6)
   lastSyncError        String?        @map("last_sync_error")
+  // When Google was last asked about this location at all, by a full sync or a short check.
+  lastCheckedAt        DateTime?      @map("last_checked_at") @db.Timestamptz(6)
   accessLostNotifiedAt DateTime?      @map("access_lost_notified_at") @db.Timestamptz(6)
   createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -348,9 +350,14 @@ model Review {
   topics            Json      @default("[]")
   lastFetchedAt     DateTime  @default(now()) @map("last_fetched_at") @db.Timestamptz(6)
   purgedAt          DateTime? @map("purged_at") @db.Timestamptz(6)
-  // Google stopped listing it: the reviewer deleted it, or an edit replaced it. It leaves the inbox
-  // and can't be answered, but stays for the numbers. Cleared if Google lists it again.
+  // Google no longer has it: the reviewer deleted it, or Google took it down. It leaves the inbox and
+  // the dashboard, and can't be answered. Cleared if Google shows it again.
   removedOnGoogleAt DateTime? @map("removed_on_google_at") @db.Timestamptz(6)
+  // When the customer last changed their words or stars, as far as sync has seen.
+  editedAt          DateTime? @map("edited_at") @db.Timestamptz(6)
+  // When the reply was last deleted from here. Google can list an older copy for a while after,
+  // and this tells that copy apart from a new reply.
+  replyDeletedAt    DateTime? @map("reply_deleted_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -379,6 +386,13 @@ model Reply {
   postedAt         DateTime?   @map("posted_at") @db.Timestamptz(6)
   postedById       String?     @map("posted_by") @db.Uuid
   lastCheckedAt    DateTime?   @map("last_checked_at") @db.Timestamptz(6)
+  // The reply on Google as we last knew it, which can differ from the text here while the owner
+  // works on a new version. Null when there is none.
+  googleText       String?     @map("google_text")
+  // Google's own time for that version, so an older copy can be told from a newer one.
+  googleUpdatedAt  DateTime?   @map("google_updated_at") @db.Timestamptz(6)
+  // When Google first showed us that reply. Null while a post of ours hasn't been seen there yet.
+  googleListedAt   DateTime?   @map("google_listed_at") @db.Timestamptz(6)
   createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 

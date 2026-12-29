@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
+  AlertTitle,
   Avatar,
   Box,
   Button,
@@ -42,6 +43,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import Highlight from './Highlight';
 import Stars from './Stars';
 import StatusChip from './StatusChip';
+import { afterReplyChange } from './replyBox';
 import { LANGUAGE_NAMES, capitalize, timeAgo } from './format';
 import { ApiError, api } from '../api/client';
 import { useRefreshWorkspaceData, useWorkspaceId, wsPath } from '../api/hooks';
@@ -82,7 +84,7 @@ interface Props {
 export default function ReviewDetail({ review, highlight, onUpdated, onBack }: Props) {
   const workspaceId = useWorkspaceId();
   const path = wsPath(workspaceId, `/reviews/${review.id}/reply`);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(review.reply?.text ?? '');
   const [busy, setBusy] = useState('');
   // One action at a time. A second click on Delete reply, while its box was closing, sent a second
   // delete for a reply the first had already removed.
@@ -98,19 +100,40 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const [refused, setRefused] = useState(false);
   // Google said just now that the review is gone, before the review on screen could know it.
   const [gone, setGone] = useState(false);
+  // The reply on Google changed while the person was typing here.
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false);
   const refresh = useRefreshWorkspaceData();
   const { workspace } = useAuth();
   const isAdmin = !!workspace && hasAtLeast(workspace.role, 'admin');
 
   const reply = review.reply;
   const status = review.status;
-  useEffect(() => {
-    setText(reply?.text || '');
-    setError('');
+  const posted = ON_GOOGLE.includes(status);
+  const saved = reply?.text ?? '';
+  // A draft waits here while Google shows another reply.
+  const onGoogle = reply?.onGoogle ?? null;
+  // The saved text the box started from, to tell the person's own typing from it.
+  const startedFrom = useRef(saved);
+  const box = useRef({ text, editing: editingPosted, changed: changedMeanwhile });
+  box.current = { text, editing: editingPosted, changed: changedMeanwhile };
+  const showSaved = (value: string) => {
+    startedFrom.current = value;
+    setText(value);
     setEditingPosted(false);
-    setConfirmDelete(false);
+    setChangedMeanwhile(false);
     setWriting(false);
-  }, [review.id, reply?.text, reply?.state]);
+  };
+  // The reply changed under the open review: a draft finished, or it changed on Google.
+  useEffect(() => {
+    const next = afterReplyChange(box.current, startedFrom.current, saved, posted);
+    startedFrom.current = saved;
+    setText(next.text);
+    setEditingPosted(next.editing);
+    setChangedMeanwhile(next.changed);
+    setError('');
+    if (!posted) setConfirmDelete(false);
+    if (saved) setWriting(false);
+  }, [saved, reply?.state, posted]);
   useEffect(() => setRefused(false), [review.id]);
   // The latest copy of the review decides once it arrives, so one Google lists again can be
   // answered without picking another review first.
@@ -128,6 +151,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     setError('');
     try {
       const updated = await fn();
+      // What they asked for, so the box shows the outcome rather than what was typed before it.
+      showSaved(updated.reply?.text ?? '');
       onUpdated(updated);
       const message = done?.(updated);
       if (message) setToast(message);
@@ -138,7 +163,15 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
       else if (err instanceof ApiError && err.code === 'review_removed') {
         setGone(true);
         void refresh();
-      } else setError((err as Error).message);
+      } else if (err instanceof ApiError && err.code === 'answered_on_google') {
+        // Nothing was sent. The box with the reply on Google comes with the fresh copy.
+        setToast('Not posted. This review already has a reply on Google.');
+        void refresh();
+      } else {
+        setError((err as Error).message);
+        // The reply they wanted to keep has just gone, so the notice about it goes too.
+        if (err instanceof ApiError && err.code === 'nothing_on_google') void refresh();
+      }
     } finally {
       running.current = false;
       setBusy('');
@@ -151,7 +184,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     const updating = editingPosted;
     return run(
       'post',
-      () => api.post<Review>(`${path}/post`, { text }),
+      // Which reply they had in front of them, so another one on Google is never replaced unseen.
+      () => api.post<Review>(`${path}/post`, { text, seen: onGoogle?.text ?? saved }),
       // A post that Google refused comes back as rejected or failed, and the alert explains it.
       (updated) =>
         ON_GOOGLE.includes(updated.status)
@@ -173,6 +207,12 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
       () => api.delete<Review>(path),
       () => 'Reply deleted from Google',
     );
+  const keepGoogle = () =>
+    run(
+      'keep',
+      () => api.post<Review>(`${path}/keep-google`),
+      () => 'Kept the reply on Google',
+    );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text.trim());
@@ -183,10 +223,11 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   };
 
   const bytes = byteLength(text);
-  const posted = ON_GOOGLE.includes(status);
   const editable =
     ['draft', 'rejected', 'failed', 'needs_reply', 'backlog'].includes(status) || editingPosted;
-  const dirty = text !== (reply?.text || '');
+  const dirty = text !== saved;
+  // The reply on Google that posting from here would replace, when the person may not know of it.
+  const theirs = onGoogle?.text ?? (editingPosted && changedMeanwhile ? saved : null);
   const reconnect = review.reconnectNeeded || refused;
   const removed = review.removedOnGoogle || gone;
   // Any of these and nothing can reach Google from here, though the reply can still be edited and saved.
@@ -332,7 +373,44 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
         )}
         {status === 'live' && !removed && (
           <Alert severity="success" variant="outlined" sx={{ mb: 2 }}>
-            Live on Google{reply?.source === 'google' ? ` · replied before ${APP_NAME}` : ''}.
+            Live on Google{reply?.source === 'google' ? ` · not written in ${APP_NAME}` : ''}.
+          </Alert>
+        )}
+        {review.changedAfterReply && !removed && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {review.reviewerName ?? 'The customer'} changed this review after your reply. Check that
+            your reply still fits.
+          </Alert>
+        )}
+        {theirs !== null && !removed && (
+          <Alert severity="info" sx={{ mb: 2, '& .MuiAlert-message': { width: '100%' } }}>
+            <AlertTitle>
+              {onGoogle
+                ? 'This review already has a reply on Google'
+                : 'The reply on Google changed while you were typing'}
+            </AlertTitle>
+            <Typography
+              variant="body2"
+              sx={{ whiteSpace: 'pre-wrap', maxHeight: 160, overflowY: 'auto' }}
+            >
+              {theirs}
+            </Typography>
+            <Stack
+              direction="row"
+              alignItems="center"
+              sx={{ mt: 1.5, flexWrap: 'wrap', columnGap: 1.5, rowGap: 1 }}
+            >
+              <Button
+                size="small"
+                color="inherit"
+                variant="outlined"
+                onClick={() => (onGoogle ? void keepGoogle() : showSaved(saved))}
+                disabled={!!busy}
+              >
+                Keep this reply
+              </Button>
+              <Typography variant="caption">Or post yours below to replace it.</Typography>
+            </Stack>
           </Alert>
         )}
 
@@ -341,7 +419,7 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
           <Typography variant="subtitle2" sx={{ flex: 1 }}>
             {posted && !editingPosted
               ? 'Your reply'
-              : reply?.source === 'human'
+              : editingPosted || reply?.source === 'human'
                 ? 'Your draft'
                 : 'AI draft'}
           </Typography>
@@ -462,23 +540,18 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
                           Save draft
                         </Button>
                       )}
-                      {editingPosted && (
-                        <Button
-                          onClick={() => {
-                            setEditingPosted(false);
-                            setText(reply?.text || '');
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      )}
+                      {editingPosted && <Button onClick={() => showSaved(saved)}>Cancel</Button>}
                       <Button
                         variant="contained"
                         endIcon={<SendRoundedIcon />}
                         onClick={() => void post()}
                         disabled={!!busy || postingOff || !text.trim() || bytes > MAX_BYTES}
                       >
-                        {editingPosted ? 'Update reply' : 'Post reply'}
+                        {theirs !== null
+                          ? 'Replace reply'
+                          : editingPosted
+                            ? 'Update reply'
+                            : 'Post reply'}
                       </Button>
                     </>
                   )}

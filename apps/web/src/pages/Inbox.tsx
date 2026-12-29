@@ -46,6 +46,7 @@ import {
   useWorkspaceId,
   wsPath,
 } from '../api/hooks';
+import { useGoogleCheck } from '../api/useGoogleCheck';
 import GoogleEmptyState from '../components/GoogleEmptyState';
 import Highlight from '../components/Highlight';
 import ReviewDetail from '../components/ReviewDetail';
@@ -53,10 +54,11 @@ import { ReviewDetailSkeleton, ReviewListSkeleton } from '../components/ReviewSk
 import ShortcutsDialog, { Kbd } from '../components/ShortcutsDialog';
 import Stars from '../components/Stars';
 import StatusChip from '../components/StatusChip';
-import { plural, timeAgo } from '../components/format';
+import { timeAgo } from '../components/format';
 import LoadFailed from '../components/LoadFailed';
 import { useAuth } from '../auth/AuthContext';
 import { managedLocations, useShell } from '../layout/ShellContext';
+import { checkedMessage, type CheckedGoogle } from './checkedMessage';
 import { tabOf } from './inboxTabs';
 import { hasAtLeast } from '@replypilot/shared';
 
@@ -251,6 +253,7 @@ export default function Inbox() {
     isFetching: detailFetching,
     refetch: retryDetail,
   } = useReview(selectedId, poll);
+  useGoogleCheck({ enabled: managed.length > 0, locationId, reviewId: selectedId });
 
   // Refresh while anything is in motion, such as a draft being written or Google reviewing a reply.
   useEffect(() => {
@@ -401,8 +404,8 @@ export default function Inbox() {
     await refresh();
   };
 
-  // Google is read every 15 minutes. Someone who knows a review just arrived can ask now instead,
-  // because reloading the page only reloads what ReplyPilot already has.
+  // The inbox looks at the latest reviews by itself while it is open. This reads every review of the
+  // location again, for someone who wants to be sure, and says what it found.
   const [checking, setChecking] = useState(false);
   const syncable = managed.filter(
     (l) => l.status === 'active' && (!locationId || l.id === locationId),
@@ -414,17 +417,10 @@ export default function Inbox() {
   const checkGoogle = async () => {
     setChecking(true);
     try {
-      const { created, failed } = await api.post<{ created: number; failed: number }>(
-        wsPath(workspaceId, '/google/sync'),
-        { locationId },
-      );
-      // "No new reviews" is only said when Google actually answered.
       setToast(
-        failed > 0
-          ? `Couldn't read Google for ${plural(failed, 'location')}, so new reviews may be missing. An admin can see why in Settings → Google & locations.`
-          : created > 0
-            ? `${plural(created, 'new review')} from Google`
-            : 'No new reviews on Google yet. Google can take a while to show a new review.',
+        checkedMessage(
+          await api.post<CheckedGoogle>(wsPath(workspaceId, '/google/sync'), { locationId }),
+        ),
       );
       await refresh();
     } catch (err) {
@@ -512,7 +508,7 @@ export default function Inbox() {
           </Typography>
           {syncable.length > 0 && (
             <Tooltip
-              title={`Check Google for new reviews${lastChecked ? ` · last checked ${timeAgo(lastChecked)}` : ''}`}
+              title={`Check Google for changes${lastChecked ? ` · last checked ${timeAgo(lastChecked)}` : ''}`}
             >
               {/* A span, because a tooltip can't listen to a disabled button. */}
               <span>
@@ -520,7 +516,7 @@ export default function Inbox() {
                   size="small"
                   onClick={() => void checkGoogle()}
                   disabled={checking}
-                  aria-label="Check Google for new reviews"
+                  aria-label="Check Google for changes"
                   sx={{ mr: sampleLocation ? 1 : 0 }}
                 >
                   {checking ? (
