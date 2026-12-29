@@ -219,6 +219,52 @@ describe('a draft the owner is writing over a reply that is on Google', () => {
   });
 });
 
+describe('a single review’s lookup, which leaves out whether Google approved the reply', () => {
+  it('does not turn a noted reply that is still being checked into an approved one', async () => {
+    env.MOCK_MODERATION_SECONDS = 600;
+    const { user, review, sync, reply, post } = await setup();
+    await post('Thanks');
+    await sync();
+    await req('PUT', user, `/reviews/${review.id}/reply`, { text: 'My own words' });
+    await syncReview(review.id);
+    expect(await reply()).toMatchObject({ googleText: 'Thanks', googleReplyState: 'PENDING' });
+    const kept = await req('POST', user, `/reviews/${review.id}/reply/keep-google`);
+    expect(kept.json()).toMatchObject({ status: 'pending', reply: { text: 'Thanks' } });
+  });
+
+  it('forgets the verdict on a noted reply once its words change', async () => {
+    const { review, name, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: {
+        text: 'My own words',
+        source: 'human',
+        state: 'draft',
+        googleText: 'Turned down before',
+        googleReplyState: 'REJECTED',
+        policyViolation: 'OFF_TOPIC',
+      },
+    });
+    await syncReview(review.id);
+    expect(await reply()).toMatchObject({
+      text: 'My own words',
+      googleText: 'Answered on Google',
+      googleReplyState: null,
+      policyViolation: null,
+    });
+  });
+
+  it('takes in a reply made on Google as one waiting for approval, until the list says', async () => {
+    const { review, name, sync, reply } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await syncReview(review.id);
+    expect(await reply()).toMatchObject({ text: 'Answered on Google', state: 'pending_google' });
+    await sync();
+    expect((await reply())?.state).toBe('live');
+  });
+});
+
 describe('a review Google leaves out of its list', () => {
   it('is looked up on its own, and its reply still waits for the verdict', async () => {
     env.MOCK_MODERATION_SECONDS = 600;
@@ -516,8 +562,9 @@ describe('posting to a review that was answered on Google meanwhile', () => {
     });
     const kept = await req('POST', user, `/reviews/${review.id}/reply/keep-google`);
     expect(kept.statusCode).toBe(200);
+    // Whether Google approved it comes with the next list.
     expect(kept.json()).toMatchObject({
-      status: 'live',
+      status: 'pending',
       reply: { text: 'Answered on Google', onGoogle: null },
     });
     // Nothing left to go back to.
@@ -623,7 +670,7 @@ describe('looking at Google when somebody opens the inbox', () => {
     const reply = () => prisma.reply.findUniqueOrThrow({ where: { reviewId: review.id } });
     expect((await reply()).state).toBe('draft');
     await check({ reviewId: review.id });
-    expect(await reply()).toMatchObject({ text: 'Answered on Google', state: 'live' });
+    expect((await reply()).text).toBe('Answered on Google');
   });
 
   it('stops part way once half of Google’s allowance is used', async () => {
