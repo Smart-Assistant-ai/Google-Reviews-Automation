@@ -319,6 +319,36 @@ describe('a customer changing their review', () => {
     });
   });
 
+  it('is not undone by a sync that was already under way with the old words', async () => {
+    const { location, review, name, sync, freeze } = await setup();
+    // Google lists this one first, and its missing reply is looked up while the sync runs.
+    const first = mockGbp.simulateNewReview(
+      location.googleAccountName,
+      location.googleLocationName,
+      { stars: 5, text: 'Good' },
+    );
+    await sync();
+    await prisma.reply.updateMany({
+      where: { review: { googleReviewId: first.name.split('/reviews/')[1]! } },
+      data: { state: 'live', text: 'Thanks', googleText: 'Thanks', googleListedAt: new Date() },
+    });
+    mockGbp.editReviewOnGoogle(name, { stars: 2, text: 'Second thoughts' });
+    freeze();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    mockGbp.editReviewOnGoogle(name, { stars: 1, text: 'Third thoughts' });
+    // Somebody opens the review at that very moment, which saves the newest words.
+    const read = mockGbpProvider.getReview.bind(mockGbpProvider);
+    const lookups = vi.spyOn(mockGbpProvider, 'getReview');
+    lookups.mockImplementationOnce(async (ctx, wanted) => {
+      await syncReview(review.id);
+      return read(ctx, wanted);
+    });
+    await sync();
+    lookups.mockRestore();
+    const saved = await prisma.review.findUniqueOrThrow({ where: { id: review.id } });
+    expect(saved).toMatchObject({ comment: 'Third thoughts', starRating: 1 });
+  });
+
   it('is not what happened when Google only adds a translation', async () => {
     const { review, sync, reply } = await setup();
     // Our copy is from before Google added one. The time of the last change is the same.
