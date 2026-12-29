@@ -253,6 +253,8 @@ async function checkUnlistedReviews(pass: Pass, started: Date): Promise<number> 
   });
   let updated = 0;
   for (const review of unlisted) {
+    // Making sure a reply is gone takes a second lookup, so the limit can be reached early.
+    if (pass.checker.left <= 0) break;
     const outcome = await lookUp(pass, review);
     // Google isn't answering, so the rest wait for the next sync.
     if (outcome === 'unknown') break;
