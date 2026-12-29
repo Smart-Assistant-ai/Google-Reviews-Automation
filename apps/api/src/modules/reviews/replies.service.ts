@@ -60,10 +60,25 @@ const answeredOnGoogle = () =>
     ANSWERED_ON_GOOGLE,
   );
 
+const NOT_ANSWERING = 'google_not_answering';
+const notAnswering = () =>
+  new HttpError(
+    OUTSIDE_SERVICE_FAILED,
+    "Google isn't answering right now, so nothing was posted. Your reply is saved here. Please try again in a moment.",
+    NOT_ANSWERING,
+  );
+
+// Google didn't get to answer: no connection, too slow, too busy, or a fault of its own. Trying again
+// can work, which a refusal never does.
+function gaveNoAnswer(err: unknown): boolean {
+  const status = (err as { statusCode?: number }).statusCode;
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
 // The settled states a post can start from. Posting and drafting belong to work still running.
 const POSTABLE: ReplyState[] = ['draft', 'failed', 'rejected', 'live', 'pending_google'];
 
-// Where a reply goes after Google refused the account mid-post, which means nothing reached Google.
+// Where a reply goes when a post stopped before anything reached Google.
 // Sent unchanged, it goes back to the state it had, such as live. A new or edited one stays a draft,
 // so the edit is kept. So does one whose earlier state was another request's unfinished post, which
 // would otherwise be left posting with nobody to finish it.
@@ -232,13 +247,12 @@ export async function postReply(
     const { provider, ctx } = await getContext(location.connectionId);
     const reviewName = reviewResourceName(location, review.googleReviewId);
     // Someone may have answered on Google since we last looked, and a post would silently replace
-    // that. Not being able to look says nothing, so then the post itself decides.
+    // that. So nothing is sent until Google has said what is there.
     const askedAt = new Date();
     const single = replace
       ? null
       : await provider.getReview(ctx, reviewName).catch((err: unknown) => {
-          if (isAuthFailure(err) || isNotFound(err)) throw err;
-          return null;
+          throw gaveNoAnswer(err) ? notAnswering() : err;
         });
     const unseen = unseenReply(replyShown(single?.reviewReply, review, askedAt), reply);
     if (unseen) {
@@ -278,12 +292,14 @@ export async function postReply(
   } catch (err) {
     // Nothing was sent, and the reply is already back with the owner.
     if ((err as HttpError).code === ANSWERED_ON_GOOGLE) throw err;
-    if (isAuthFailure(err)) {
-      await markNeedsReconnect(location.connectionId);
+    const unanswered = (err as HttpError).code === NOT_ANSWERING;
+    if (unanswered || isAuthFailure(err)) {
       await prisma.reply.update({
         where: { id: reply.id },
         data: { state: stateAfterRefusal(before, reply.text) },
       });
+      if (unanswered) throw err;
+      await markNeedsReconnect(location.connectionId);
       throw reconnectFirst();
     }
     // Google has no such review any more. It leaves the inbox now, rather than at the next sync.
