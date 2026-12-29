@@ -46,27 +46,36 @@ export function replyShown(
   return isOlderCopy(shown, replyDeletedAt) ? null : shown;
 }
 
-// What the reply Google lists means for our copy.
-function fromGoogle(reply: GbpReply) {
-  // A reply with no verdict, or one we don't know, counts as approved.
-  const googleReplyState =
-    reply.reviewReplyState === 'PENDING' || reply.reviewReplyState === 'REJECTED'
-      ? reply.reviewReplyState
-      : 'APPROVED';
-  return {
-    text: reply.comment,
-    state: GOOGLE_STATE_TO_LOCAL[googleReplyState],
-    googleReplyState,
-    policyViolation: reply.policyViolation ?? null,
-  };
-}
-
 // One reading of Google: a page of its list, or a single review.
 export interface Reading {
   // When we asked. Whatever changed here after that is newer than the answer.
   askedAt: Date;
   // Only the list says whether Google approved a reply. A single review's lookup leaves that out.
   hasVerdict: boolean;
+}
+
+// What Google decided about a reply, as far as we know.
+type Verdict = Pick<Reply, 'googleReplyState' | 'policyViolation'>;
+
+function verdictOn(reply: GbpReply, local: Reply | null, { hasVerdict }: Reading): Verdict {
+  if (hasVerdict) {
+    // A listed reply with no verdict, or one we don't know, counts as approved.
+    const known = reply.reviewReplyState === 'PENDING' || reply.reviewReplyState === 'REJECTED';
+    return {
+      googleReplyState: known ? reply.reviewReplyState! : 'APPROVED',
+      policyViolation: reply.policyViolation ?? null,
+    };
+  }
+  // A reply we already knew keeps what the list last said. Any other is undecided until it says.
+  if (local && local.googleText !== null && sameText(reply.comment, local.googleText))
+    return { googleReplyState: local.googleReplyState, policyViolation: local.policyViolation };
+  return { googleReplyState: null, policyViolation: null };
+}
+
+// Google checks every new or changed reply before showing it, so an undecided one is still waiting.
+function stateFor({ googleReplyState }: Verdict): ReplyState {
+  const state = googleReplyState ?? 'PENDING';
+  return GOOGLE_STATE_TO_LOCAL[state as keyof typeof GOOGLE_STATE_TO_LOCAL] ?? 'live';
 }
 
 type KnownReview = Pick<Review, 'id' | 'workspaceId'>;
@@ -76,9 +85,10 @@ export async function applyGoogleReply(
   review: KnownReview,
   local: Reply | null,
   reply: GbpReply,
-  { askedAt, hasVerdict }: Reading,
+  reading: Reading,
 ): Promise<boolean> {
-  const values = fromGoogle(reply);
+  const verdict = verdictOn(reply, local, reading);
+  const adopted = { text: reply.comment, state: stateFor(verdict), ...verdict };
   const known = {
     googleText: reply.comment,
     googleUpdatedAt: writtenAt(reply),
@@ -91,7 +101,7 @@ export async function applyGoogleReply(
         workspaceId: review.workspaceId,
         reviewId: review.id,
         source: 'google',
-        ...values,
+        ...adopted,
         ...known,
         postedAt: writtenAt(reply),
       },
@@ -99,13 +109,13 @@ export async function applyGoogleReply(
     });
     return count > 0;
   }
-  if (local.updatedAt > askedAt) return false;
+  if (local.updatedAt > reading.askedAt) return false;
   if (!sameText(reply.comment, local.googleText) && isOlderCopy(reply, local.googleUpdatedAt))
     return false;
 
   // A posted reply follows Google, so an edit made directly on Google shows here too.
   if (FOLLOWS_GOOGLE.includes(local.state)) {
-    const data = { ...(hasVerdict ? values : { text: values.text }), ...known };
+    const data = { ...(reading.hasVerdict ? adopted : { text: adopted.text }), ...known };
     return write(local, FOLLOWS_GOOGLE, data);
   }
   if (!WAITING_HERE.includes(local.state)) return false;
@@ -120,7 +130,7 @@ export async function applyGoogleReply(
   const isOurs = sameText(reply.comment, local.text);
   if (untouched || answeredAfter || isOurs) {
     return write(local, WAITING_HERE, {
-      ...values,
+      ...adopted,
       ...known,
       source: isOurs ? local.source : 'google',
       error: null,
@@ -131,7 +141,7 @@ export async function applyGoogleReply(
   // theirs. What is on Google is noted beside it, so the screen can say so.
   return write(local, WAITING_HERE, {
     ...known,
-    googleReplyState: values.googleReplyState,
+    ...verdict,
     updatedAt: local.updatedAt,
   });
 }
