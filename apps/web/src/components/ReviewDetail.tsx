@@ -114,8 +114,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   const onGoogle = reply?.onGoogle ?? null;
   // The saved text the box started from, to tell the person's own typing from it.
   const startedFrom = useRef(saved);
-  const box = useRef({ text, editing: editingPosted });
-  box.current = { text, editing: editingPosted };
+  const box = useRef({ text, editing: editingPosted, changed: changedMeanwhile });
+  box.current = { text, editing: editingPosted, changed: changedMeanwhile };
   const showSaved = (value: string) => {
     startedFrom.current = value;
     setText(value);
@@ -126,10 +126,10 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
   // The reply changed under the open review: a draft finished, or it changed on Google.
   useEffect(() => {
     const next = afterReplyChange(box.current, startedFrom.current, saved, posted);
-    setChangedMeanwhile(next.editing && next.text !== saved && startedFrom.current !== saved);
     startedFrom.current = saved;
     setText(next.text);
     setEditingPosted(next.editing);
+    setChangedMeanwhile(next.changed);
     setError('');
     if (!posted) setConfirmDelete(false);
     if (saved) setWriting(false);

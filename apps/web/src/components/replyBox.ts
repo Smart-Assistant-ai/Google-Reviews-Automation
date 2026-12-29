@@ -6,6 +6,8 @@ export interface ReplyBox {
   text: string;
   // Changing a reply that is already on Google.
   editing: boolean;
+  // That reply was changed on Google while they were typing, and they haven't dealt with it yet.
+  changed: boolean;
 }
 
 export function afterReplyChange(
@@ -17,6 +19,12 @@ export function afterReplyChange(
   onGoogle: boolean,
 ): ReplyBox {
   const typed = box.text !== before && box.text !== now;
-  if (typed) return { text: box.text, editing: onGoogle };
-  return { text: now, editing: box.editing && onGoogle };
+  // Google approving it afterwards doesn't settle that, so it stays said until they choose.
+  if (typed)
+    return {
+      text: box.text,
+      editing: onGoogle,
+      changed: onGoogle && (box.changed || before !== now),
+    };
+  return { text: now, editing: box.editing && onGoogle, changed: false };
 }
