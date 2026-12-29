@@ -46,7 +46,8 @@ export async function checkGoogle(
     select: { id: true },
   });
   await eachAtOnce(locations, LOOK_CONCURRENCY, async ({ id }) => {
-    // The ones before it may have used up what was spare. It isn't marked as looked at, so it goes next.
+    // The ones before it may have used up what was spare. It isn't marked as looked at, so it goes
+    // first next time.
     if (!googleCalls.hasRoom()) return;
     // Two people can ask at the same moment. Only one of them gets to look.
     const claimed = await prisma.location.updateMany({
