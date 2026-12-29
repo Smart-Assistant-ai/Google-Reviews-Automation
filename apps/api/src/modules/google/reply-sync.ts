@@ -225,6 +225,9 @@ export const notedFrom = (reply: GbpReply) => ({
   googleText: reply.comment,
   googleUpdatedAt: writtenAt(reply),
   googleListedAt: new Date(),
+  // What Google decided was about the reply before this one.
+  googleReplyState: null,
+  policyViolation: null,
 });
 
 // Google can take a while to list a reply we just posted, so one it has never shown us is given this
