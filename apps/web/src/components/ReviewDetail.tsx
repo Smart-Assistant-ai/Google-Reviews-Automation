@@ -184,8 +184,8 @@ export default function ReviewDetail({ review, highlight, onUpdated, onBack }: P
     const updating = editingPosted;
     return run(
       'post',
-      // With the reply on Google in front of them, posting means putting this one in its place.
-      () => api.post<Review>(`${path}/post`, { text, ...(onGoogle ? { replace: true } : {}) }),
+      // Which reply they had in front of them, so another one on Google is never replaced unseen.
+      () => api.post<Review>(`${path}/post`, { text, seen: onGoogle?.text ?? saved }),
       // A post that Google refused comes back as rejected or failed, and the alert explains it.
       (updated) =>
         ON_GOOGLE.includes(updated.status)
