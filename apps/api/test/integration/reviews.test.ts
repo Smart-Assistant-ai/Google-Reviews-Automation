@@ -436,14 +436,15 @@ describe('replies', () => {
     await connectGoogle(app, user, { email: `${user.id}@limit.test` });
     const reviews = await prisma.review.findMany({
       where: { workspaceId: user.workspaceId },
+      include: { reply: true },
       take: 11,
     });
     const codes: number[] = [];
-    for (const review of reviews)
-      codes.push(
-        (await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' }))
-          .statusCode,
-      );
+    for (const review of reviews) {
+      // Some already have a reply on Google, which the person has on screen.
+      const body = { text: 'Thanks', seen: review.reply?.text };
+      codes.push((await req('POST', user, `/reviews/${review.id}/reply/post`, body)).statusCode);
+    }
     expect(codes.slice(0, 10).every((c) => c === 200)).toBe(true);
     expect(codes[10]).toBe(429);
   });

@@ -162,6 +162,7 @@ describe('a reply removed directly on Google', () => {
       where: {
         workspaceId: setup.user.workspaceId,
         createTime: { gte: new Date(Date.now() - 20 * 86_400_000) },
+        reply: { is: { state: 'drafting' } },
       },
     });
     await req('POST', setup.user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
@@ -466,7 +467,7 @@ describe('a review removed on Google', () => {
   it('a reply that was live becomes a draft when its review turns out to be gone', async () => {
     const { user } = await connected();
     const review = await prisma.review.findFirstOrThrow({
-      where: { workspaceId: user.workspaceId },
+      where: { workspaceId: user.workspaceId, reply: { is: { state: 'drafting' } } },
     });
     await req('POST', user, `/reviews/${review.id}/reply/post`, { text: 'Thanks' });
     await prisma.reply.update({ where: { reviewId: review.id }, data: { state: 'live' } });
