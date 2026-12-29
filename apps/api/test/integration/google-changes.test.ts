@@ -4,7 +4,9 @@ import { buildApp } from '../../src/app';
 import { env } from '../../src/config';
 import { prisma } from '../../src/lib/prisma';
 import { getContext } from '../../src/modules/google/connection.service';
+import { keepGoogleReply } from '../../src/modules/google/reply-sync';
 import { syncLocation, syncReview } from '../../src/modules/google/sync.service';
+import { GoogleApiError } from '../../src/providers/gbp';
 import { googleCalls } from '../../src/providers/gbp/limits';
 import { mockGbp, mockGbpProvider } from '../../src/providers/gbp/mock';
 import { signup, testApp, type TestUser } from '../helpers/app';
@@ -57,7 +59,14 @@ async function setup() {
   const name = `${location.googleAccountName}/${location.googleLocationName}/reviews/${review.googleReviewId}`;
   const sync = () => syncLocation(location.id);
   const reply = () => prisma.reply.findUnique({ where: { reviewId: review.id } });
-  const post = (text: string) => req('POST', user, `/reviews/${review.id}/reply/post`, { text });
+  // `seen` is the reply on screen as they press Post. Left out, their screen is up to date.
+  const post = async (text: string, seen?: string) => {
+    const now = await reply();
+    return req('POST', user, `/reviews/${review.id}/reply/post`, {
+      text,
+      seen: seen ?? now?.text,
+    });
+  };
   const freeze = () => mockGbp.freezeList(location.googleAccountName, location.googleLocationName);
   return { user, email, location, review, name, sync, reply, post, freeze };
 }
@@ -538,14 +547,11 @@ describe('posting to a review that was answered on Google meanwhile', () => {
     expect(await onGoogle(name, location)).toBe('Answered on Google');
   });
 
-  it('replaces it once the owner says so', async () => {
-    const { user, review, location, name, reply, post } = await setup();
+  it('replaces it once the owner has it in front of them', async () => {
+    const { location, name, reply, post } = await setup();
     mockGbp.replyOnGoogle(name, 'Answered on Google');
     await post('My own words');
-    const res = await req('POST', user, `/reviews/${review.id}/reply/post`, {
-      text: 'My own words',
-      replace: true,
-    });
+    const res = await post('My own words', 'Answered on Google');
     expect(res.statusCode).toBe(200);
     expect(await reply()).toMatchObject({ text: 'My own words', state: 'pending_google' });
     expect(await onGoogle(name, location)).toBe('My own words');
@@ -577,26 +583,121 @@ describe('posting to a review that was answered on Google meanwhile', () => {
     await post('First');
     await sync();
     mockGbp.editReplyOnGoogle(name, 'Changed on Google');
-    expect((await post('Second')).json().error.code).toBe('answered_on_google');
+    expect((await post('Second', 'First')).json().error.code).toBe('answered_on_google');
+  });
+
+  it('stops when a sync knows of that change but the person’s screen does not', async () => {
+    const { location, name, sync, post } = await setup();
+    await post('First');
+    await sync();
+    mockGbp.editReplyOnGoogle(name, 'Changed on Google');
+    await sync();
+    expect((await post('Second', 'First')).json().error.code).toBe('answered_on_google');
+    expect(await onGoogle(name, location)).toBe('Changed on Google');
+  });
+
+  it('stops when a sync noted that reply beside a draft the person still has open', async () => {
+    const { review, location, name, sync, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { text: 'My draft', source: 'human', state: 'draft' },
+    });
+    await sync();
+    expect((await post('My own words', 'My draft')).json().error.code).toBe('answered_on_google');
+    expect(await onGoogle(name, location)).toBe('Answered on Google');
+  });
+
+  it('asks again when the reply they agreed to replace has changed since', async () => {
+    const { location, name, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await post('My own words');
+    mockGbp.editReplyOnGoogle(name, 'Answered better on Google');
+    const res = await post('My own words', 'Answered on Google');
+    expect(res.json().error.code).toBe('answered_on_google');
+    expect(await onGoogle(name, location)).toBe('Answered better on Google');
+  });
+
+  it('forgets what Google decided about the reply that was there before', async () => {
+    const { user, review, name, sync, reply, post } = await setup();
+    await post('First');
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { state: 'rejected', googleReplyState: 'REJECTED', policyViolation: 'OFF_TOPIC' },
+    });
+    mockGbp.editReplyOnGoogle(name, 'Changed on Google');
+    await post('Second', 'First');
+    expect(await reply()).toMatchObject({ googleReplyState: null, policyViolation: null });
+    const kept = await req('POST', user, `/reviews/${review.id}/reply/keep-google`);
+    expect(kept.json()).toMatchObject({ status: 'pending', reply: { policyViolation: null } });
+    await sync();
+    expect((await reply())?.state).toBe('live');
+  });
+
+  it('keeps the newest reply on Google when a sync brings it in at that very moment', async () => {
+    const { review, name, reply, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    await post('My own words');
+    const asLoaded = (await reply())!;
+    await prisma.reply.update({
+      where: { reviewId: review.id },
+      data: { googleText: 'Answered better on Google', updatedAt: asLoaded.updatedAt },
+    });
+    expect(await keepGoogleReply(asLoaded)).toBe(true);
+    expect(await reply()).toMatchObject({
+      text: 'Answered better on Google',
+      googleText: 'Answered better on Google',
+    });
   });
 
   it('does not ask about replies the owner posted from here', async () => {
     const { location, name, sync, post } = await setup();
-    expect((await post('First')).statusCode).toBe(200);
-    expect((await post('Second')).statusCode).toBe(200);
+    expect((await post('First', 'An AI draft')).statusCode).toBe(200);
+    expect((await post('Second', 'First')).statusCode).toBe(200);
     await sync();
-    expect((await post('Third')).statusCode).toBe(200);
+    expect((await post('Third', 'Second')).statusCode).toBe(200);
     expect(await onGoogle(name, location)).toBe('Third');
   });
 
-  it('still posts when Google can only be written to, not read, at that moment', async () => {
-    const { location, name, post } = await setup();
+  it('sends nothing while Google can’t say whether there is a reply, and keeps the text', async () => {
+    const { location, name, reply, post } = await setup();
+    mockGbp.replyOnGoogle(name, 'Answered on Google');
+    const getReview = vi.spyOn(mockGbpProvider, 'getReview');
+    for (const failure of [
+      new Error('fetch failed'),
+      new GoogleApiError('Google took too long to answer', 408),
+      new GoogleApiError('Backend error', 500),
+    ]) {
+      getReview.mockRejectedValueOnce(failure);
+      const res = await post('My own words', 'An AI draft');
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error.code).toBe('google_not_answering');
+      expect(await reply()).toMatchObject({ text: 'My own words', state: 'draft', error: null });
+    }
+    getReview.mockRestore();
+    expect(await onGoogle(name, location)).toBe('Answered on Google');
+  });
+
+  it('leaves a live reply live when Google did not answer and nothing in it had changed', async () => {
+    const { sync, reply, post } = await setup();
+    await post('First');
+    await sync();
     const getReview = vi
       .spyOn(mockGbpProvider, 'getReview')
       .mockRejectedValueOnce(new Error('fetch failed'));
-    expect((await post('My own words')).statusCode).toBe(200);
+    expect((await post('First', 'First')).statusCode).toBe(503);
     getReview.mockRestore();
-    expect(await onGoogle(name, location)).toBe('My own words');
+    expect((await reply())?.state).toBe('live');
+  });
+
+  it('passes on the reason when Google refuses to show the review', async () => {
+    const { reply, post } = await setup();
+    const getReview = vi
+      .spyOn(mockGbpProvider, 'getReview')
+      .mockRejectedValueOnce(new GoogleApiError('This profile is suspended', 403));
+    expect((await post('My own words')).json().error.code).toBe('google_refused');
+    getReview.mockRestore();
+    expect(await reply()).toMatchObject({ state: 'failed', error: 'This profile is suspended' });
   });
 });
 
