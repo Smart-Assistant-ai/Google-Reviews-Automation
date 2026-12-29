@@ -102,17 +102,31 @@ function isOlderWording(known: KnownReview, content: Content): boolean {
   );
 }
 
-// Brings our copy of a review in line with Google's. Returns whether anything a person sees changed.
-async function updateContent(known: KnownReview, listed: Content): Promise<boolean> {
+// Brings our copy of a review in line with Google's. Returns whether anything a person sees changed,
+// and whether that is because the customer edited it.
+async function updateContent(
+  known: KnownReview,
+  listed: Content,
+): Promise<{ changed: boolean; edited: boolean }> {
   const older = isOlderWording(known, listed);
   const content: Partial<Content> = older ? {} : listed;
   const same = (Object.keys(content) as (keyof Content)[]).every((key) =>
     isDeepStrictEqual(known[key], content[key]),
   );
-  if (same && !known.purgedAt && !known.removedOnGoogleAt) return false;
+  if (same && !known.purgedAt && !known.removedOnGoogleAt) return { changed: false, edited: false };
   const edited = !older && wasEdited(known, listed);
-  await prisma.review.update({
-    where: { id: known.id },
+  // Somebody opening this review saves what Google says about it at that moment, which can be while a
+  // slower sync is still working through an older list. So this lands only on the copy it was
+  // compared with. The next sync compares again.
+  const { count } = await prisma.review.updateMany({
+    where: {
+      id: known.id,
+      comment: known.comment,
+      starRating: known.starRating,
+      updateTime: known.updateTime,
+      purgedAt: known.purgedAt,
+      removedOnGoogleAt: known.removedOnGoogleAt,
+    },
     data: {
       ...content,
       purgedAt: null,
@@ -122,12 +136,13 @@ async function updateContent(known: KnownReview, listed: Content): Promise<boole
       ...(edited ? { ...analyze(listed), editedAt: listed.updateTime ?? new Date() } : {}),
     },
   });
-  return (
+  if (count === 0) return { changed: false, edited: false };
+  const changed =
     edited ||
     (!older && known.comment !== listed.comment) ||
     known.purgedAt !== null ||
-    known.removedOnGoogleAt !== null
-  );
+    known.removedOnGoogleAt !== null;
+  return { changed, edited };
 }
 
 // An AI draft nobody touched answers what the review used to say, so it is written again.
@@ -159,7 +174,8 @@ async function importReview(
       },
     }));
   const local = known?.reply ?? null;
-  let changed = known ? await updateContent(known, content) : false;
+  const update = known ? await updateContent(known, content) : null;
+  let changed = update?.changed ?? false;
 
   const shown = replyShown(review.reviewReply, row, reading.askedAt);
   if (shown) {
@@ -173,8 +189,7 @@ async function importReview(
       return single !== null && !replyShown(single.reviewReply, row, askedAt);
     });
     if (lost) changed = true;
-    const edited = known && !isOlderWording(known, content) && wasEdited(known, content);
-    if (edited && (await redraft(local))) changed = true;
+    if (update?.edited && (await redraft(local))) changed = true;
     // The drafting row is the to-do item. The job runner picks it up, so a restart loses nothing.
     if ((!local || lost === 'reply') && content.createTime.getTime() >= cutoff) {
       // Someone may start a reply here at this very moment. Theirs stays.
