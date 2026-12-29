@@ -626,6 +626,36 @@ describe('looking at Google when somebody opens the inbox', () => {
     expect(await reply()).toMatchObject({ text: 'Answered on Google', state: 'live' });
   });
 
+  it('stops part way once half of Google’s allowance is used', async () => {
+    const { location, check, later } = await opened();
+    for (let i = 0; i < 60; i += 1)
+      mockGbp.simulateNewReview(location.googleAccountName, location.googleLocationName, {
+        stars: 5,
+        text: 'Good',
+      });
+    await later();
+    let room = true;
+    const hasRoom = vi.spyOn(googleCalls, 'hasRoom').mockImplementation(() => room);
+    const read = mockGbpProvider.listReviews.bind(mockGbpProvider);
+    const list = vi.spyOn(mockGbpProvider, 'listReviews');
+    list.mockImplementation(async (...asked) => {
+      room = false;
+      return read(...asked);
+    });
+    const lookups = vi.spyOn(mockGbpProvider, 'getReview');
+    const oldest = await prisma.review.findFirstOrThrow({
+      where: { locationId: location.id },
+      orderBy: { createTime: 'asc' },
+    });
+    await check({ reviewId: oldest.id });
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(lookups).not.toHaveBeenCalled();
+    // The regular sync isn't held back by it.
+    await syncLocation(location.id);
+    expect(list).toHaveBeenCalledTimes(3);
+    [hasRoom, list, lookups].forEach((spy) => spy.mockRestore());
+  });
+
   it('leaves Google alone when its allowance is running low', async () => {
     const { check } = await opened();
     const room = vi.spyOn(googleCalls, 'hasRoom').mockReturnValue(false);
